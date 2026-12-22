@@ -600,6 +600,81 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       });
     });
 
+    it('updates a listing via PUT with the same seller, validation and state rules as PATCH', async () => {
+      const created = await createListing({
+        ...basePayload,
+        title: '面向对象程序设计（第三版）',
+        author: '谭浩强',
+        originalPriceCents: 5900,
+        priceCents: 2600,
+        conditionLevel: 'LIKE_NEW_80',
+        conditionNote: '封面有轻微使用痕迹，内页无笔记，附赠配套实验册一本。',
+      });
+      const originalFirstPublishedAt = created.firstPublishedAt;
+
+      const forbiddenEdit = await request(app.getHttpServer())
+        .put(`/api/v1/listings/${created.id}`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .send({ priceCents: 2500 })
+        .expect(404);
+      expect(forbiddenEdit.body.error).toMatchObject({ code: 'LISTING_NOT_FOUND' });
+
+      const nullPrice = await request(app.getHttpServer())
+        .put(`/api/v1/listings/${created.id}`)
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .send({ priceCents: null })
+        .expect(400);
+      expect(nullPrice.body.error).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+      const tooExpensive = await request(app.getHttpServer())
+        .put(`/api/v1/listings/${created.id}`)
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .send({ priceCents: 6000 })
+        .expect(422);
+      expect(tooExpensive.body.error).toMatchObject({ code: 'PRICE_EXCEEDS_ORIGINAL' });
+
+      const updated = await request(app.getHttpServer())
+        .put(`/api/v1/listings/${created.id}`)
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .send({
+          title: '面向对象程序设计（第三版）（含笔记）',
+          priceCents: 2300,
+          conditionNote: '封面有轻微使用痕迹，内页有少量铅笔笔记，附赠配套实验册一本。',
+        })
+        .expect(200);
+      expect(updated.body.data).toMatchObject({
+        id: created.id,
+        title: '面向对象程序设计（第三版）（含笔记）',
+        author: '谭浩强',
+        originalPriceCents: 5900,
+        priceCents: 2300,
+        status: 'ON_SALE',
+        firstPublishedAt: originalFirstPublishedAt,
+      });
+      expect(updated.body.data.conditionNote).toBe(
+        '封面有轻微使用痕迹，内页有少量铅笔笔记，附赠配套实验册一本。',
+      );
+      const stored = await prisma.listing.findUniqueOrThrow({ where: { id: created.id } });
+      expect(stored.titleSearch).toBe('面向对象程序设计(第三版)(含笔记)');
+
+      await request(app.getHttpServer())
+        .post(`/api/v1/listings/${created.id}/delist`)
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .send({})
+        .expect(200);
+      const updatedWhileDelisted = await request(app.getHttpServer())
+        .put(`/api/v1/listings/${created.id}`)
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .send({ priceCents: 2200 })
+        .expect(200);
+      expect(updatedWhileDelisted.body.data).toMatchObject({
+        id: created.id,
+        priceCents: 2200,
+        status: 'DELISTED',
+        firstPublishedAt: originalFirstPublishedAt,
+      });
+    });
+
     it('keeps banned students read-only and rejects their writes', async () => {
       await prisma.user.update({ where: { id: otherId }, data: { status: 'BANNED' } });
       const read = await request(app.getHttpServer())

@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -25,6 +26,10 @@ import { ListingsService } from './listings.service';
 @UseGuards(AuthGuard, VerifiedGuard)
 export class ListingsController {
   constructor(private readonly listings: ListingsService) {}
+
+  private applyUpdate(id: string, request: AuthenticatedRequest, dto: UpdateListingDto) {
+    return this.listings.update(id, request.user, dto);
+  }
 
   @Get('listings')
   async listPublic(@Query() query: ListListingsDto) {
@@ -58,7 +63,17 @@ export class ListingsController {
     @Req() request: AuthenticatedRequest,
     @Body() dto: UpdateListingDto,
   ) {
-    return this.listings.update(id, request.user, dto);
+    return this.applyUpdate(id, request, dto);
+  }
+
+  @Put('listings/:id')
+  @UseGuards(ActiveUserGuard)
+  async updateWithPut(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: UpdateListingDto,
+  ) {
+    return this.applyUpdate(id, request, dto);
   }
 
   @Post('listings/:id/delist')
