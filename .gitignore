@@ -1,5 +1,6 @@
 # Dependencies and build output
 node_modules/
+.pnpm-store/
 dist/
 build/
 coverage/
@@ -29,3 +30,5 @@ pnpm-debug.log*
 Thumbs.db
 project.private.config.json
 
+# Local agent execution ledger
+.superpowers/
