@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { TokenService } from '../src/auth/token.service';
 import { configureApp } from '../src/bootstrap';
 import { PrismaService } from '../src/prisma/prisma.service';
 
@@ -99,5 +100,24 @@ describe('Fake WeChat login skeleton (e2e)', () => {
       .expect(401);
     expect(afterLogout.body.error).toMatchObject({ code: 'AUTH_INVALID_SESSION' });
   });
-});
 
+  it('rejects a persisted session after its expiresAt has passed', async () => {
+    const login = await request(app.getHttpServer())
+      .post('/api/v1/auth/wechat-login')
+      .send({ code })
+      .expect(200);
+    const token = login.body.data.token as string;
+    const tokens = app.get(TokenService);
+
+    await prisma.userSession.update({
+      where: { tokenHash: tokens.hash(token) },
+      data: { expiresAt: new Date(Date.now() - 1_000) },
+    });
+
+    const expired = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(401);
+    expect(expired.body.error).toMatchObject({ code: 'AUTH_INVALID_SESSION' });
+  });
+});
