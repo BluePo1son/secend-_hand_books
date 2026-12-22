@@ -1,0 +1,83 @@
+export type NodeEnvironment = 'development' | 'test' | 'production';
+
+export interface Env {
+  NODE_ENV: NodeEnvironment;
+  PORT: number;
+  DATABASE_URL: string;
+  WECHAT_LOGIN_DRIVER: 'fake';
+  SESSION_TTL_HOURS: number;
+  IDEMPOTENCY_TTL_HOURS: number;
+  APP_TIMEZONE: string;
+}
+
+function requiredString(raw: Record<string, unknown>, key: string): string {
+  const value = raw[key];
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new Error(`${key} is required`);
+  }
+  return value.trim();
+}
+
+function positiveInteger(
+  raw: Record<string, unknown>,
+  key: string,
+  fallback: number,
+  max = Number.MAX_SAFE_INTEGER,
+): number {
+  const value = raw[key];
+  if (value === undefined || value === '') {
+    return fallback;
+  }
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    throw new Error(`${key} must be an integer`);
+  }
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > max) {
+    throw new Error(`${key} must be a positive integer`);
+  }
+  return parsed;
+}
+
+function parseNodeEnv(raw: Record<string, unknown>): NodeEnvironment {
+  const value = raw.NODE_ENV ?? 'development';
+  if (value !== 'development' && value !== 'test' && value !== 'production') {
+    throw new Error('NODE_ENV must be development, test, or production');
+  }
+  return value;
+}
+
+function parseTimezone(raw: Record<string, unknown>): string {
+  const timezone = typeof raw.APP_TIMEZONE === 'string' && raw.APP_TIMEZONE.trim() ? raw.APP_TIMEZONE.trim() : 'Asia/Shanghai';
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: timezone }).format();
+  } catch {
+    throw new Error('APP_TIMEZONE must be a valid IANA timezone');
+  }
+  return timezone;
+}
+
+export function parseEnv(raw: Record<string, unknown>): Env {
+  const NODE_ENV = parseNodeEnv(raw);
+  const DATABASE_URL = requiredString(raw, 'DATABASE_URL');
+  const PORT = positiveInteger(raw, 'PORT', 3000, 65535);
+  const SESSION_TTL_HOURS = positiveInteger(raw, 'SESSION_TTL_HOURS', 168);
+  const IDEMPOTENCY_TTL_HOURS = positiveInteger(raw, 'IDEMPOTENCY_TTL_HOURS', 24);
+  const driver = raw.WECHAT_LOGIN_DRIVER ?? 'fake';
+  if (driver !== 'fake') {
+    throw new Error('WECHAT_LOGIN_DRIVER=wechat is not implemented in M1');
+  }
+  if (NODE_ENV === 'production') {
+    throw new Error('WECHAT_LOGIN_DRIVER=fake is not allowed in production');
+  }
+
+  return {
+    NODE_ENV,
+    PORT,
+    DATABASE_URL,
+    WECHAT_LOGIN_DRIVER: driver,
+    SESSION_TTL_HOURS,
+    IDEMPOTENCY_TTL_HOURS,
+    APP_TIMEZONE: parseTimezone(raw),
+  };
+}
+

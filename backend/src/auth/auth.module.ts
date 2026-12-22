@@ -1,0 +1,33 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { FakeWechatLoginAdapter } from '../integrations/wechat/fake-wechat-login.adapter';
+import {
+  WECHAT_LOGIN_PROVIDER,
+  WechatLoginProvider,
+} from '../integrations/wechat/wechat-login.port';
+import { AuthController } from './auth.controller';
+import { AuthGuard } from './auth.guard';
+import { AuthService } from './auth.service';
+import { TokenService } from './token.service';
+
+@Module({
+  controllers: [AuthController],
+  providers: [
+    AuthService,
+    AuthGuard,
+    TokenService,
+    {
+      provide: WECHAT_LOGIN_PROVIDER,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): WechatLoginProvider => {
+        const driver = config.get<string>('WECHAT_LOGIN_DRIVER');
+        if (driver === 'fake') {
+          return new FakeWechatLoginAdapter();
+        }
+        throw new Error(`Unsupported WECHAT_LOGIN_DRIVER: ${String(driver)}`);
+      },
+    },
+  ],
+})
+export class AuthModule {}
+

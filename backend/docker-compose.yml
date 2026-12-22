@@ -1,0 +1,40 @@
+name: shuxiang-m1
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-book_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-book_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-book_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - book_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgresql://book_app:book_dev_password@db:5432/book_dev?schema=public
+      WECHAT_LOGIN_DRIVER: fake
+      SESSION_TTL_HOURS: 168
+      IDEMPOTENCY_TTL_HOURS: 24
+      APP_TIMEZONE: Asia/Shanghai
+    ports:
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  book_postgres_data:
+
