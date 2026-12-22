@@ -9,7 +9,10 @@ describe('parseEnv', () => {
       PORT: 3000,
       DATABASE_URL: databaseUrl,
       WECHAT_LOGIN_DRIVER: 'fake',
+      CONTENT_SECURITY_DRIVER: 'fake',
+      CAMPUS_VERIFIER_DRIVER: 'fake',
       SESSION_TTL_HOURS: 168,
+      ADMIN_SESSION_TTL_MINUTES: 120,
       IDEMPOTENCY_TTL_HOURS: 24,
       APP_TIMEZONE: 'Asia/Shanghai',
     });
@@ -30,11 +33,20 @@ describe('parseEnv', () => {
     [{ PORT: 'not-a-number' }, /PORT/],
     [{ SESSION_TTL_HOURS: '-1' }, /SESSION_TTL_HOURS/],
     [{ IDEMPOTENCY_TTL_HOURS: '0' }, /IDEMPOTENCY_TTL_HOURS/],
+    [{ ADMIN_SESSION_TTL_MINUTES: '0' }, /ADMIN_SESSION_TTL_MINUTES/],
     [{ WECHAT_LOGIN_DRIVER: 'magic' }, /WECHAT_LOGIN_DRIVER/],
+    [{ CAMPUS_VERIFIER_DRIVER: 'magic' }, /CAMPUS_VERIFIER_DRIVER/],
+    [{ CONTENT_SECURITY_DRIVER: 'magic' }, /CONTENT_SECURITY_DRIVER/],
   ])('rejects invalid configuration %j', (override, expected) => {
     expect(() =>
       parseEnv({ NODE_ENV: 'test', DATABASE_URL: databaseUrl, ...override }),
     ).toThrow(expected);
   });
-});
 
+  it.each(['invite', 'manual'] as const)('accepts the %s campus verifier in non-production', (driver) => {
+    expect(
+      parseEnv({ NODE_ENV: 'development', DATABASE_URL: databaseUrl, CAMPUS_VERIFIER_DRIVER: driver })
+        .CAMPUS_VERIFIER_DRIVER,
+    ).toBe(driver);
+  });
+});

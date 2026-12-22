@@ -31,7 +31,10 @@ jobs:
       DATABASE_URL: postgresql://book_app:book_dev_password@localhost:5432/book_test?schema=public
       NODE_ENV: test
       WECHAT_LOGIN_DRIVER: fake
+      CONTENT_SECURITY_DRIVER: fake
+      CAMPUS_VERIFIER_DRIVER: invite
       SESSION_TTL_HOURS: 168
+      ADMIN_SESSION_TTL_MINUTES: 120
       IDEMPOTENCY_TTL_HOURS: 24
       APP_TIMEZONE: Asia/Shanghai
     defaults:
@@ -98,4 +101,3 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-

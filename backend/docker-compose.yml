@@ -26,15 +26,30 @@ services:
       PORT: 3000
       DATABASE_URL: postgresql://book_app:book_dev_password@db:5432/book_dev?schema=public
       WECHAT_LOGIN_DRIVER: fake
+      CONTENT_SECURITY_DRIVER: fake
+      CAMPUS_VERIFIER_DRIVER: invite
       SESSION_TTL_HOURS: 168
+      ADMIN_SESSION_TTL_MINUTES: 120
       IDEMPOTENCY_TTL_HOURS: 24
       APP_TIMEZONE: Asia/Shanghai
+    command:
+      - sh
+      - -c
+      - ./node_modules/.bin/prisma migrate deploy && node -r ts-node/register/transpile-only prisma/seed.ts && node dist/main.js
     ports:
       - "${API_PORT:-3000}:3000"
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
 volumes:
   book_postgres_data:
-

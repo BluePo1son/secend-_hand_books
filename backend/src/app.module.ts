@@ -1,9 +1,15 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AdminAuthModule } from './admin-auth/admin-auth.module';
 import { AuthModule } from './auth/auth.module';
+import { AuditModule } from './audit/audit.module';
+import { CatalogConfigModule } from './catalog-config/catalog-config.module';
 import { parseEnv } from './config/env';
 import { HealthModule } from './health/health.module';
+import { ContentSecurityModule } from './integrations/content-security/content-security.module';
+import { ListingsModule } from './listings/listings.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { VerificationModule } from './verification/verification.module';
 
 @Module({
   imports: [
@@ -14,9 +20,14 @@ import { PrismaModule } from './prisma/prisma.module';
       validate: (raw: Record<string, unknown>) => parseEnv(raw),
     }),
     PrismaModule,
+    AuditModule,
+    ContentSecurityModule,
     HealthModule,
     AuthModule,
+    AdminAuthModule,
+    VerificationModule,
+    ListingsModule,
+    CatalogConfigModule,
   ],
 })
 export class AppModule {}
-

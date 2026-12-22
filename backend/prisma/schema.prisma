@@ -19,19 +19,58 @@ enum UserStatus {
   BANNED
 }
 
+enum AdminRole {
+  SUPER_ADMIN
+  OPERATOR
+}
+
+enum VerificationMethod {
+  FAKE
+  INVITE
+  MANUAL
+}
+
+enum ListingCategory {
+  TEXTBOOK
+  EXAM_PREP
+  LITERATURE
+  REFERENCE
+}
+
+enum BookCondition {
+  BRAND_NEW
+  LIKE_NEW_90
+  LIKE_NEW_80
+  GOOD_70
+  FAIR_60_OR_BELOW
+}
+
+enum ListingStatus {
+  ON_SALE
+  RESERVATION_PENDING
+  RESERVED
+  SOLD
+  DELISTED
+  FORCE_DELISTED
+  REMOVED
+}
+
 model User {
-  id                         String                   @id @default(uuid()) @db.Uuid
-  openid                     String                   @unique
-  nickname                   String
-  avatarKey                  String                   @default("avatar_default") @map("avatar_key")
-  campusVerificationStatus   CampusVerificationStatus @default(UNVERIFIED) @map("campus_verification_status")
-  status                     UserStatus               @default(ACTIVE)
-  verifiedAt                 DateTime?                @map("verified_at") @db.Timestamptz(3)
-  bannedAt                   DateTime?                @map("banned_at") @db.Timestamptz(3)
-  bannedReason               String?                  @map("banned_reason")
-  createdAt                  DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt                  DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
-  sessions                   UserSession[]
+  id                       String                   @id @default(uuid()) @db.Uuid
+  openid                   String                   @unique
+  nickname                 String
+  avatarKey                String                   @default("avatar_default") @map("avatar_key")
+  campusVerificationStatus CampusVerificationStatus @default(UNVERIFIED) @map("campus_verification_status")
+  status                   UserStatus               @default(ACTIVE)
+  verifiedAt               DateTime?                @map("verified_at") @db.Timestamptz(3)
+  bannedAt                 DateTime?                @map("banned_at") @db.Timestamptz(3)
+  bannedReason             String?                  @map("banned_reason")
+  createdAt                DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions                 UserSession[]
+  campusVerifications      CampusVerification[]
+  inviteRedemptions        InviteRedemption[]
+  listings                 Listing[]
 
   @@map("users")
 }
@@ -47,5 +86,144 @@ model UserSession {
 
   @@index([userId])
   @@map("user_sessions")
+}
+
+model AdminUser {
+  id                    String                 @id @default(uuid()) @db.Uuid
+  username              String                 @unique
+  passwordHash          String                 @map("password_hash")
+  role                  AdminRole              @default(OPERATOR)
+  disabledAt            DateTime?              @map("disabled_at") @db.Timestamptz(3)
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions              AdminSession[]
+  reviewedVerifications CampusVerification[]  @relation("VerificationReviewer")
+  createdInviteCodes    InviteCode[]
+  updatedSettings       SystemSetting[]
+
+  @@map("admin_users")
+}
+
+model AdminSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  adminUserId  String    @map("admin_user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash") @db.Char(64)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  adminUser    AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Restrict)
+
+  @@index([adminUserId])
+  @@map("admin_sessions")
+}
+
+model CampusVerification {
+  id                String                   @id @default(uuid()) @db.Uuid
+  userId            String                   @map("user_id") @db.Uuid
+  method            VerificationMethod
+  status            CampusVerificationStatus
+  statement         String?
+  providerRefHash   String?                  @map("provider_ref_hash")
+  decisionReason    String?                  @map("decision_reason")
+  reviewedByAdminId String?                  @map("reviewed_by_admin_id") @db.Uuid
+  submittedAt       DateTime                 @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  reviewedAt        DateTime?                @map("reviewed_at") @db.Timestamptz(3)
+  user              User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  reviewedByAdmin   AdminUser?               @relation("VerificationReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([userId, submittedAt])
+  @@index([status, submittedAt])
+  @@map("campus_verifications")
+}
+
+model InviteCode {
+  id                String             @id @default(uuid()) @db.Uuid
+  codeHash          String             @unique @map("code_hash") @db.Char(64)
+  batchLabel        String             @map("batch_label")
+  expiresAt         DateTime           @map("expires_at") @db.Timestamptz(3)
+  maxUses           Int                @map("max_uses")
+  usedCount         Int                @default(0) @map("used_count")
+  enabled           Boolean            @default(true)
+  createdByAdminId  String             @map("created_by_admin_id") @db.Uuid
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdByAdmin    AdminUser          @relation(fields: [createdByAdminId], references: [id], onDelete: Restrict)
+  redemptions       InviteRedemption[]
+
+  @@index([enabled, expiresAt])
+  @@map("invite_codes")
+}
+
+model InviteRedemption {
+  id           String     @id @default(uuid()) @db.Uuid
+  inviteCodeId String     @map("invite_code_id") @db.Uuid
+  userId       String     @unique @map("user_id") @db.Uuid
+  redeemedAt   DateTime   @default(now()) @map("redeemed_at") @db.Timestamptz(3)
+  inviteCode   InviteCode @relation(fields: [inviteCodeId], references: [id], onDelete: Restrict)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([inviteCodeId, userId])
+  @@map("invite_redemptions")
+}
+
+model Listing {
+  id                  String          @id @default(uuid()) @db.Uuid
+  sellerId            String          @map("seller_id") @db.Uuid
+  category            ListingCategory
+  title               String
+  titleSearch         String          @map("title_search")
+  author              String
+  originalPriceCents  Int             @map("original_price_cents")
+  priceCents          Int             @map("price_cents")
+  conditionLevel      BookCondition   @map("condition_level")
+  conditionNote       String          @map("condition_note")
+  status              ListingStatus   @default(ON_SALE)
+  firstPublishedAt    DateTime        @default(now()) @map("first_published_at") @db.Timestamptz(3)
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  seller              User            @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+
+  @@index([status, category, firstPublishedAt, id])
+  @@index([sellerId, updatedAt])
+  @@map("listings")
+}
+
+model Location {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  enabled   Boolean  @default(true)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([enabled, sortOrder])
+  @@map("locations")
+}
+
+model SystemSetting {
+  key                String     @id
+  value              Json
+  updatedByAdminId   String?    @map("updated_by_admin_id") @db.Uuid
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedByAdmin     AdminUser? @relation(fields: [updatedByAdminId], references: [id], onDelete: SetNull)
+
+  @@map("system_settings")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  actorType  String   @map("actor_type")
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  targetType String   @map("target_type")
+  targetId   String?  @map("target_id")
+  metadata   Json?
+  requestId  String?  @map("request_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+  @@map("audit_logs")
 }
 

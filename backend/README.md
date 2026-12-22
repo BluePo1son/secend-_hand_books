@@ -1,6 +1,6 @@
 # backend · 书巷独立后端
 
-> 当前状态：**M1 工程骨架已落地**。NestJS + Prisma + PostgreSQL 可本地运行，提供健康检查、fake 微信登录最小闭环与初始认证表迁移；不含 M2 及之后的书目、留言、预约和运营业务。
+> 当前状态：**M1 工程骨架 + M2 后端核心接口已落地**。提供学生 fake 登录、校内认证（邀请码/人工/fake provider）、管理员登录与 RBAC、邀请码/认证审核、书目发布/编辑/上下架/我的发布、四类列表与详情、地点与预约配置、最小审计；前端对接见 [M2 对接说明](../docs/design/M2-后端前端对接说明.md)。
 
 ## 技术栈
 
@@ -8,54 +8,51 @@
 - NestJS 11（REST/JSON）
 - PostgreSQL 16（Docker 本地/测试）
 - Prisma 6.19（模型生成与迁移）
-- Jest + Supertest + ts-jest
-- ESLint 9
+- Argon2id（`@node-rs/argon2` 管理员密码哈希）
+- Jest + Supertest + ts-jest、ESLint 9
 
-## 目录
+## 一键启动（数据库 + 迁移 + 开发 seed + API）
 
-```text
-backend/
-├─ prisma/
-│  ├─ schema.prisma                 # M1 初始认证模型 User/UserSession
-│  └─ migrations/                   # 只增不改的迁移历史
-├─ src/
-│  ├─ main.ts / bootstrap.ts        # 进程入口、全局前缀/校验/错误格式
-│  ├─ app.module.ts
-│  ├─ auth/                         # 学生会话、Bearer 守卫、fake code 登录
-│  ├─ config/                       # 环境变量解析与校验
-│  ├─ health/                       # /health/live、/health/ready
-│  ├─ integrations/wechat/          # WechatLoginProvider 端口 + Fake 实现
-│  ├─ prisma/                       # PrismaService
-│  └─ common/                       # 统一异常响应
-├─ test/                            # PostgreSQL 端到端测试
-├─ docker-compose.yml               # 本地 db + api 一键启动
-├─ Dockerfile
-└─ .env.example
-```
-
-## 一键启动（数据库 + API）
-
-前置：已安装并启动 Docker Desktop。
-
-在仓库根目录执行：
+前置：Docker Desktop 已启动。在仓库根目录：
 
 ```bash
-docker compose -f backend/docker-compose.yml up --build
+docker compose -f backend/docker-compose.yml up --build -d
+docker compose -f backend/docker-compose.yml logs -f api
 ```
 
-服务启动后：
+启动完成后：
 
-- API 基础地址：`http://localhost:3000`
-- 存活检查：`GET http://localhost:3000/health/live`
-- 就绪检查：`GET http://localhost:3000/health/ready`（会执行 PostgreSQL `SELECT 1`）
-- 容器启动时自动执行 `prisma migrate deploy`，随后运行 `dist/main.js`
-- 停止：在根目录执行 `docker compose -f backend/docker-compose.yml down`（保留命名卷；加 `-v` 会清空本地数据）
+- API：`http://localhost:3000`
+- 健康检查：`GET /health/live`、`GET /health/ready`（Prisma `SELECT 1`）
+- 开发 seed 自动导入：演示学生、演示书目、邀请码、管理员、预约地点与预约设置
+- 停止：`docker compose -f backend/docker-compose.yml down`（保留数据卷；`-v` 会清空本地数据）
 
-> Compose 显式使用 `NODE_ENV=development` 与 `WECHAT_LOGIN_DRIVER=fake`，只用于 M1 本地开发；不能当作真实试运行环境。
+> Compose 是 M2 联调环境：`NODE_ENV=development`、fake 微信登录、fake 内容安全、邀请码校内认证、公开的开发默认管理员密码。不能用于生产。
+
+### 开发演示账号
+
+| 类型 | 值 | 说明 |
+|---|---|---|
+| 学生 fake 登录 code | `demo-buyer`、`demo-seller` | 已认证，可直接访问业务接口 |
+| 学生 fake 登录 code | `demo-new` | 未认证，用于测试准入拦截/邀请码兑换 |
+| 演示邀请码 | `SHUXIANG-DEMO-2026` | 给 `demo-new` 兑换一次，账号变为 `VERIFIED` |
+| 管理员 | `admin` / `Shuxiang-Admin-2026!` | `SUPER_ADMIN`，可管理邀请码与审核 |
+| 管理员 | `operator` / `Shuxiang-Admin-2026!` | `OPERATOR`，可审核认证/管理地点与设置 |
+
+密码/邀请码可通过 `SEED_ADMIN_PASSWORD`、`SEED_OPERATOR_PASSWORD`、`SEED_INVITE_CODE` 覆盖。seed 只允许非生产环境运行。
+
+### 连通性 smoke
+
+容器运行时：
+
+```bash
+cd backend
+pnpm smoke:m2
+```
+
+真实请求健康检查、演示登录、四类列表、详情、地点、预约配置、未认证 403、邀请码兑换、管理员登录与认证队列，13 项全部 PASS 才算连通。
 
 ## 本地开发
-
-前置：Node.js 24、pnpm 11、Docker。
 
 ```bash
 cd backend
@@ -63,50 +60,74 @@ cp .env.example .env
 docker compose up -d db
 pnpm install
 pnpm prisma:migrate:deploy
+pnpm db:seed
 pnpm start:dev
 ```
 
-`.env` 只在本机创建且已被忽略，不要提交。开发默认监听 `http://localhost:3000`。
+`.env` 已被忽略，不要提交。关键环境变量：
 
-### 最小 smoke 流程
-
-```bash
-curl http://localhost:3000/health/ready
-
-curl -X POST http://localhost:3000/api/v1/auth/wechat-login \
-  -H "content-type: application/json" \
-  -d '{"code":"dev-smoke-1"}'
-
-curl http://localhost:3000/api/v1/me \
-  -H "Authorization: Bearer <上一步返回的 token>"
-```
-
-M1 只实现开发用 `FakeWechatLoginAdapter`：任意非空 `code` 映射为 `fake:<code>`，不调用真实微信接口、不代表真实身份。`NODE_ENV=production` 时会拒绝 fake driver；真实 `jscode2session` 适配在 M5 前接入。
+| 变量 | 本地/示例值 | 说明 |
+|---|---|---|
+| `DATABASE_URL` | 本地 PostgreSQL 连接串 | 必填 |
+| `WECHAT_LOGIN_DRIVER` | `fake` | M2 仅 fake；生产拒绝 fake |
+| `CONTENT_SECURITY_DRIVER` | `fake` | M2 内容安全端口默认通过；真实微信内容安全 M5 |
+| `CAMPUS_VERIFIER_DRIVER` | `invite` | `invite / manual / fake`；本地/Compose 用 `invite` |
+| `SESSION_TTL_HOURS` | `168` | 学生会话时长 |
+| `ADMIN_SESSION_TTL_MINUTES` | `120` | 管理员会话绝对时长 |
+| `IDEMPOTENCY_TTL_HOURS` | `24` | 预留给后续幂等表（M2 尚未使用） |
+| `APP_TIMEZONE` | `Asia/Shanghai` | 业务时区 |
 
 ## 常用命令
 
 | 命令 | 说明 |
 |---|---|
-| `pnpm start:dev` | Nest watch 开发模式 |
-| `pnpm build` | `nest build` 输出 `dist/` |
-| `pnpm start` | 运行已构建的 `dist/main.js` |
-| `pnpm lint` | ESLint |
-| `pnpm typecheck` | `tsc --noEmit` |
-| `pnpm test` | 单元测试（不需要数据库） |
-| `pnpm test:e2e` | 真实 PostgreSQL 端到端测试，需要先启动 db 并应用迁移 |
+| `pnpm start:dev` | Nest watch 开发 |
+| `pnpm build` / `pnpm start` | 构建/运行 `dist/` |
+| `pnpm lint` / `pnpm typecheck` | ESLint / TypeScript |
+| `pnpm test` | 单元测试（无需数据库） |
+| `pnpm test:e2e` | 真实 PostgreSQL e2e（先启动 db 并应用迁移） |
 | `pnpm prisma:generate` | 生成 Prisma Client |
-| `pnpm prisma:migrate:dev --name <name>` | 开发时创建并应用新迁移 |
-| `pnpm prisma:migrate:deploy` | 部署/启动时应用既有迁移 |
+| `pnpm prisma:migrate:dev --name <name>` | 新建并应用开发迁移 |
+| `pnpm prisma:migrate:deploy` | 应用既有迁移 |
+| `pnpm db:seed` | 导入/重置本地演示数据（幂等） |
+| `pnpm smoke:m2` | 对运行中 API 做 13 项 HTTP 连通性验证 |
+
+## M2 已实现模块
+
+```text
+src/
+├─ auth/                    # 学生 fake 登录、bearer 会话、/me、登出
+├─ verification/            # 邀请码/人工/fake 校内认证、管理员审核
+├─ admin-auth/              # 管理员 Argon2id 登录、HttpOnly Cookie、RBAC、CSRF 头
+├─ listings/                # 发布/编辑/下架/重上架/我的发布/四类列表/详情
+├─ catalog-config/          # 公共地点、预约设置（只做配置，不含预约创建）
+├─ audit/                   # 管理员操作审计日志（仅写入，查询接口留 M4）
+├─ integrations/
+│  ├─ wechat/               # fake 登录适配器
+│  └─ content-security/     # 内容安全端口 + fake 适配器
+├─ common/                  # 统一错误、verified/active 守卫、cursor
+└─ prisma/                  # PrismaService
+```
+
+### 权限与安全要点
+
+- 业务读接口要求学生 `campusVerificationStatus=VERIFIED`；写接口额外要求 `status=ACTIVE`；封禁用户只读。
+- 学生 token 与管理员 token 都只存 SHA-256 哈希；管理员会话使用 `HttpOnly; SameSite=Strict; Path=/api/v1/admin` Cookie（生产才 Secure），M2 本地 HTTP 因联调需要不设 Secure。
+- 管理员写请求需 `x-requested-with: shuxiang-admin`；`SUPER_ADMIN` 才能创建/停用邀请码，其他管理员接口由 `AdminAuthGuard + RolesGuard` 保护。
+- 邀请码只存哈希，明文只在创建/seed 输出出现一次；兑换事务用行锁与唯一约束防超额/重复。
+- 编辑/上下架使用事务行锁；价格范围与 `priceCents <= originalPriceCents` 由服务层 + 数据库 CHECK 双重约束。
+- 不返回 `openid`、`titleSearch`、密码哈希或内部字段；统一错误 `{error:{code,message,requestId}}`。
+
+### M2 明确未做
+
+- 真实微信 `jscode2session`、真实微信内容安全、对象存储（M5，依赖 AppID）。
+- 搜索接口、留言会话（M3）；预约创建/状态机、举报/强制移除/申诉（M4）。
+- `/admin/audit-logs` 查询接口与运营后台业务页面（前端由前端对话实现）。
+- 人工认证的文件上传：当前人工 provider 收 5–500 字说明供审核；真实材料上传在部署/隐私方案确定后补充。
 
 ## 数据库迁移
 
-- M1 初始迁移为 `prisma/migrations/20261222032847_init_auth`，创建 `users`、`user_sessions` 与枚举/索引/外键。
-- 已应用的迁移文件只追加，不手改历史。修改 `prisma/schema.prisma` 后使用 `prisma migrate dev` 生成新迁移。
-- 测试会写入并清理自己创建的 fake 用户；不要对生产库运行 e2e 测试。
-
-## M1 范围边界
-
-- 已实现：健康检查、fake code 登录、opaque bearer token（DB 只存 SHA-256 哈希）、`/me`、登出吊销、统一错误结构、环境校验、PostgreSQL 初始迁移、单元/e2e/构建基线。
-- 未实现：真实微信 `jscode2session`/内容安全、校内认证 provider、管理员登录/RBAC、任何书目/搜索/消息/预约/举报/申诉业务接口；这些按技术方案进入 M2–M4。
-- 不提交：`.env`、`node_modules/`、`dist/`、`coverage/`、真实密钥与真实学生信息。
+- `20261222032847_init_auth`：M1 `users`、`user_sessions`。
+- `20261222055851_m2_access_listings`：M2 管理员/会话、认证/邀请码、书目、地点、设置、审计；追加价格范围、原价关系、文本长度、邀请码次数与非负排序 CHECK。
+- 已应用迁移不手改；修改 `prisma/schema.prisma` 后生成新迁移。生产不执行 seed。不提交 `.env`、`node_modules/`、`dist/`、`coverage/`、真实密钥或真实学生信息。
 

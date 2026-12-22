@@ -1,9 +1,11 @@
 import { INestApplication, RequestMethod, ValidationPipe } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
 import { randomUUID } from 'node:crypto';
 import { NextFunction, Request, Response } from 'express';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 
 export function configureApp(app: INestApplication): void {
+  app.use(cookieParser());
   app.setGlobalPrefix('api/v1', {
     exclude: [
       { path: 'health/live', method: RequestMethod.GET },
@@ -26,4 +28,3 @@ export function configureApp(app: INestApplication): void {
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableShutdownHooks();
 }
-

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { FakeWechatLoginAdapter } from '../integrations/wechat/fake-wechat-login.adapter';
 import {
@@ -10,6 +10,7 @@ import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 import { TokenService } from './token.service';
 
+@Global()
 @Module({
   controllers: [AuthController],
   providers: [
@@ -28,6 +29,6 @@ import { TokenService } from './token.service';
       },
     },
   ],
+  exports: [AuthService, AuthGuard, TokenService],
 })
 export class AuthModule {}
-

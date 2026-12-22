@@ -1,0 +1,312 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { BookCondition, ListingCategory, ListingStatus, Prisma, User } from '@prisma/client';
+import { decodeTimeIdCursor, encodeTimeIdCursor } from '../common/cursor';
+import {
+  CONTENT_SECURITY_PROVIDER,
+  ContentSecurityProvider,
+} from '../integrations/content-security/content-security.port';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateListingDto } from './dto/create-listing.dto';
+import { ListListingsDto, MyListingsQueryDto } from './dto/list-listings.dto';
+import { UpdateListingDto } from './dto/update-listing.dto';
+import { normalizeTitleForSearch } from './title-search';
+
+const COVER_PLACEHOLDER: Record<ListingCategory, string> = {
+  TEXTBOOK: 'cover_textbook',
+  EXAM_PREP: 'cover_exam_prep',
+  LITERATURE: 'cover_literature',
+  REFERENCE: 'cover_reference',
+};
+
+const SELLER_SELECT = {
+  id: true,
+  nickname: true,
+  avatarKey: true,
+  campusVerificationStatus: true,
+} satisfies Prisma.UserSelect;
+
+type ListingWithSeller = Prisma.ListingGetPayload<{ include: { seller: { select: typeof SELLER_SELECT } } }>;
+
+export interface ListingView {
+  id: string;
+  category: ListingCategory;
+  title: string;
+  author: string;
+  originalPriceCents: number;
+  priceCents: number;
+  conditionLevel: BookCondition;
+  conditionNote: string;
+  status: ListingStatus;
+  firstPublishedAt: string;
+  createdAt: string;
+  updatedAt: string;
+  coverPlaceholder: string;
+  seller: {
+    id: string;
+    nickname: string;
+    avatarKey: string;
+    verified: boolean;
+    completedDeals: number;
+  };
+}
+
+function toView(listing: ListingWithSeller): ListingView {
+  return {
+    id: listing.id,
+    category: listing.category,
+    title: listing.title,
+    author: listing.author,
+    originalPriceCents: listing.originalPriceCents,
+    priceCents: listing.priceCents,
+    conditionLevel: listing.conditionLevel,
+    conditionNote: listing.conditionNote,
+    status: listing.status,
+    firstPublishedAt: listing.firstPublishedAt.toISOString(),
+    createdAt: listing.createdAt.toISOString(),
+    updatedAt: listing.updatedAt.toISOString(),
+    coverPlaceholder: COVER_PLACEHOLDER[listing.category],
+    seller: {
+      id: listing.seller.id,
+      nickname: listing.seller.nickname,
+      avatarKey: listing.seller.avatarKey,
+      verified: listing.seller.campusVerificationStatus === 'VERIFIED',
+      // Completed reservation count is wired in M4; M2 keeps the public shape stable.
+      completedDeals: 0,
+    },
+  };
+}
+
+@Injectable()
+export class ListingsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(CONTENT_SECURITY_PROVIDER) private readonly contentSecurity: ContentSecurityProvider,
+  ) {}
+
+  private assertPrice(originalPriceCents: number, priceCents: number): void {
+    if (priceCents > originalPriceCents) {
+      throw new UnprocessableEntityException({
+        code: 'PRICE_EXCEEDS_ORIGINAL',
+        message: '二手价不能高于原价',
+      });
+    }
+  }
+
+  private decodeCursor(cursor?: string) {
+    if (!cursor) {
+      return undefined;
+    }
+    try {
+      return decodeTimeIdCursor(cursor);
+    } catch {
+      throw new BadRequestException({ code: 'INVALID_CURSOR', message: '分页游标无效' });
+    }
+  }
+
+  async listPublic(query: ListListingsDto) {
+    const limit = query.limit ?? 20;
+    const cursor = this.decodeCursor(query.cursor);
+    const where: Prisma.ListingWhereInput = {
+      status: 'ON_SALE',
+      ...(query.category ? { category: query.category } : {}),
+      ...(cursor
+        ? {
+            OR: [
+              { firstPublishedAt: { lt: cursor.at } },
+              { firstPublishedAt: cursor.at, id: { lt: cursor.id } },
+            ],
+          }
+        : {}),
+    };
+    const rows = await this.prisma.listing.findMany({
+      where,
+      orderBy: [{ firstPublishedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      include: { seller: { select: SELLER_SELECT } },
+    });
+    const hasMore = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map(toView),
+      nextCursor:
+        hasMore && last
+          ? encodeTimeIdCursor({ at: last.firstPublishedAt, id: last.id })
+          : null,
+    };
+  }
+
+  async listMine(sellerId: string, query: MyListingsQueryDto) {
+    const limit = query.limit ?? 20;
+    const cursor = this.decodeCursor(query.cursor);
+    const rows = await this.prisma.listing.findMany({
+      where: {
+        sellerId,
+        ...(cursor
+          ? {
+              OR: [
+                { updatedAt: { lt: cursor.at } },
+                { updatedAt: cursor.at, id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      include: { seller: { select: SELLER_SELECT } },
+    });
+    const hasMore = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map(toView),
+      nextCursor:
+        hasMore && last ? encodeTimeIdCursor({ at: last.updatedAt, id: last.id }) : null,
+    };
+  }
+
+  async getDetail(id: string): Promise<{ data: ListingView }> {
+    const listing = await this.prisma.listing.findUnique({
+      where: { id },
+      include: { seller: { select: SELLER_SELECT } },
+    });
+    if (!listing || listing.status === 'REMOVED') {
+      throw new NotFoundException({ code: 'LISTING_NOT_FOUND', message: '书目不存在或不可查看' });
+    }
+    return { data: toView(listing) };
+  }
+
+  async create(
+    actor: Pick<User, 'id' | 'openid'>,
+    dto: CreateListingDto,
+  ): Promise<{ data: ListingView }> {
+    this.assertPrice(dto.originalPriceCents, dto.priceCents);
+    await Promise.all([
+      this.contentSecurity.checkText({ scene: 'listing_title', openid: actor.openid, text: dto.title }),
+      this.contentSecurity.checkText({ scene: 'listing_note', openid: actor.openid, text: dto.conditionNote }),
+    ]);
+    const listing = await this.prisma.listing.create({
+      data: {
+        sellerId: actor.id,
+        category: dto.category,
+        title: dto.title,
+        titleSearch: normalizeTitleForSearch(dto.title),
+        author: dto.author,
+        originalPriceCents: dto.originalPriceCents,
+        priceCents: dto.priceCents,
+        conditionLevel: dto.conditionLevel,
+        conditionNote: dto.conditionNote,
+        status: 'ON_SALE',
+      },
+      include: { seller: { select: SELLER_SELECT } },
+    });
+    return { data: toView(listing) };
+  }
+
+  async update(
+    id: string,
+    actor: Pick<User, 'id' | 'openid'>,
+    dto: UpdateListingDto,
+  ): Promise<{ data: ListingView }> {
+    const existing = await this.findOwnedEditable(id, actor.id);
+    const nextOriginal = dto.originalPriceCents ?? existing.originalPriceCents;
+    const nextPrice = dto.priceCents ?? existing.priceCents;
+    this.assertPrice(nextOriginal, nextPrice);
+    await Promise.all([
+      dto.title !== undefined
+        ? this.contentSecurity.checkText({ scene: 'listing_title', openid: actor.openid, text: dto.title })
+        : Promise.resolve(),
+      dto.conditionNote !== undefined
+        ? this.contentSecurity.checkText({ scene: 'listing_note', openid: actor.openid, text: dto.conditionNote })
+        : Promise.resolve(),
+    ]);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM listings WHERE id = ${id}::uuid FOR UPDATE`;
+      const current = await tx.listing.findUniqueOrThrow({ where: { id } });
+      if (current.sellerId !== actor.id) {
+        throw new NotFoundException({ code: 'LISTING_NOT_FOUND', message: '书目不存在' });
+      }
+      if (current.status !== 'ON_SALE' && current.status !== 'DELISTED') {
+        throw new ConflictException({ code: 'LISTING_NOT_EDITABLE', message: '当前状态的书目不可编辑' });
+      }
+      const updated = await tx.listing.update({
+        where: { id },
+        data: {
+          ...(dto.category !== undefined ? { category: dto.category } : {}),
+          ...(dto.title !== undefined
+            ? { title: dto.title, titleSearch: normalizeTitleForSearch(dto.title) }
+            : {}),
+          ...(dto.author !== undefined ? { author: dto.author } : {}),
+          ...(dto.originalPriceCents !== undefined ? { originalPriceCents: dto.originalPriceCents } : {}),
+          ...(dto.priceCents !== undefined ? { priceCents: dto.priceCents } : {}),
+          ...(dto.conditionLevel !== undefined ? { conditionLevel: dto.conditionLevel } : {}),
+          ...(dto.conditionNote !== undefined ? { conditionNote: dto.conditionNote } : {}),
+        },
+        include: { seller: { select: SELLER_SELECT } },
+      });
+      return { data: toView(updated) };
+    });
+  }
+
+  async delist(id: string, actor: Pick<User, 'id'>): Promise<{ data: ListingView }> {
+    return this.transition(id, actor.id, 'ON_SALE', 'DELISTED');
+  }
+
+  async relist(id: string, actor: Pick<User, 'id' | 'openid'>): Promise<{ data: ListingView }> {
+    const existing = await this.prisma.listing.findUnique({ where: { id } });
+    if (!existing || existing.sellerId !== actor.id) {
+      throw new NotFoundException({ code: 'LISTING_NOT_FOUND', message: '书目不存在' });
+    }
+    if (existing.status !== 'DELISTED') {
+      throw new ConflictException({ code: 'INVALID_STATE_TRANSITION', message: '当前状态不可重新上架' });
+    }
+    await Promise.all([
+      this.contentSecurity.checkText({ scene: 'listing_title', openid: actor.openid, text: existing.title }),
+      this.contentSecurity.checkText({ scene: 'listing_note', openid: actor.openid, text: existing.conditionNote }),
+    ]);
+    return this.transition(id, actor.id, 'DELISTED', 'ON_SALE');
+  }
+
+  private async findOwnedEditable(id: string, sellerId: string) {
+    const existing = await this.prisma.listing.findUnique({ where: { id } });
+    if (!existing || existing.sellerId !== sellerId) {
+      throw new NotFoundException({ code: 'LISTING_NOT_FOUND', message: '书目不存在' });
+    }
+    if (existing.status !== 'ON_SALE' && existing.status !== 'DELISTED') {
+      throw new ConflictException({ code: 'LISTING_NOT_EDITABLE', message: '当前状态的书目不可编辑' });
+    }
+    return existing;
+  }
+
+  private async transition(
+    id: string,
+    sellerId: string,
+    from: ListingStatus,
+    to: ListingStatus,
+  ): Promise<{ data: ListingView }> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM listings WHERE id = ${id}::uuid FOR UPDATE`;
+      const current = await tx.listing.findUnique({ where: { id } });
+      if (!current || current.sellerId !== sellerId) {
+        throw new NotFoundException({ code: 'LISTING_NOT_FOUND', message: '书目不存在' });
+      }
+      if (current.status !== from) {
+        throw new ConflictException({ code: 'INVALID_STATE_TRANSITION', message: '当前状态不允许此操作' });
+      }
+      const updated = await tx.listing.update({
+        where: { id },
+        data: { status: to },
+        include: { seller: { select: SELLER_SELECT } },
+      });
+      return { data: toView(updated) };
+    });
+  }
+}
+

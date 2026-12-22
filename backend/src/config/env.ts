@@ -1,11 +1,15 @@
 export type NodeEnvironment = 'development' | 'test' | 'production';
+export type CampusVerifierDriver = 'fake' | 'invite' | 'manual';
 
 export interface Env {
   NODE_ENV: NodeEnvironment;
   PORT: number;
   DATABASE_URL: string;
   WECHAT_LOGIN_DRIVER: 'fake';
+  CONTENT_SECURITY_DRIVER: 'fake';
+  CAMPUS_VERIFIER_DRIVER: CampusVerifierDriver;
   SESSION_TTL_HOURS: number;
+  ADMIN_SESSION_TTL_MINUTES: number;
   IDEMPOTENCY_TTL_HOURS: number;
   APP_TIMEZONE: string;
 }
@@ -61,10 +65,18 @@ export function parseEnv(raw: Record<string, unknown>): Env {
   const DATABASE_URL = requiredString(raw, 'DATABASE_URL');
   const PORT = positiveInteger(raw, 'PORT', 3000, 65535);
   const SESSION_TTL_HOURS = positiveInteger(raw, 'SESSION_TTL_HOURS', 168);
+  const ADMIN_SESSION_TTL_MINUTES = positiveInteger(raw, 'ADMIN_SESSION_TTL_MINUTES', 120);
   const IDEMPOTENCY_TTL_HOURS = positiveInteger(raw, 'IDEMPOTENCY_TTL_HOURS', 24);
   const driver = raw.WECHAT_LOGIN_DRIVER ?? 'fake';
   if (driver !== 'fake') {
     throw new Error('WECHAT_LOGIN_DRIVER=wechat is not implemented in M1');
+  }
+  if ((raw.CONTENT_SECURITY_DRIVER ?? 'fake') !== 'fake') {
+    throw new Error('CONTENT_SECURITY_DRIVER must be fake in M2');
+  }
+  const campusDriver = raw.CAMPUS_VERIFIER_DRIVER ?? 'fake';
+  if (campusDriver !== 'fake' && campusDriver !== 'invite' && campusDriver !== 'manual') {
+    throw new Error('CAMPUS_VERIFIER_DRIVER must be fake, invite, or manual');
   }
   if (NODE_ENV === 'production') {
     throw new Error('WECHAT_LOGIN_DRIVER=fake is not allowed in production');
@@ -75,9 +87,11 @@ export function parseEnv(raw: Record<string, unknown>): Env {
     PORT,
     DATABASE_URL,
     WECHAT_LOGIN_DRIVER: driver,
+    CONTENT_SECURITY_DRIVER: 'fake',
+    CAMPUS_VERIFIER_DRIVER: campusDriver,
     SESSION_TTL_HOURS,
+    ADMIN_SESSION_TTL_MINUTES,
     IDEMPOTENCY_TTL_HOURS,
     APP_TIMEZONE: parseTimezone(raw),
   };
 }
-

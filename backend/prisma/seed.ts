@@ -1,0 +1,261 @@
+import { existsSync } from 'node:fs';
+import { hash } from '@node-rs/argon2';
+import { BookCondition, ListingCategory, ListingStatus, PrismaClient } from '@prisma/client';
+import { normalizeTitleForSearch } from '../src/listings/title-search';
+import { hashInviteCode } from '../src/verification/invite-code.util';
+
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
+if (process.env.NODE_ENV === 'production') {
+  throw new Error('Refusing to seed demo data in production');
+}
+
+const prisma = new PrismaClient();
+const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Shuxiang-Admin-2026!';
+const operatorPassword = process.env.SEED_OPERATOR_PASSWORD ?? 'Shuxiang-Admin-2026!';
+const demoInviteCode = process.env.SEED_INVITE_CODE ?? 'SHUXIANG-DEMO-2026';
+
+async function main(): Promise<void> {
+  const adminHash = await hash(adminPassword);
+  const admin = await prisma.adminUser.upsert({
+    where: { username: 'admin' },
+    update: { passwordHash: adminHash, role: 'SUPER_ADMIN', disabledAt: null },
+    create: { username: 'admin', passwordHash: adminHash, role: 'SUPER_ADMIN' },
+  });
+  await prisma.adminUser.upsert({
+    where: { username: 'operator' },
+    update: { passwordHash: await hash(operatorPassword), role: 'OPERATOR', disabledAt: null },
+    create: { username: 'operator', passwordHash: await hash(operatorPassword), role: 'OPERATOR' },
+  });
+
+  const verifiedAt = new Date();
+  const seller = await prisma.user.upsert({
+    where: { openid: 'fake:demo-seller' },
+    update: {
+      nickname: '林同学',
+      campusVerificationStatus: 'VERIFIED',
+      status: 'ACTIVE',
+      verifiedAt,
+      bannedAt: null,
+      bannedReason: null,
+    },
+    create: {
+      openid: 'fake:demo-seller',
+      nickname: '林同学',
+      avatarKey: 'avatar_leaf',
+      campusVerificationStatus: 'VERIFIED',
+      verifiedAt,
+    },
+  });
+  await prisma.user.upsert({
+    where: { openid: 'fake:demo-buyer' },
+    update: { nickname: '陈同学', campusVerificationStatus: 'VERIFIED', status: 'ACTIVE', verifiedAt },
+    create: {
+      openid: 'fake:demo-buyer',
+      nickname: '陈同学',
+      avatarKey: 'avatar_sun',
+      campusVerificationStatus: 'VERIFIED',
+      verifiedAt,
+    },
+  });
+  await prisma.user.upsert({
+    where: { openid: 'fake:demo-new' },
+    update: { nickname: '新同学', campusVerificationStatus: 'UNVERIFIED', status: 'ACTIVE', verifiedAt: null },
+    create: { openid: 'fake:demo-new', nickname: '新同学', avatarKey: 'avatar_default' },
+  });
+
+  await prisma.inviteCode.upsert({
+    where: { codeHash: hashInviteCode(demoInviteCode) },
+    update: {
+      batchLabel: '本地演示邀请码',
+      enabled: true,
+      expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+      createdByAdminId: admin.id,
+    },
+    create: {
+      codeHash: hashInviteCode(demoInviteCode),
+      batchLabel: '本地演示邀请码',
+      expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+      maxUses: 50,
+      createdByAdminId: admin.id,
+    },
+  });
+
+  for (const [name, sortOrder] of [
+    ['图书馆门口', 1],
+    ['教学楼大厅', 2],
+    ['第一食堂门口', 3],
+  ] as const) {
+    await prisma.location.upsert({
+      where: { name },
+      update: { enabled: true, sortOrder },
+      create: { name, sortOrder },
+    });
+  }
+  await prisma.systemSetting.upsert({
+    where: { key: 'booking' },
+    create: {
+      key: 'booking',
+      value: { bookingDays: 7, slotMinutes: 30, dayStart: '08:00', dayEnd: '22:00', pendingTtlHours: 24 },
+      updatedByAdminId: admin.id,
+    },
+    update: {
+      value: { bookingDays: 7, slotMinutes: 30, dayStart: '08:00', dayEnd: '22:00', pendingTtlHours: 24 },
+      updatedByAdminId: admin.id,
+    },
+  });
+
+  const now = Date.now();
+  const listings: Array<{
+    id: string;
+    category: ListingCategory;
+    title: string;
+    author: string;
+    originalPriceCents: number;
+    priceCents: number;
+    conditionLevel: BookCondition;
+    conditionNote: string;
+    status?: ListingStatus;
+  }> = [
+    {
+      id: 'a0000001-0000-4000-8000-000000000001',
+      category: 'TEXTBOOK',
+      title: '高等数学（第七版）上册',
+      author: '同济大学数学系',
+      originalPriceCents: 6800,
+      priceCents: 2800,
+      conditionLevel: 'LIKE_NEW_90',
+      conditionNote: '仅前两章有少量铅笔标注，无缺页，封面九成新。',
+    },
+    {
+      id: 'a0000002-0000-4000-8000-000000000002',
+      category: 'TEXTBOOK',
+      title: '概率论与数理统计（第五版）',
+      author: '盛骤',
+      originalPriceCents: 4900,
+      priceCents: 2100,
+      conditionLevel: 'GOOD_70',
+      conditionNote: '部分章节有公式推导笔记，书角略磨损，无缺页无水渍。',
+    },
+    {
+      id: 'a0000003-0000-4000-8000-000000000003',
+      category: 'TEXTBOOK',
+      title: '线性代数（第六版）',
+      author: '同济大学数学系',
+      originalPriceCents: 4200,
+      priceCents: 1800,
+      conditionLevel: 'GOOD_70',
+      conditionNote: '有课堂笔记和少量划线，封面边角轻微磨损，正文完整。',
+    },
+    {
+      id: 'a0000004-0000-4000-8000-000000000004',
+      category: 'EXAM_PREP',
+      title: '考研英语一历年真题解析（2026版）',
+      author: '张剑',
+      originalPriceCents: 8900,
+      priceCents: 4200,
+      conditionLevel: 'LIKE_NEW_80',
+      conditionNote: '前三套有答题痕迹，其余页面干净整洁，无缺页无破损。',
+    },
+    {
+      id: 'a0000005-0000-4000-8000-000000000005',
+      category: 'EXAM_PREP',
+      title: '大学英语四级真题与高频词汇',
+      author: '新东方考试研究中心',
+      originalPriceCents: 5600,
+      priceCents: 2200,
+      conditionLevel: 'GOOD_70',
+      conditionNote: '真题册有少量做题笔记，词汇册基本全新，两册一起出。',
+    },
+    {
+      id: 'a0000006-0000-4000-8000-000000000006',
+      category: 'LITERATURE',
+      title: '活着',
+      author: '余华',
+      originalPriceCents: 4500,
+      priceCents: 1800,
+      conditionLevel: 'LIKE_NEW_90',
+      conditionNote: '读完一遍，内页干净无笔记，书脊和封面保存完好。',
+    },
+    {
+      id: 'a0000007-0000-4000-8000-000000000007',
+      category: 'LITERATURE',
+      title: '百年孤独',
+      author: '加西亚·马尔克斯',
+      originalPriceCents: 5500,
+      priceCents: 2600,
+      conditionLevel: 'GOOD_70',
+      conditionNote: '封面有轻微折痕，前几十页有铅笔划线，其余内页干净。',
+    },
+    {
+      id: 'a0000008-0000-4000-8000-000000000008',
+      category: 'REFERENCE',
+      title: '现代汉语词典（第7版）',
+      author: '中国社会科学院语言研究所词典编辑室',
+      originalPriceCents: 12800,
+      priceCents: 7600,
+      conditionLevel: 'LIKE_NEW_80',
+      conditionNote: '书脊完好，内页无书写，书口有轻微翻阅痕迹，无缺页。',
+    },
+    {
+      id: 'a0000009-0000-4000-8000-000000000009',
+      category: 'REFERENCE',
+      title: '牛津高阶英汉双解词典（第10版）',
+      author: 'A. S. Hornby',
+      originalPriceCents: 16900,
+      priceCents: 8800,
+      conditionLevel: 'GOOD_70',
+      conditionNote: '内页干净，封面边角有轻微磨损，书口有少量使用痕迹。',
+    },
+    {
+      id: 'a0000010-0000-4000-8000-000000000010',
+      category: 'TEXTBOOK',
+      title: '大学物理实验教程',
+      author: '李学慧',
+      originalPriceCents: 3600,
+      priceCents: 1200,
+      conditionLevel: 'GOOD_70',
+      conditionNote: '实验报告部分有书写痕迹，其余页面完整，封面有使用磨损。',
+      status: 'DELISTED',
+    },
+  ];
+
+  for (const [index, item] of listings.entries()) {
+    const firstPublishedAt = new Date(now - (index + 1) * 60 * 60 * 1000);
+    const data = {
+      sellerId: seller.id,
+      category: item.category,
+      title: item.title,
+      titleSearch: normalizeTitleForSearch(item.title),
+      author: item.author,
+      originalPriceCents: item.originalPriceCents,
+      priceCents: item.priceCents,
+      conditionLevel: item.conditionLevel,
+      conditionNote: item.conditionNote,
+      status: item.status ?? ('ON_SALE' as ListingStatus),
+      firstPublishedAt,
+    };
+    await prisma.listing.upsert({
+      where: { id: item.id },
+      update: data,
+      create: { id: item.id, ...data },
+    });
+  }
+
+  console.log('M2 development seed complete:');
+  console.log('  admins: admin (SUPER_ADMIN), operator (OPERATOR)');
+  console.log('  student fake login codes: demo-seller, demo-buyer (VERIFIED), demo-new (UNVERIFIED)');
+  console.log(`  invite code for demo-new: ${demoInviteCode}`);
+  console.log(`  listings: ${listings.length} (${listings.filter((item) => !item.status || item.status === 'ON_SALE').length} ON_SALE)`);
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
+
