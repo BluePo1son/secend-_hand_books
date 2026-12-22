@@ -32,6 +32,8 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
   ];
   let superAdminId = '';
   let operatorAdminId = '';
+  let lockAdminId = '';
+  const lockAdminUsername = `jest_lock_${suffix}`;
   let superCookie = '';
   let operatorCookie = '';
   let sellerToken = '';
@@ -58,14 +60,15 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
     const userIds = users.map((user) => user.id);
     if (userIds.length) {
       await prisma.listing.deleteMany({ where: { sellerId: { in: userIds } } });
+      await prisma.idempotencyRecord.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.inviteRedemption.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.campusVerification.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userSession.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     }
     await prisma.inviteCode.deleteMany({ where: { batchLabel: `Jest M2 ${suffix}` } });
-    if (superAdminId || operatorAdminId) {
-      const adminIds = [superAdminId, operatorAdminId].filter(Boolean);
+    if (superAdminId || operatorAdminId || lockAdminId) {
+      const adminIds = [superAdminId, operatorAdminId, lockAdminId].filter(Boolean);
       await prisma.auditLog.deleteMany({ where: { actorId: { in: adminIds } } });
       await prisma.inviteCode.deleteMany({ where: { createdByAdminId: { in: adminIds } } });
       await prisma.adminSession.deleteMany({ where: { adminUserId: { in: adminIds } } });
@@ -89,8 +92,12 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
     const operator = await prisma.adminUser.create({
       data: { username: operatorUsername, passwordHash, role: 'OPERATOR' },
     });
+    const lockAdmin = await prisma.adminUser.create({
+      data: { username: lockAdminUsername, passwordHash, role: 'OPERATOR' },
+    });
     superAdminId = superAdmin.id;
     operatorAdminId = operator.id;
+    lockAdminId = lockAdmin.id;
   });
 
   afterAll(async () => {
@@ -108,6 +115,7 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
     it('logs in with Argon2id-verified credentials and sets an opaque HttpOnly session cookie', async () => {
       const response = await request(app.getHttpServer())
         .post('/api/v1/admin/auth/login')
+        .set(ADMIN_HEADERS)
         .send({ username: adminUsername, password: ADMIN_PASSWORD })
         .expect(200);
       const setCookie = response.headers['set-cookie']?.[0] ?? '';
@@ -134,12 +142,19 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
     it('rejects bad credentials and unauthenticated admin access with structured errors', async () => {
       const bad = await request(app.getHttpServer())
         .post('/api/v1/admin/auth/login')
+        .set(ADMIN_HEADERS)
         .send({ username: adminUsername, password: 'wrong-password' })
         .expect(401);
       expect(bad.body.error).toMatchObject({ code: 'ADMIN_INVALID_CREDENTIALS' });
 
       const noCookie = await request(app.getHttpServer()).get('/api/v1/admin/auth/me').expect(401);
       expect(noCookie.body.error).toMatchObject({ code: 'ADMIN_AUTH_REQUIRED' });
+
+      const noHeader = await request(app.getHttpServer())
+        .post('/api/v1/admin/auth/login')
+        .send({ username: adminUsername, password: ADMIN_PASSWORD })
+        .expect(403);
+      expect(noHeader.body.error).toMatchObject({ code: 'ADMIN_CSRF_HEADER_REQUIRED' });
     });
 
     it('returns the current admin only with a valid cookie', async () => {
@@ -149,12 +164,30 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
         .expect(200);
       expect(me.body.data).toMatchObject({ username: adminUsername, role: 'SUPER_ADMIN' });
     });
+
+    it('locks an admin account after repeated password failures even if the next password is correct', async () => {
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const wrong = await request(app.getHttpServer())
+          .post('/api/v1/admin/auth/login')
+          .set(ADMIN_HEADERS)
+          .send({ username: lockAdminUsername, password: `wrong-${attempt}` })
+          .expect(401);
+        expect(wrong.body.error).toMatchObject({ code: 'ADMIN_INVALID_CREDENTIALS' });
+      }
+      const locked = await request(app.getHttpServer())
+        .post('/api/v1/admin/auth/login')
+        .set(ADMIN_HEADERS)
+        .send({ username: lockAdminUsername, password: ADMIN_PASSWORD })
+        .expect(429);
+      expect(locked.body.error).toMatchObject({ code: 'ADMIN_LOGIN_LOCKED' });
+    });
   });
 
   describe('invite-code verification and student access gate', () => {
     it('allows only SUPER_ADMIN to create invite codes and returns the raw code once', async () => {
       const operatorLogin = await request(app.getHttpServer())
         .post('/api/v1/admin/auth/login')
+        .set(ADMIN_HEADERS)
         .send({ username: operatorUsername, password: ADMIN_PASSWORD })
         .expect(200);
       operatorCookie = cookiePair(operatorLogin);
@@ -323,6 +356,7 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       const response = await request(app.getHttpServer())
         .post('/api/v1/listings')
         .set('Authorization', `Bearer ${sellerToken}`)
+        .set('Idempotency-Key', crypto.randomUUID())
         .send(payload)
         .expect(201);
       listingIds.push(response.body.data.id);
@@ -333,6 +367,7 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       const tooExpensive = await request(app.getHttpServer())
         .post('/api/v1/listings')
         .set('Authorization', `Bearer ${sellerToken}`)
+        .set('Idempotency-Key', crypto.randomUUID())
         .send({ ...basePayload, priceCents: 7000 })
         .expect(422);
       expect(tooExpensive.body.error).toMatchObject({ code: 'PRICE_EXCEEDS_ORIGINAL' });
@@ -340,6 +375,7 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       const tooShort = await request(app.getHttpServer())
         .post('/api/v1/listings')
         .set('Authorization', `Bearer ${sellerToken}`)
+        .set('Idempotency-Key', crypto.randomUUID())
         .send({ ...basePayload, conditionNote: '九成新' })
         .expect(400);
       expect(tooShort.body.error).toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -347,9 +383,61 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       const unknownField = await request(app.getHttpServer())
         .post('/api/v1/listings')
         .set('Authorization', `Bearer ${sellerToken}`)
+        .set('Idempotency-Key', crypto.randomUUID())
         .send({ ...basePayload, sellerId: otherId })
         .expect(400);
       expect(unknownField.body.error).toMatchObject({ code: 'VALIDATION_ERROR' });
+    });
+
+    it('requires an idempotency key for publishing and replays the same key without duplicate listings', async () => {
+      const missingKey = await request(app.getHttpServer())
+        .post('/api/v1/listings')
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .send(basePayload)
+        .expect(400);
+      expect(missingKey.body.error).toMatchObject({ code: 'IDEMPOTENCY_KEY_REQUIRED' });
+
+      const invalidKey = await request(app.getHttpServer())
+        .post('/api/v1/listings')
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .set('Idempotency-Key', 'not-a-uuid')
+        .send(basePayload)
+        .expect(400);
+      expect(invalidKey.body.error).toMatchObject({ code: 'INVALID_IDEMPOTENCY_KEY' });
+
+      const key = crypto.randomUUID();
+      const payload = {
+        ...basePayload,
+        title: '离散数学（第二版）',
+        author: '屈婉玲',
+        originalPriceCents: 5200,
+        priceCents: 2400,
+        conditionLevel: 'LIKE_NEW_80',
+        conditionNote: '少量课后题旁有铅笔演算，无缺页，封面保存较好。',
+      };
+      const first = await request(app.getHttpServer())
+        .post('/api/v1/listings')
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .set('Idempotency-Key', key)
+        .send(payload)
+        .expect(201);
+      const replay = await request(app.getHttpServer())
+        .post('/api/v1/listings')
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .set('Idempotency-Key', key)
+        .send(payload)
+        .expect(201);
+      expect(replay.body.data).toEqual(first.body.data);
+      listingIds.push(first.body.data.id);
+      expect(await prisma.listing.count({ where: { sellerId, title: payload.title } })).toBe(1);
+
+      const conflict = await request(app.getHttpServer())
+        .post('/api/v1/listings')
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .set('Idempotency-Key', key)
+        .send({ ...payload, priceCents: 2300 })
+        .expect(409);
+      expect(conflict.body.error).toMatchObject({ code: 'IDEMPOTENCY_KEY_CONFLICT' });
     });
 
     it('creates listings, lists only ON_SALE by category with cursor pagination, and returns detail', async () => {
@@ -446,6 +534,13 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
         .expect(404);
       expect(forbiddenEdit.body.error).toMatchObject({ code: 'LISTING_NOT_FOUND' });
 
+      const nullPrice = await request(app.getHttpServer())
+        .patch(`/api/v1/listings/${listingId}`)
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .send({ priceCents: null })
+        .expect(400);
+      expect(nullPrice.body.error).toMatchObject({ code: 'VALIDATION_ERROR' });
+
       const updated = await request(app.getHttpServer())
         .patch(`/api/v1/listings/${listingId}`)
         .set('Authorization', `Bearer ${sellerToken}`)
@@ -516,10 +611,35 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       const write = await request(app.getHttpServer())
         .post('/api/v1/listings')
         .set('Authorization', `Bearer ${otherToken}`)
+        .set('Idempotency-Key', crypto.randomUUID())
         .send(basePayload)
         .expect(403);
       expect(write.body.error).toMatchObject({ code: 'ACCOUNT_BANNED' });
       await prisma.user.update({ where: { id: otherId }, data: { status: 'ACTIVE' } });
+    });
+
+    it('serializes concurrent price edits and returns 422 instead of violating the DB constraint', async () => {
+      const listing = await createListing({
+        ...basePayload,
+        title: '并发价格修改测试用书',
+        originalPriceCents: 6800,
+        priceCents: 2800,
+      });
+      const [raisePrice, lowerOriginal] = await Promise.all([
+        request(app.getHttpServer())
+          .patch(`/api/v1/listings/${listing.id}`)
+          .set('Authorization', `Bearer ${sellerToken}`)
+          .send({ priceCents: 6000 }),
+        request(app.getHttpServer())
+          .patch(`/api/v1/listings/${listing.id}`)
+          .set('Authorization', `Bearer ${sellerToken}`)
+          .send({ originalPriceCents: 5000 }),
+      ]);
+      expect([raisePrice.status, lowerOriginal.status].sort((a, b) => a - b)).toEqual([200, 422]);
+      const failed = raisePrice.status === 422 ? raisePrice : lowerOriginal;
+      expect(failed.body.error).toMatchObject({ code: 'PRICE_EXCEEDS_ORIGINAL' });
+      const stored = await prisma.listing.findUniqueOrThrow({ where: { id: listing.id } });
+      expect(stored.priceCents).toBeLessThanOrEqual(stored.originalPriceCents);
     });
   });
 
@@ -582,6 +702,14 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
         .expect(400);
       expect(invalid.body.error).toMatchObject({ code: 'VALIDATION_ERROR' });
 
+      const nullSetting = await request(app.getHttpServer())
+        .patch('/api/v1/admin/settings/booking')
+        .set('Cookie', operatorCookie)
+        .set(ADMIN_HEADERS)
+        .send({ slotMinutes: null })
+        .expect(400);
+      expect(nullSetting.body.error).toMatchObject({ code: 'VALIDATION_ERROR' });
+
       const updated = await request(app.getHttpServer())
         .patch('/api/v1/admin/settings/booking')
         .set('Cookie', operatorCookie)
@@ -611,6 +739,28 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
           'BOOKING_SETTINGS_UPDATED',
         ]),
       );
+    });
+
+    it('serializes concurrent booking-setting patches so neither operator change is lost', async () => {
+      const [days, ttl] = await Promise.all([
+        request(app.getHttpServer())
+          .patch('/api/v1/admin/settings/booking')
+          .set('Cookie', operatorCookie)
+          .set(ADMIN_HEADERS)
+          .send({ bookingDays: 9 }),
+        request(app.getHttpServer())
+          .patch('/api/v1/admin/settings/booking')
+          .set('Cookie', operatorCookie)
+          .set(ADMIN_HEADERS)
+          .send({ pendingTtlHours: 18 }),
+      ]);
+      expect(days.status).toBe(200);
+      expect(ttl.status).toBe(200);
+      const after = await request(app.getHttpServer())
+        .get('/api/v1/admin/settings/booking')
+        .set('Cookie', operatorCookie)
+        .expect(200);
+      expect(after.body.data).toMatchObject({ bookingDays: 9, pendingTtlHours: 18 });
     });
   });
 });

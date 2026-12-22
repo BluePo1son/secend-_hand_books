@@ -74,7 +74,7 @@ pnpm start:dev
 | `CAMPUS_VERIFIER_DRIVER` | `invite` | `invite / manual / fake`；本地/Compose 用 `invite` |
 | `SESSION_TTL_HOURS` | `168` | 学生会话时长 |
 | `ADMIN_SESSION_TTL_MINUTES` | `120` | 管理员会话绝对时长 |
-| `IDEMPOTENCY_TTL_HOURS` | `24` | 预留给后续幂等表（M2 尚未使用） |
+| `IDEMPOTENCY_TTL_HOURS` | `24` | `POST /listings` 发布幂等记录保留时长 |
 | `APP_TIMEZONE` | `Asia/Shanghai` | 业务时区 |
 
 ## 常用命令
@@ -113,9 +113,9 @@ src/
 
 - 业务读接口要求学生 `campusVerificationStatus=VERIFIED`；写接口额外要求 `status=ACTIVE`；封禁用户只读。
 - 学生 token 与管理员 token 都只存 SHA-256 哈希；管理员会话使用 `HttpOnly; SameSite=Strict; Path=/api/v1/admin` Cookie（生产才 Secure），M2 本地 HTTP 因联调需要不设 Secure。
-- 管理员写请求需 `x-requested-with: shuxiang-admin`；`SUPER_ADMIN` 才能创建/停用邀请码，其他管理员接口由 `AdminAuthGuard + RolesGuard` 保护。
+- 所有管理员写请求（含登录）需 `x-requested-with: shuxiang-admin`；连续 5 次密码错误锁定 15 分钟，未知/禁用账号也执行 dummy Argon2 校验以降低时间枚举。`SUPER_ADMIN` 才能创建/停用邀请码，其他管理员接口由 `AdminAuthGuard + RolesGuard` 保护。
 - 邀请码只存哈希，明文只在创建/seed 输出出现一次；兑换事务用行锁与唯一约束防超额/重复。
-- 编辑/上下架使用事务行锁；价格范围与 `priceCents <= originalPriceCents` 由服务层 + 数据库 CHECK 双重约束。
+- 发布必须带 UUID `Idempotency-Key`，24h 内同键同载荷重放首次结果；编辑/上下架使用事务行锁并在锁后重算价格关系；价格范围与 `priceCents <= originalPriceCents` 由服务层 + 数据库 CHECK 双重约束。内容安全检查覆盖公开的 title/author/conditionNote。
 - 不返回 `openid`、`titleSearch`、密码哈希或内部字段；统一错误 `{error:{code,message,requestId}}`。
 
 ### M2 明确未做
@@ -129,5 +129,5 @@ src/
 
 - `20261222032847_init_auth`：M1 `users`、`user_sessions`。
 - `20261222055851_m2_access_listings`：M2 管理员/会话、认证/邀请码、书目、地点、设置、审计；追加价格范围、原价关系、文本长度、邀请码次数与非负排序 CHECK。
+- `20261222064426_m2_idempotency_admin_lock`：发布幂等记录表 + 管理员失败次数/锁定截止时间字段。
 - 已应用迁移不手改；修改 `prisma/schema.prisma` 后生成新迁移。生产不执行 seed。不提交 `.env`、`node_modules/`、`dist/`、`coverage/`、真实密钥或真实学生信息。
-

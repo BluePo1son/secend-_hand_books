@@ -68,9 +68,14 @@ export class CatalogConfigService {
     const patch = Object.fromEntries(
       Object.entries(dto).filter(([, value]) => value !== undefined),
     ) as Partial<BookingSettings>;
-    const next: BookingSettings = { ...(await this.getBookingSettings()), ...patch };
-    this.validateBooking(next);
     return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('system_settings:booking'))`;
+      const existing = await tx.systemSetting.findUnique({ where: { key: BOOKING_SETTING_KEY } });
+      const current = existing
+        ? (existing.value as unknown as BookingSettings)
+        : { ...DEFAULT_BOOKING_SETTINGS };
+      const next: BookingSettings = { ...current, ...patch };
+      this.validateBooking(next);
       await tx.systemSetting.upsert({
         where: { key: BOOKING_SETTING_KEY },
         create: {

@@ -94,7 +94,7 @@ try {
 
   const admin = await call('/api/v1/admin/auth/login', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-requested-with': 'shuxiang-admin' },
     body: JSON.stringify({ username: adminUsername, password: adminPassword }),
   });
   const setCookie = admin.response.headers.get('set-cookie');

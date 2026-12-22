@@ -1,30 +1,29 @@
-import { IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
+import { IsInt, Matches, Max, Min, ValidateIf } from 'class-validator';
 
 export class UpdateBookingSettingsDto {
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(1)
   @Max(30)
   bookingDays?: number;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(5)
   @Max(240)
   slotMinutes?: number;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
   dayStart?: string;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
   dayEnd?: string;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(1)
   @Max(168)
   pendingTtlHours?: number;
 }
-

@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AdminRole, AdminUser } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
@@ -20,6 +20,8 @@ export function toAdminPublicView(admin: AdminUser): AdminPublicView {
 
 @Injectable()
 export class AdminAuthService {
+  private dummyHashPromise?: Promise<string>;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
@@ -28,21 +30,61 @@ export class AdminAuthService {
     private readonly audit: AuditService,
   ) {}
 
+  private dummyHash(): Promise<string> {
+    this.dummyHashPromise ??= this.passwords.hash('shuxiang-admin-timing-guard-not-a-password');
+    return this.dummyHashPromise;
+  }
+
   async login(
     username: string,
     password: string,
     requestId?: string,
   ): Promise<{ admin: AdminPublicView; rawToken: string; ttlMinutes: number; expiresAt: Date }> {
     const admin = await this.prisma.adminUser.findUnique({ where: { username } });
-    const valid = admin && !admin.disabledAt ? await this.passwords.verify(admin.passwordHash, password) : false;
-    if (!admin || !valid) {
+    const valid = await this.passwords.verify(admin?.passwordHash ?? (await this.dummyHash()), password);
+    const now = new Date();
+    if (!admin || admin.disabledAt) {
       throw new UnauthorizedException({
         code: 'ADMIN_INVALID_CREDENTIALS',
         message: '管理员账号或密码错误',
       });
     }
+    if (admin.lockedUntil && admin.lockedUntil.getTime() > now.getTime()) {
+      throw new HttpException(
+        { code: 'ADMIN_LOGIN_LOCKED', message: '登录失败次数过多，请稍后再试' },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (!valid) {
+      const previousAttempts =
+        admin.lockedUntil && admin.lockedUntil.getTime() <= now.getTime() ? 0 : admin.failedLoginAttempts;
+      const failedLoginAttempts = previousAttempts + 1;
+      const lockedUntil =
+        failedLoginAttempts >= 5 ? new Date(now.getTime() + 15 * 60 * 1000) : null;
+      await this.prisma.adminUser.update({
+        where: { id: admin.id },
+        data: { failedLoginAttempts, lockedUntil },
+      });
+      await this.audit.record({
+        actorType: 'ADMIN',
+        actorId: admin.id,
+        action: 'ADMIN_LOGIN_FAILED',
+        targetType: 'ADMIN_USER',
+        targetId: admin.id,
+        metadata: { failedLoginAttempts, locked: Boolean(lockedUntil) },
+        requestId,
+      });
+      throw new UnauthorizedException({
+        code: 'ADMIN_INVALID_CREDENTIALS',
+        message: '管理员账号或密码错误',
+      });
+    }
+    await this.prisma.adminUser.update({
+      where: { id: admin.id },
+      data: { failedLoginAttempts: 0, lockedUntil: null },
+    });
     const ttlMinutes = this.config.get<number>('ADMIN_SESSION_TTL_MINUTES') ?? 120;
-    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+    const expiresAt = new Date(now.getTime() + ttlMinutes * 60 * 1000);
     const rawToken = this.tokens.issue();
     await this.prisma.adminSession.create({
       data: {
@@ -100,4 +142,3 @@ export class AdminAuthService {
     });
   }
 }
-

@@ -15,6 +15,7 @@ const prisma = new PrismaClient();
 const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Shuxiang-Admin-2026!';
 const operatorPassword = process.env.SEED_OPERATOR_PASSWORD ?? 'Shuxiang-Admin-2026!';
 const demoInviteCode = process.env.SEED_INVITE_CODE ?? 'SHUXIANG-DEMO-2026';
+const demoTimestampBase = Date.parse('2026-12-22T00:00:00.000Z');
 
 async function main(): Promise<void> {
   const adminHash = await hash(adminPassword);
@@ -59,17 +60,35 @@ async function main(): Promise<void> {
       verifiedAt,
     },
   });
+  // Reset only the demo-new account's verification artifacts so seed → smoke → seed stays repeatable.
+  const previousDemoNew = await prisma.user.findUnique({ where: { openid: 'fake:demo-new' } });
+  if (previousDemoNew) {
+    const redemptions = await prisma.inviteRedemption.findMany({
+      where: { userId: previousDemoNew.id },
+    });
+    const affectedCodeIds = [...new Set(redemptions.map((item) => item.inviteCodeId))];
+    await prisma.$transaction(async (tx) => {
+      await tx.inviteRedemption.deleteMany({ where: { userId: previousDemoNew.id } });
+      await tx.campusVerification.deleteMany({ where: { userId: previousDemoNew.id } });
+      await tx.userSession.deleteMany({ where: { userId: previousDemoNew.id } });
+      for (const inviteCodeId of affectedCodeIds) {
+        const usedCount = await tx.inviteRedemption.count({ where: { inviteCodeId } });
+        await tx.inviteCode.update({ where: { id: inviteCodeId }, data: { usedCount } });
+      }
+    });
+  }
   await prisma.user.upsert({
     where: { openid: 'fake:demo-new' },
     update: { nickname: '新同学', campusVerificationStatus: 'UNVERIFIED', status: 'ACTIVE', verifiedAt: null },
     create: { openid: 'fake:demo-new', nickname: '新同学', avatarKey: 'avatar_default' },
   });
 
-  await prisma.inviteCode.upsert({
+  const demoInvite = await prisma.inviteCode.upsert({
     where: { codeHash: hashInviteCode(demoInviteCode) },
     update: {
       batchLabel: '本地演示邀请码',
       enabled: true,
+      maxUses: 1000,
       expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
       createdByAdminId: admin.id,
     },
@@ -77,10 +96,19 @@ async function main(): Promise<void> {
       codeHash: hashInviteCode(demoInviteCode),
       batchLabel: '本地演示邀请码',
       expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
-      maxUses: 50,
+      maxUses: 1000,
       createdByAdminId: admin.id,
     },
   });
+  const demoInviteUsedCount = await prisma.inviteRedemption.count({
+    where: { inviteCodeId: demoInvite.id },
+  });
+  if (demoInviteUsedCount !== demoInvite.usedCount) {
+    await prisma.inviteCode.update({
+      where: { id: demoInvite.id },
+      data: { usedCount: demoInviteUsedCount },
+    });
+  }
 
   for (const [name, sortOrder] of [
     ['图书馆门口', 1],
@@ -106,7 +134,6 @@ async function main(): Promise<void> {
     },
   });
 
-  const now = Date.now();
   const listings: Array<{
     id: string;
     category: ListingCategory;
@@ -222,7 +249,7 @@ async function main(): Promise<void> {
   ];
 
   for (const [index, item] of listings.entries()) {
-    const firstPublishedAt = new Date(now - (index + 1) * 60 * 60 * 1000);
+    const firstPublishedAt = new Date(demoTimestampBase - (index + 1) * 60 * 60 * 1000);
     const data = {
       sellerId: seller.id,
       category: item.category,
@@ -258,4 +285,3 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
-

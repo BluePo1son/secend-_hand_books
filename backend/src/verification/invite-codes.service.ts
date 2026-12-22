@@ -24,13 +24,11 @@ export class InviteCodesService {
         message: '邀请码过期时间必须晚于当前时间',
       });
     }
-    return this.prisma.$transaction(async (tx) => {
-      let rawCode = '';
-      let created: Awaited<ReturnType<typeof tx.inviteCode.create>> | null = null;
-      for (let attempt = 0; attempt < 3 && !created; attempt += 1) {
-        rawCode = generateInviteCode();
-        try {
-          created = await tx.inviteCode.create({
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const rawCode = generateInviteCode();
+      try {
+        return await this.prisma.$transaction(async (tx) => {
+          const created = await tx.inviteCode.create({
             data: {
               codeHash: hashInviteCode(rawCode),
               batchLabel: dto.batchLabel,
@@ -39,38 +37,37 @@ export class InviteCodesService {
               createdByAdminId: adminId,
             },
           });
-        } catch (error) {
-          if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
-            throw error;
-          }
+          await this.audit.record(
+            {
+              actorType: 'ADMIN',
+              actorId: adminId,
+              action: 'INVITE_CODE_CREATED',
+              targetType: 'INVITE_CODE',
+              targetId: created.id,
+              metadata: { batchLabel: created.batchLabel, maxUses: created.maxUses },
+              requestId,
+            },
+            tx,
+          );
+          return {
+            id: created.id,
+            code: rawCode,
+            batchLabel: created.batchLabel,
+            expiresAt: created.expiresAt.toISOString(),
+            maxUses: created.maxUses,
+            usedCount: created.usedCount,
+            enabled: created.enabled,
+            createdAt: created.createdAt.toISOString(),
+          };
+        });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          continue;
         }
+        throw error;
       }
-      if (!created) {
-        throw new Error('Unable to generate a unique invite code');
-      }
-      await this.audit.record(
-        {
-          actorType: 'ADMIN',
-          actorId: adminId,
-          action: 'INVITE_CODE_CREATED',
-          targetType: 'INVITE_CODE',
-          targetId: created.id,
-          metadata: { batchLabel: created.batchLabel, maxUses: created.maxUses },
-          requestId,
-        },
-        tx,
-      );
-      return {
-        id: created.id,
-        code: rawCode,
-        batchLabel: created.batchLabel,
-        expiresAt: created.expiresAt.toISOString(),
-        maxUses: created.maxUses,
-        usedCount: created.usedCount,
-        enabled: created.enabled,
-        createdAt: created.createdAt.toISOString(),
-      };
-    });
+    }
+    throw new Error('Unable to generate a unique invite code');
   }
 
   async list() {
@@ -122,4 +119,3 @@ export class InviteCodesService {
     });
   }
 }
-

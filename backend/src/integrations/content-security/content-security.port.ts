@@ -1,7 +1,13 @@
 export const CONTENT_SECURITY_PROVIDER = Symbol('CONTENT_SECURITY_PROVIDER');
 
 export interface ContentSecurityCheck {
-  scene: 'listing_title' | 'listing_note' | 'verification_statement' | 'message' | 'other';
+  scene:
+    | 'listing_title'
+    | 'listing_author'
+    | 'listing_note'
+    | 'verification_statement'
+    | 'message'
+    | 'other';
   openid: string;
   text: string;
 }
@@ -9,4 +15,3 @@ export interface ContentSecurityCheck {
 export interface ContentSecurityProvider {
   checkText(input: ContentSecurityCheck): Promise<void>;
 }
-

@@ -6,7 +6,9 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BookCondition, ListingCategory, ListingStatus, Prisma, User } from '@prisma/client';
+import { createHash } from 'node:crypto';
 import { decodeTimeIdCursor, encodeTimeIdCursor } from '../common/cursor';
 import {
   CONTENT_SECURITY_PROVIDER,
@@ -87,6 +89,7 @@ function toView(listing: ListingWithSeller): ListingView {
 export class ListingsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
     @Inject(CONTENT_SECURITY_PROVIDER) private readonly contentSecurity: ContentSecurityProvider,
   ) {}
 
@@ -186,28 +189,92 @@ export class ListingsService {
   async create(
     actor: Pick<User, 'id' | 'openid'>,
     dto: CreateListingDto,
+    idempotencyKey?: string,
   ): Promise<{ data: ListingView }> {
+    if (!idempotencyKey) {
+      throw new BadRequestException({
+        code: 'IDEMPOTENCY_KEY_REQUIRED',
+        message: '发布书目必须提供 Idempotency-Key 请求头',
+      });
+    }
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idempotencyKey)
+    ) {
+      throw new BadRequestException({
+        code: 'INVALID_IDEMPOTENCY_KEY',
+        message: 'Idempotency-Key 必须是 UUID',
+      });
+    }
     this.assertPrice(dto.originalPriceCents, dto.priceCents);
     await Promise.all([
       this.contentSecurity.checkText({ scene: 'listing_title', openid: actor.openid, text: dto.title }),
+      this.contentSecurity.checkText({ scene: 'listing_author', openid: actor.openid, text: dto.author }),
       this.contentSecurity.checkText({ scene: 'listing_note', openid: actor.openid, text: dto.conditionNote }),
     ]);
-    const listing = await this.prisma.listing.create({
-      data: {
-        sellerId: actor.id,
-        category: dto.category,
-        title: dto.title,
-        titleSearch: normalizeTitleForSearch(dto.title),
-        author: dto.author,
-        originalPriceCents: dto.originalPriceCents,
-        priceCents: dto.priceCents,
-        conditionLevel: dto.conditionLevel,
-        conditionNote: dto.conditionNote,
-        status: 'ON_SALE',
-      },
-      include: { seller: { select: SELLER_SELECT } },
+    const requestHash = createHash('sha256')
+      .update(
+        JSON.stringify({
+          category: dto.category,
+          title: dto.title,
+          author: dto.author,
+          originalPriceCents: dto.originalPriceCents,
+          priceCents: dto.priceCents,
+          conditionLevel: dto.conditionLevel,
+          conditionNote: dto.conditionNote,
+        }),
+        'utf8',
+      )
+      .digest('hex');
+    const ttlHours = this.config.get<number>('IDEMPOTENCY_TTL_HOURS') ?? 24;
+    const scope = 'listing.create';
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${actor.id}:${scope}:${idempotencyKey}`}))`;
+      const existing = await tx.idempotencyRecord.findUnique({
+        where: { userId_scope_key: { userId: actor.id, scope, key: idempotencyKey } },
+      });
+      const now = new Date();
+      if (existing && existing.expiresAt.getTime() > now.getTime()) {
+        if (existing.requestHash !== requestHash) {
+          throw new ConflictException({
+            code: 'IDEMPOTENCY_KEY_CONFLICT',
+            message: '相同幂等键不能用于不同的发布内容',
+          });
+        }
+        return existing.responseJson as unknown as { data: ListingView };
+      }
+      if (existing) {
+        await tx.idempotencyRecord.delete({ where: { id: existing.id } });
+      }
+      const listing = await tx.listing.create({
+        data: {
+          sellerId: actor.id,
+          category: dto.category,
+          title: dto.title,
+          titleSearch: normalizeTitleForSearch(dto.title),
+          author: dto.author,
+          originalPriceCents: dto.originalPriceCents,
+          priceCents: dto.priceCents,
+          conditionLevel: dto.conditionLevel,
+          conditionNote: dto.conditionNote,
+          status: 'ON_SALE',
+        },
+        include: { seller: { select: SELLER_SELECT } },
+      });
+      const response = { data: toView(listing) };
+      await tx.idempotencyRecord.create({
+        data: {
+          userId: actor.id,
+          scope,
+          key: idempotencyKey,
+          requestHash,
+          responseStatus: 201,
+          responseJson: response as unknown as Prisma.InputJsonValue,
+          expiresAt: new Date(now.getTime() + ttlHours * 60 * 60 * 1000),
+        },
+      });
+      return response;
     });
-    return { data: toView(listing) };
   }
 
   async update(
@@ -223,6 +290,9 @@ export class ListingsService {
       dto.title !== undefined
         ? this.contentSecurity.checkText({ scene: 'listing_title', openid: actor.openid, text: dto.title })
         : Promise.resolve(),
+      dto.author !== undefined
+        ? this.contentSecurity.checkText({ scene: 'listing_author', openid: actor.openid, text: dto.author })
+        : Promise.resolve(),
       dto.conditionNote !== undefined
         ? this.contentSecurity.checkText({ scene: 'listing_note', openid: actor.openid, text: dto.conditionNote })
         : Promise.resolve(),
@@ -236,6 +306,11 @@ export class ListingsService {
       if (current.status !== 'ON_SALE' && current.status !== 'DELISTED') {
         throw new ConflictException({ code: 'LISTING_NOT_EDITABLE', message: '当前状态的书目不可编辑' });
       }
+      // Recompute from the freshly locked row: a concurrent edit may have changed the other price.
+      this.assertPrice(
+        dto.originalPriceCents ?? current.originalPriceCents,
+        dto.priceCents ?? current.priceCents,
+      );
       const updated = await tx.listing.update({
         where: { id },
         data: {
@@ -269,6 +344,7 @@ export class ListingsService {
     }
     await Promise.all([
       this.contentSecurity.checkText({ scene: 'listing_title', openid: actor.openid, text: existing.title }),
+      this.contentSecurity.checkText({ scene: 'listing_author', openid: actor.openid, text: existing.author }),
       this.contentSecurity.checkText({ scene: 'listing_note', openid: actor.openid, text: existing.conditionNote }),
     ]);
     return this.transition(id, actor.id, 'DELISTED', 'ON_SALE');
@@ -309,4 +385,3 @@ export class ListingsService {
     });
   }
 }
-

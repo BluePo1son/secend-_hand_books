@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -42,8 +43,12 @@ export class ListingsController {
 
   @Post('listings')
   @UseGuards(ActiveUserGuard)
-  async create(@Req() request: AuthenticatedRequest, @Body() dto: CreateListingDto) {
-    return this.listings.create(request.user, dto);
+  async create(
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: CreateListingDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.listings.create(request.user, dto, idempotencyKey);
   }
 
   @Patch('listings/:id')
@@ -76,4 +81,3 @@ export class ListingsController {
     return this.listings.relist(id, request.user);
   }
 }
-

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -44,6 +45,12 @@ export class AdminAuthController {
     @Req() request: AdminRequest,
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ data: { admin: AdminPublicView; expiresAt: string } }> {
+    if (request.header('x-requested-with') !== 'shuxiang-admin') {
+      throw new ForbiddenException({
+        code: 'ADMIN_CSRF_HEADER_REQUIRED',
+        message: '缺少后台请求校验头',
+      });
+    }
     const result = await this.auth.login(dto.username, dto.password, request.requestId);
     response.cookie(ADMIN_SESSION_COOKIE, result.rawToken, this.cookieOptions(result.ttlMinutes * 60 * 1000));
     return { data: { admin: result.admin, expiresAt: result.expiresAt.toISOString() } };
@@ -63,4 +70,3 @@ export class AdminAuthController {
     return { data: toAdminPublicView(request.adminUser!) };
   }
 }
-
