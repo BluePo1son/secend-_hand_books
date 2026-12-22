@@ -1,20 +1,17 @@
-# frontend · 微信小程序前端
+# frontend · 书巷前端应用
 
-> 当前状态：待初始化。本目录用于预留前端代码位置，目前只有这份目录说明。
+> 当前状态：**M1 工程骨架已落地**。学生端原生微信小程序与内部运营后台分开组织；当前只验证各自工程构建/检查，以及最小登录或 API 连通，不含 M2 业务页面。
 
-后续小程序前端代码统一放在 `frontend/`，不与其他目录混放。
+## 子应用
 
-## 放置范围
+| 目录 | 说明 | 技术 |
+|---|---|---|
+| [`miniprogram/`](./miniprogram/README.md) | 学生端微信小程序 | 微信原生 + TypeScript + WXML/WXSS + Vitest |
+| [`admin/`](./admin/README.md) | 内部运营后台 | React 19 + Vite 7 + TypeScript + Ant Design 6 + Vitest |
 
-- 页面、组件、样式、状态管理、接口请求封装、前端工具函数与静态资源。
-- 前端单元测试、测试配置与必要的工程配置。
-- 无真实凭据的配置样例与前端运行说明。
+## 共同规则
 
-## 推荐组织方式
-
-技术选型确定后，可按职责划分目录，例如 `pages/`、`components/`、`services/`、`utils/`、`assets/`、`tests/`；若采用跨端框架或脚手架，以该技术栈的惯例为准，并在本文件补充实际结构、安装、运行、构建与测试命令。
-
-## 不提交的内容
-
-`node_modules/`、`dist/`、`miniprogram_npm/`、构建缓存、真实 `.env`、私有密钥、用户数据与微信开发者工具私有配置。
+- 每个子应用独立 `package.json`、`pnpm-lock.yaml`、ESLint/TypeScript 配置和 README；在各自目录安装、检查、测试与构建。
+- `node_modules/`、`dist/`、`miniprogram_npm/`、构建缓存、真实 `.env`、私有密钥、真实用户数据与 `project.private.config.json` 不提交。
+- 只在 `.env.example` / `project.private.config.json.example` 提交占位样例；前端代码只通过 HTTPS/本地 API 访问后端，不直连数据库、不持有 AppSecret。
 

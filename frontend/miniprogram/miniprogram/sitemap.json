@@ -1,0 +1,10 @@
+{
+  "desc": "书巷 M1 骨架不开放站内搜索索引",
+  "rules": [
+    {
+      "action": "disallow",
+      "page": "*"
+    }
+  ]
+}
+

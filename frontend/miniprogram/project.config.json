@@ -1,0 +1,26 @@
+{
+  "description": "书巷学生端微信小程序（M1 工程骨架）",
+  "packOptions": {
+    "ignore": []
+  },
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "useCompilerPlugins": ["typescript"],
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
+  },
+  "compileType": "miniprogram",
+  "libVersion": "trial",
+  "appid": "touristappid",
+  "projectname": "shuxiang-miniprogram",
+  "miniprogramRoot": "miniprogram/",
+  "condition": {}
+}
+

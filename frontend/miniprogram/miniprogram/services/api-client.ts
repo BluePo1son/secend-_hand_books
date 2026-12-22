@@ -1,0 +1,177 @@
+export const SESSION_TOKEN_KEY = 'shuxiang.session.token';
+
+export type CampusVerificationStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
+export type UserStatus = 'ACTIVE' | 'BANNED';
+
+export interface PublicUser {
+  id: string;
+  nickname: string;
+  avatarKey: string;
+  campusVerificationStatus: CampusVerificationStatus;
+  status: UserStatus;
+}
+
+export interface LoginResult {
+  token: string;
+  user: PublicUser;
+  nextStep: 'verification' | 'home';
+}
+
+export interface ApiStorage {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+  remove(key: string): void;
+}
+
+export interface TransportRequest {
+  url: string;
+  method: 'GET' | 'POST';
+  data?: unknown;
+  headers: Record<string, string>;
+}
+
+export interface TransportResponse {
+  statusCode: number;
+  data: unknown;
+}
+
+export type ApiTransport = (request: TransportRequest) => Promise<TransportResponse>;
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+    readonly requestId?: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+interface ErrorEnvelope {
+  error?: {
+    code?: string;
+    message?: string;
+    requestId?: string;
+  };
+}
+
+export function createApiClient(options: {
+  baseUrl: string;
+  transport: ApiTransport;
+  storage: ApiStorage;
+}) {
+  const baseUrl = options.baseUrl.replace(/\/+$/, '');
+
+  async function request<T>(
+    method: 'GET' | 'POST',
+    path: string,
+    payload?: { data?: unknown; token?: string },
+  ): Promise<T> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (payload?.data !== undefined) {
+      headers['content-type'] = 'application/json';
+    }
+    if (payload?.token) {
+      headers.Authorization = `Bearer ${payload.token}`;
+    }
+
+    let response: TransportResponse;
+    try {
+      response = await options.transport({
+        url: `${baseUrl}${path}`,
+        method,
+        ...(payload?.data !== undefined ? { data: payload.data } : {}),
+        headers,
+      });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError('无法连接后端服务，请确认 API 已启动或稍后重试', 0, 'NETWORK_ERROR');
+    }
+
+    const envelope = (response.data ?? {}) as ({ data?: T } & ErrorEnvelope);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return envelope.data as T;
+    }
+
+    const code = envelope.error?.code ?? 'REQUEST_FAILED';
+    if (response.statusCode === 401 && code === 'AUTH_INVALID_SESSION') {
+      options.storage.remove(SESSION_TOKEN_KEY);
+    }
+    throw new ApiError(
+      envelope.error?.message ?? `请求失败（HTTP ${response.statusCode}）`,
+      response.statusCode,
+      code,
+      envelope.error?.requestId,
+    );
+  }
+
+  return {
+    getToken(): string | null {
+      return options.storage.get(SESSION_TOKEN_KEY);
+    },
+
+    async loginWithWechatCode(code: string): Promise<LoginResult> {
+      const result = await request<LoginResult>('POST', '/auth/wechat-login', { data: { code } });
+      options.storage.set(SESSION_TOKEN_KEY, result.token);
+      return result;
+    },
+
+    async getMe(): Promise<PublicUser> {
+      const token = options.storage.get(SESSION_TOKEN_KEY);
+      if (!token) {
+        throw new ApiError('请先登录', 401, 'AUTH_REQUIRED');
+      }
+      return request<PublicUser>('GET', '/me', { token });
+    },
+
+    async logout(): Promise<void> {
+      const token = options.storage.get(SESSION_TOKEN_KEY);
+      if (!token) {
+        return;
+      }
+      try {
+        await request<void>('POST', '/auth/logout', { token });
+      } finally {
+        options.storage.remove(SESSION_TOKEN_KEY);
+      }
+    },
+  };
+}
+
+export function createWxStorage(): ApiStorage {
+  return {
+    get(key) {
+      const value: unknown = wx.getStorageSync(key);
+      return typeof value === 'string' && value ? value : null;
+    },
+    set(key, value) {
+      wx.setStorageSync(key, value);
+    },
+    remove(key) {
+      wx.removeStorageSync(key);
+    },
+  };
+}
+
+export function createWxTransport(): ApiTransport {
+  return (request) =>
+    new Promise((resolve, reject) => {
+      wx.request({
+        url: request.url,
+        method: request.method,
+        data: request.data as WechatMiniprogram.IAnyObject | undefined,
+        header: request.headers,
+        success(response) {
+          resolve({ statusCode: response.statusCode, data: response.data });
+        },
+        fail() {
+          reject(new ApiError('无法连接后端服务，请确认 API 已启动或稍后重试', 0, 'NETWORK_ERROR'));
+        },
+      });
+    });
+}
+
