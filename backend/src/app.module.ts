@@ -12,6 +12,7 @@ import { ListingsModule } from './listings/listings.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module';
 import { ReservationsModule } from './reservations/reservations.module';
+import { GovernanceModule } from './governance/governance.module';
 import { VerificationModule } from './verification/verification.module';
 
 @Module({
@@ -34,6 +35,7 @@ import { VerificationModule } from './verification/verification.module';
     ConversationsModule,
     CatalogConfigModule,
     ReservationsModule,
+    GovernanceModule,
   ],
 })
 export class AppModule {}

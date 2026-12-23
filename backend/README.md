@@ -1,6 +1,6 @@
 # backend · 书巷独立后端
 
-> 当前状态：**M2/M3 已验收，M4A 预约交易已通过自动化、真实联调与人工验收；开始 M4B 治理申诉**。在既有认证/书目/搜索/会话基础上，M4A 新增可约时段、预约提交原子事务（预约+书目+会话+卡片+幂等）、查询与状态机、到期任务、实时成交数；对接见 [M4A 对接说明](../docs/design/M4-后端前端对接说明.md)、[M3 对接说明](../docs/design/M3-后端前端对接说明.md) 与 [M2 对接说明](../docs/design/M2-后端前端对接说明.md)。
+> 当前状态：**M2/M3/M4A 已验收，M4B 治理后端已完成并通过自动化，待前端 B5 与人工验收**。在既有认证/书目/搜索/会话/预约基础上，M4B 新增举报受理与异步内容扫描 worker、平台强制下架/永久移除、账号封禁/解封、处置记录与申诉复核、运营审计查询及 RBAC；对接见 [M4B 对接说明](../docs/design/M4B-后端前端对接说明.md)、[M4A 对接说明](../docs/design/M4-后端前端对接说明.md)。
 
 ## 技术栈
 
@@ -104,6 +104,7 @@ src/
 ├─ listings/                # 发布/编辑/下架/重上架/我的发布/四类列表/详情/书名搜索
 ├─ conversations/           # 草稿/正式会话、文字消息、未读/已读、增量 entries、服务端预约卡片写入
 ├─ reservations/            # M4A 可约时段、提交预约、状态机、实时成交数、到期任务与幂等清理
+├─ governance/              # M4B 举报/异步扫描、平台处置、封禁解封、申诉复核、审计查询与 RBAC
 ├─ catalog-config/          # 公共地点、预约设置（只做配置，不含预约创建）
 ├─ audit/                   # 管理员操作审计日志（仅写入，查询接口留 M4）
 ├─ integrations/
@@ -157,4 +158,13 @@ src/
 - `20261222064426_m2_idempotency_admin_lock`：发布幂等记录表 + 管理员失败次数/锁定截止时间字段。
 - `20261223014521_m3_search_conversations`：会话/参与者/entry 表、BIGSERIAL 条目、幂等唯一键、类型/长度/摘要 CHECK 与未读覆盖索引。
 - `20261223064252_m4a_reservations`：`reservations` 表/枚举、外键、列表与到期索引、部分唯一 active 预约索引、时间/文本/状态一致性 CHECK；不改 M1–M3 历史迁移或数据。
+- `20261223084337_m4b_governance`：新增 `reports`、`content_scan_tasks`、`enforcement_cases`、`appeals` 与治理枚举、外键/索引、文本/证据/生命周期 CHECK、未决举报/未决申诉部分唯一索引及扫描任务 `UNIQUE(target_type,target_id)`；保持 M1–M4A 历史迁移、数据与 M3 覆盖索引不变。
+
+### M4B 治理后端要点
+
+- 举报/申诉只先落库受理 + 同事务 `content_scan_tasks(PENDING)`，**不调用同步内容安全**；worker `FOR UPDATE SKIP LOCKED` 单条领取，失败按 1/5/15/60/240/360 分钟退避，成功 PASSED/FLAGGED 只改 scanStatus，绝不自动处罚/封禁/驳回、不改原文。开发/生产 60 秒轮询，test 不启动定时器，直接调用 `GovernanceScanService.processDueTasks(now)` 注入时钟。
+- 处置/封禁统一 `listings → reservations` 锁序；有 PENDING_CONFIRMATION/CONFIRMED 时锁预约并置 `CANCELLED,cancelledBy=PLATFORM,cancelReason='平台处置'`，不回售；书目置 `FORCE_DELISTED/REMOVED`，写 `enforcement_cases(ACTIVE)` 与审计。`REMOVED` 不重复建单；恢复只可由 SUPER_ADMIN 接受申诉后经后台接口完成（ON_SALE 需内容重检通过且卖家未封禁；否则可选 FORCE_DELISTED）。
+- RBAC：OPERATOR 可举报处理、强制下架、查询/处理申诉（仅驳回）；SUPER_ADMIN 独享永久移除、封禁/解封、接受申诉恢复、撤销处置；`GET /admin/audit-logs` 两角色只读分页追加日志。封禁用户仍可只读及提交本人申诉，不能发布/举报/交易；解封不自动恢复书目。
+- 新限流策略 `reportCreate`/`appealCreate`/`adminGovernanceWrite` 沿用 RateLimitGuard 与 TRUST_PROXY_HOPS；后台处置必须 UUID Idempotency-Key，24h 幂等响应与业务/审计同事务，同键并发等待并重放。
+- 验证：单元 12 suites/59 tests；真实 PostgreSQL e2e 12 suites/65 tests（M4B 新增 5 项，M1–M4A 全部回归）；M4B 前端 B5 与人工验收未开始，本轮不改 frontend。
 - 已应用迁移不手改；修改 `prisma/schema.prisma` 后生成新迁移。生产不执行 seed。不提交 `.env`、`node_modules/`、`dist/`、`coverage/`、真实密钥或真实学生信息。

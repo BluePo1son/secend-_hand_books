@@ -9,11 +9,14 @@ export interface ContentSecurityCheck {
     | 'message'
     | 'reservation_note'
     | 'reservation_reason'
+    | 'report_detail'
+    | 'appeal_statement'
+    | 'listing_restore'
     | 'other';
   openid: string;
   text: string;
 }
 
 export interface ContentSecurityProvider {
-  checkText(input: ContentSecurityCheck): Promise<void>;
+  checkText(input: ContentSecurityCheck): Promise<void | { flagged?: boolean }>;
 }

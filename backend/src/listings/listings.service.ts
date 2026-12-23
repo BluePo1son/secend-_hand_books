@@ -237,7 +237,7 @@ export class ListingsService {
       where: { id },
       include: { seller: { select: SELLER_SELECT } },
     });
-    if (!listing || listing.status === 'REMOVED') {
+    if (!listing || listing.status === 'REMOVED' || listing.status === 'FORCE_DELISTED') {
       throw new NotFoundException({ code: 'LISTING_NOT_FOUND', message: '书目不存在或不可查看' });
     }
     const completedDeals = await this.prisma.reservation.count({

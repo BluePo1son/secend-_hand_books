@@ -80,6 +80,60 @@ enum ReservationCancelActor {
   PLATFORM
 }
 
+enum ReasonCode {
+  FALSE_INFO
+  PROHIBITED_BOOK
+  FRAUD
+  HARASSMENT
+  OTHER
+}
+
+enum ReportTargetType {
+  LISTING
+  USER
+  MESSAGE
+}
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ScanStatus {
+  PENDING
+  PASSED
+  FLAGGED
+}
+
+enum ContentScanTaskStatus {
+  PENDING
+  DONE
+}
+
+enum EnforcementCaseType {
+  FORCE_DELIST
+  PERMANENT_REMOVE
+}
+
+enum EnforcementCaseStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum RestorationStatus {
+  ON_SALE
+  FORCE_DELISTED
+}
+
+enum AppealStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+}
+
 model User {
   id                       String                    @id @default(uuid()) @db.Uuid
   openid                   String                    @unique
@@ -102,6 +156,8 @@ model User {
   conversationEntries      ConversationEntry[]
   reservationsAsBuyer      Reservation[]             @relation("ReservationBuyer")
   reservationsAsSeller     Reservation[]             @relation("ReservationSeller")
+  reportsMade              Report[]                  @relation("ReportReporter")
+  appealsMade              Appeal[]                  @relation("AppealAppellant")
 
   @@map("users")
 }
@@ -133,6 +189,10 @@ model AdminUser {
   reviewedVerifications CampusVerification[] @relation("VerificationReviewer")
   createdInviteCodes    InviteCode[]
   updatedSettings       SystemSetting[]
+  handledReports        Report[]             @relation("ReportHandler")
+  createdCases          EnforcementCase[]    @relation("CaseCreator")
+  revokedCases          EnforcementCase[]    @relation("CaseRevoker")
+  reviewedAppeals       Appeal[]             @relation("AppealReviewer")
 
   @@map("admin_users")
 }
@@ -201,23 +261,24 @@ model InviteRedemption {
 }
 
 model Listing {
-  id                 String          @id @default(uuid()) @db.Uuid
-  sellerId           String          @map("seller_id") @db.Uuid
+  id                 String            @id @default(uuid()) @db.Uuid
+  sellerId           String            @map("seller_id") @db.Uuid
   category           ListingCategory
   title              String
-  titleSearch        String          @map("title_search")
+  titleSearch        String            @map("title_search")
   author             String
-  originalPriceCents Int             @map("original_price_cents")
-  priceCents         Int             @map("price_cents")
-  conditionLevel     BookCondition   @map("condition_level")
-  conditionNote      String          @map("condition_note")
-  status             ListingStatus   @default(ON_SALE)
-  firstPublishedAt   DateTime        @default(now()) @map("first_published_at") @db.Timestamptz(3)
-  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
-  seller             User            @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  originalPriceCents Int               @map("original_price_cents")
+  priceCents         Int               @map("price_cents")
+  conditionLevel     BookCondition     @map("condition_level")
+  conditionNote      String            @map("condition_note")
+  status             ListingStatus     @default(ON_SALE)
+  firstPublishedAt   DateTime          @default(now()) @map("first_published_at") @db.Timestamptz(3)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  seller             User              @relation(fields: [sellerId], references: [id], onDelete: Restrict)
   conversations      Conversation[]
   reservations       Reservation[]
+  enforcementCases   EnforcementCase[]
 
   @@index([status, category, firstPublishedAt, id])
   @@index([sellerId, updatedAt])
@@ -361,4 +422,90 @@ model Reservation {
   @@index([sellerId, status, createdAt(sort: Desc), id(sort: Desc)])
   @@index([status, confirmationDeadline, id])
   @@map("reservations")
+}
+
+model Report {
+  id               String           @id @default(uuid()) @db.Uuid
+  targetType       ReportTargetType @map("target_type")
+  targetId         String           @map("target_id")
+  reporterId       String           @map("reporter_id") @db.Uuid
+  reasonCode       ReasonCode       @map("reason_code")
+  detail           String           @default("")
+  status           ReportStatus     @default(OPEN)
+  scanStatus       ScanStatus       @default(PENDING) @map("scan_status")
+  handledByAdminId String?          @map("handled_by_admin_id") @db.Uuid
+  resolutionNote   String?          @map("resolution_note")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  handledAt        DateTime?        @map("handled_at") @db.Timestamptz(3)
+  reporter         User             @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  handledByAdmin   AdminUser?       @relation("ReportHandler", fields: [handledByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([reporterId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([targetType, targetId])
+  @@map("reports")
+}
+
+model ContentScanTask {
+  id            BigInt                @id @default(autoincrement())
+  targetType    String                @map("target_type")
+  targetId      String                @map("target_id")
+  status        ContentScanTaskStatus @default(PENDING)
+  attempts      Int                   @default(0)
+  nextAttemptAt DateTime              @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  lastError     String?               @map("last_error")
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([targetType, targetId])
+  @@index([status, nextAttemptAt, id])
+  @@map("content_scan_tasks")
+}
+
+model EnforcementCase {
+  id                    String                @id @default(uuid()) @db.Uuid
+  listingId             String                @map("listing_id") @db.Uuid
+  caseType              EnforcementCaseType   @map("case_type")
+  status                EnforcementCaseStatus @default(ACTIVE)
+  reasonCode            ReasonCode            @map("reason_code")
+  reasonDetail          String                @map("reason_detail")
+  ruleBasis             String                @map("rule_basis")
+  evidenceRefs          Json                  @default("[]") @map("evidence_refs")
+  previousListingStatus ListingStatus         @map("previous_listing_status")
+  createdByAdminId      String                @map("created_by_admin_id") @db.Uuid
+  revokedByAdminId      String?               @map("revoked_by_admin_id") @db.Uuid
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt             DateTime?             @map("revoked_at") @db.Timestamptz(3)
+  restorationStatus     RestorationStatus?    @map("restoration_status")
+  listing               Listing               @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  createdByAdmin        AdminUser             @relation("CaseCreator", fields: [createdByAdminId], references: [id], onDelete: Restrict)
+  revokedByAdmin        AdminUser?            @relation("CaseRevoker", fields: [revokedByAdminId], references: [id], onDelete: SetNull)
+  appeals               Appeal[]
+
+  @@index([listingId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("enforcement_cases")
+}
+
+model Appeal {
+  id                String             @id @default(uuid()) @db.Uuid
+  caseId            String             @map("case_id") @db.Uuid
+  appellantUserId   String             @map("appellant_user_id") @db.Uuid
+  statement         String
+  evidenceRefs      Json               @default("[]") @map("evidence_refs")
+  status            AppealStatus       @default(SUBMITTED)
+  scanStatus        ScanStatus         @default(PENDING) @map("scan_status")
+  decisionNote      String?            @map("decision_note")
+  resultingStatus   RestorationStatus? @map("resulting_status")
+  reviewedByAdminId String?            @map("reviewed_by_admin_id") @db.Uuid
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  decidedAt         DateTime?          @map("decided_at") @db.Timestamptz(3)
+  case              EnforcementCase    @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  appellant         User               @relation("AppealAppellant", fields: [appellantUserId], references: [id], onDelete: Restrict)
+  reviewedByAdmin   AdminUser?         @relation("AppealReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([appellantUserId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([caseId, createdAt(sort: Desc)])
+  @@map("appeals")
 }
