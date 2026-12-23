@@ -16,6 +16,20 @@ import {
 } from './dto/governance.dto';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PROVIDER_TIMEOUT_MS = 10_000;
+async function withProviderTimeout<T>(promise: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('CONTENT_PROVIDER_TIMEOUT')), PROVIDER_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 function hash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex');
@@ -59,7 +73,7 @@ export class GovernanceService {
     });
     if (!existing) return null;
     if (existing.expiresAt.getTime() <= now.getTime()) {
-      await tx.idempotencyRecord.delete({ where: { id: existing.id } });
+      await tx.idempotencyRecord.deleteMany({ where: { id: existing.id, expiresAt: { lte: now } } });
       return null;
     }
     if (existing.requestHash !== requestHash) {
@@ -107,11 +121,14 @@ export class GovernanceService {
     const key = this.requireIdempotencyKey(rawKey);
     const detail = trim(dto.detail ?? '');
     if (chars(detail) > 500) throw new UnprocessableEntityException({ code: 'REPORT_DETAIL_TOO_LONG', message: '举报说明不能超过 500 字' });
-    const targetId = trim(dto.targetId);
+    let targetId = trim(dto.targetId);
+    if (dto.targetType === 'LISTING' || dto.targetType === 'USER') targetId = targetId.toLowerCase();
+    if (dto.targetType === 'MESSAGE' && /^\d{1,19}$/.test(targetId)) targetId = BigInt(targetId).toString();
     const requestHash = hash({ targetType: dto.targetType, targetId, reasonCode: dto.reasonCode, detail });
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${actor.id}:report.create:${key}`}))`;
-      const replay = await this.idempotencyReplay(tx, actor.id, 'report.create', key, requestHash, new Date());
+      const now = await this.dbNow(tx);
+      const replay = await this.idempotencyReplay(tx, actor.id, 'report.create', key, requestHash, now);
       if (replay) return replay as { data: ReturnType<GovernanceService['reportView']> };
       if (dto.targetType === 'LISTING') {
         if (!UUID_RE.test(targetId)) throw new NotFoundException({ code: 'REPORT_TARGET_NOT_FOUND', message: '举报目标不存在' });
@@ -130,7 +147,6 @@ export class GovernanceService {
         select: { id: true },
       });
       if (open) conflict('REPORT_ALREADY_OPEN', '你已举报该目标，请等待处理结果', { reportId: open.id });
-      const now = await this.dbNow(tx);
       let report;
       try {
         report = await tx.report.create({
@@ -210,6 +226,7 @@ export class GovernanceService {
     if (chars(statement) < 1 || chars(statement) > 2000) throw new UnprocessableEntityException({ code: 'APPEAL_STATEMENT_INVALID', message: '申诉说明 1–2000 字必填' });
     const evidenceRefs = this.validateEvidence(dto.evidenceRefs);
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM enforcement_cases WHERE id = ${caseId}::uuid FOR UPDATE`;
       const c = await tx.enforcementCase.findUnique({ where: { id: caseId }, include: { listing: { select: { sellerId: true } } } });
       if (!c || c.listing.sellerId !== actor.id) throw new NotFoundException({ code: 'ENFORCEMENT_CASE_NOT_FOUND', message: '处置记录不存在' });
       if (c.status !== 'ACTIVE') conflict('CASE_NOT_APPEALABLE', '该处置已撤销，无需再次申诉', { latestStatus: c.status });
@@ -293,7 +310,7 @@ export class GovernanceService {
     const scope = 'admin.enforcement';
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${admin.id}:${scope}:${key}`}))`;
-      const replay = await this.idempotencyReplay(tx, admin.id, scope, key, requestHash, new Date());
+      const replay = await this.idempotencyReplay(tx, admin.id, scope, key, requestHash, await this.dbNow(tx));
       if (replay) return replay as { data: ReturnType<GovernanceService['caseView']> };
       const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM listings WHERE id = ${listingId}::uuid FOR UPDATE`;
       if (!locked[0]) throw new NotFoundException({ code: 'LISTING_NOT_FOUND', message: '书目不存在' });
@@ -429,10 +446,21 @@ export class GovernanceService {
       if (admin.role !== AdminRole.SUPER_ADMIN) throw new ForbiddenException({ code: 'FORBIDDEN', message: '仅超级管理员可接受申诉并恢复书目' });
       if (!dto.restorationStatus) throw new UnprocessableEntityException({ code: 'VALIDATION_ERROR', message: '接受申诉必须指定 restorationStatus' });
     }
-    const pre = await this.prisma.appeal.findUnique({ where: { id }, include: { case: true } });
+    const pre = await this.prisma.appeal.findUnique({ where: { id }, include: { case: { include: { listing: { select: { sellerId: true } } } } } });
     if (!pre) throw new NotFoundException({ code: 'APPEAL_NOT_FOUND', message: '申诉不存在' });
+    const restoreOnSale = dto.decision === 'ACCEPTED' && dto.restorationStatus === 'ON_SALE';
     const outcome = await this.prisma.$transaction(async (tx) => {
       const listingId = pre.case.listingId;
+      let sellerOpenid = '';
+      if (restoreOnSale) {
+        const sellers = await tx.$queryRaw<Array<{ status: string; openid: string }>>`
+          SELECT status::text AS status, openid FROM users WHERE id = ${pre.case.listing.sellerId}::uuid FOR UPDATE
+        `;
+        if (sellers[0]?.status === 'BANNED') {
+          throw new UnprocessableEntityException({ code: 'SELLER_BANNED', message: '卖家账号仍被封禁，不能恢复在售，可恢复为强制下架' });
+        }
+        sellerOpenid = sellers[0]?.openid ?? '';
+      }
       await tx.$queryRaw`SELECT id FROM listings WHERE id = ${listingId}::uuid FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM enforcement_cases WHERE id = ${pre.caseId}::uuid FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM appeals WHERE id = ${id}::uuid FOR UPDATE`;
@@ -448,29 +476,38 @@ export class GovernanceService {
         return { row: updated } as const;
       }
       const restore = dto.restorationStatus!;
+      const otherActive = await tx.enforcementCase.findFirst({
+        where: { listingId, status: 'ACTIVE', id: { not: c.id } },
+        select: { id: true }, orderBy: { createdAt: 'asc' },
+      });
+      if (otherActive && c.caseType !== 'PERMANENT_REMOVE') {
+        conflict('LISTING_HAS_OTHER_ACTIVE_ENFORCEMENT', '该书目仍有其他生效处置，不能通过旧处置单申诉恢复', { caseId: otherActive.id });
+      }
+      const coveredCases = await tx.enforcementCase.findMany({ where: { listingId, status: 'ACTIVE' }, select: { id: true } });
       if (restore === 'ON_SALE') {
-        if (c.listing.sellerId) {
-          const seller = await tx.user.findUnique({ where: { id: c.listing.sellerId }, select: { status: true, openid: true } });
-          if (seller?.status === 'BANNED') {
-            throw new UnprocessableEntityException({ code: 'SELLER_BANNED', message: '卖家账号仍被封禁，不能恢复在售，可恢复为强制下架' });
+        try {
+          const result = await withProviderTimeout(this.contentSecurity.checkText({ scene: 'listing_restore', openid: sellerOpenid, text: [c.listing.title, c.listing.author, c.listing.conditionNote].join('\n') }));
+          if (result && typeof result === 'object' && result.flagged) {
+            throw new UnprocessableEntityException({ code: 'RESTORATION_CONTENT_NOT_COMPLIANT', message: '书目内容重新校验未通过，可恢复为强制下架' });
           }
-          try {
-            const result = await this.contentSecurity.checkText({ scene: 'listing_restore', openid: seller?.openid ?? '', text: [c.listing.title, c.listing.author, c.listing.conditionNote].join('\n') });
-            if (result && typeof result === 'object' && result.flagged) {
-              throw new UnprocessableEntityException({ code: 'RESTORATION_CONTENT_NOT_COMPLIANT', message: '书目内容重新校验未通过，可恢复为强制下架' });
-            }
-          } catch (error) {
-            if (error instanceof UnprocessableEntityException) throw error;
-            throw new ServiceUnavailableException({ code: 'CONTENT_SECURITY_UNAVAILABLE', message: '内容安全服务暂时不可用，请稍后重试' });
-          }
+        } catch (error) {
+          if (error instanceof UnprocessableEntityException) throw error;
+          throw new ServiceUnavailableException({ code: 'CONTENT_SECURITY_UNAVAILABLE', message: '内容安全服务暂时不可用，请稍后重试' });
         }
       }
       const updated = await tx.appeal.update({ where: { id }, data: { status: 'ACCEPTED', decisionNote: note, reviewedByAdminId: admin.id, decidedAt: now, resultingStatus: restore } });
-      await tx.enforcementCase.update({ where: { id: c.id }, data: { status: 'REVOKED', revokedByAdminId: admin.id, revokedAt: now, restorationStatus: restore } });
+      await tx.enforcementCase.updateMany({ where: { id: { in: coveredCases.map((row) => row.id) } }, data: { status: 'REVOKED', revokedByAdminId: admin.id, revokedAt: now, restorationStatus: restore } });
       await tx.listing.update({ where: { id: listingId }, data: { status: restore } });
-      await this.audit.record({ actorType: 'ADMIN', actorId: admin.id, action: 'APPEAL_ACCEPTED', targetType: 'APPEAL', targetId: id, metadata: { caseId: c.id, listingId, resultingStatus: restore }, requestId }, tx);
+      let rectificationCaseId: string | null = null;
+      if (restore === 'FORCE_DELISTED') {
+        const rectification = await tx.enforcementCase.create({
+          data: { listingId, caseType: 'FORCE_DELIST', status: 'ACTIVE', reasonCode: c.reasonCode, reasonDetail: '申诉复核通过，需完成整改后再次申请复核', ruleBasis: c.ruleBasis, evidenceRefs: [] as Prisma.InputJsonValue, previousListingStatus: c.listing.status, createdByAdminId: admin.id, createdAt: now },
+        });
+        rectificationCaseId = rectification.id;
+      }
+      await this.audit.record({ actorType: 'ADMIN', actorId: admin.id, action: 'APPEAL_ACCEPTED', targetType: 'APPEAL', targetId: id, metadata: { caseId: c.id, listingId, resultingStatus: restore, revokedCaseIds: coveredCases.map((row) => row.id), rectificationCaseId }, requestId }, tx);
       return { row: updated } as const;
-    });
+    }, { timeout: 15_000, maxWait: 10_000 });
     if ('conflict' in outcome) conflict('INVALID_STATE_TRANSITION', '该申诉已处理或处置单已撤销', { latestStatus: outcome.latestStatus, caseStatus: outcome.caseStatus });
     const full = await this.prisma.appeal.findUniqueOrThrow({ where: { id }, include: { case: { include: { listing: true } }, appellant: { select: { id: true, nickname: true, status: true } } } });
     return { data: this.adminAppealView(full) };

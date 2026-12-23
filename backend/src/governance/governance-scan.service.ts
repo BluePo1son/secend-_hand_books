@@ -3,6 +3,7 @@ import { CONTENT_SECURITY_PROVIDER, ContentSecurityProvider } from '../integrati
 import { PrismaService } from '../prisma/prisma.service';
 
 const BACKOFF_MINUTES = [1, 5, 15, 60, 240, 360];
+const PROVIDER_TIMEOUT_MS = 10_000;
 
 @Injectable()
 export class GovernanceScanService {
@@ -61,7 +62,18 @@ export class GovernanceScanService {
           return 'missing' as const;
         }
         try {
-          const result = await this.contentSecurity.checkText({ scene, openid, text });
+          let timer: NodeJS.Timeout | undefined;
+          let result: void | { flagged?: boolean };
+          try {
+            result = await Promise.race([
+              this.contentSecurity.checkText({ scene, openid, text }),
+              new Promise<never>((_resolve, reject) => {
+                timer = setTimeout(() => reject(new Error('CONTENT_PROVIDER_TIMEOUT')), PROVIDER_TIMEOUT_MS);
+              }),
+            ]);
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
           const isFlagged = Boolean(result && typeof result === 'object' && result.flagged);
           const scanStatus = isFlagged ? 'FLAGGED' : 'PASSED';
           if (task.targetType === 'REPORT') {
@@ -87,7 +99,7 @@ export class GovernanceScanService {
           });
           return 'failed' as const;
         }
-      });
+      }, { timeout: 15_000, maxWait: 10_000 });
       if (!outcome) break;
       processed += 1;
       if (outcome === 'passed') passed += 1;

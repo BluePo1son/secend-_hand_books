@@ -36,7 +36,7 @@
 { "targetType": "LISTING", "targetId": "目标 UUID 或消息 id 字符串", "reasonCode": "FRAUD", "detail": "可选说明 0–500 字" }
 ```
 
-- 目标存在校验：LISTING/USER 为真实 UUID 记录、MESSAGE 为真实 `conversation_entries.id`（十进制）；否则 404 `REPORT_TARGET_NOT_FOUND`。禁止举报自己？允许举报自己？不禁止（如误操作）；运营仅接收真实目标。
+- 目标存在校验：LISTING/USER 为真实 UUID 记录、MESSAGE 为真实 `conversation_entries.id`（十进制）；否则 404 `REPORT_TARGET_NOT_FOUND`。UUID 统一小写、消息 id 统一十进制无前导零后再做幂等哈希/未决防重/存储；允许举报自己（如误操作）；运营仅接收真实目标。
 - `detail` trim 后 0–500 Unicode 字符；超长 422 `REPORT_DETAIL_TOO_LONG`。
 - **不调用同步内容安全**；同一事务写 `reports(status=OPEN, scanStatus=PENDING)` + `content_scan_tasks(targetType='REPORT',targetId=report.id,PENDING)`，立即返回 **201** `{data:ReportView}`。
 - 同一用户对同一 `targetType+targetId` 仅允许一条未决举报（OPEN/IN_REVIEW）；无同一幂等键重复提交未决举报 → 409 `REPORT_ALREADY_OPEN`；同一 key 同载荷重放 201；不同载荷 409 `IDEMPOTENCY_KEY_CONFLICT`。
@@ -165,7 +165,7 @@ Body 仅：
 - `GET /admin/appeals?status=&scanStatus=&cursor=&limit=`：`status` 可选枚举，`scanStatus` 可选；返回 `{data:{items:AdminAppealView[],nextCursor},meta:{total}}`。`AdminAppealView` 含 AppealView 全部 + `appellant:{id,nickname,status}` + `case` 完整原因/依据/证据/previous/createdBy/revoked 信息 + `listing.status/title` + `scanStatus` + `needsPriorityReview`（FLAGGED=true）。不返回 openid/无关隐私。
 - `POST /admin/appeals/:id/decide`（写限流）：body 仅 `{decision:"REJECTED"|"ACCEPTED",decisionNote:"1–500字",restorationStatus?:"ON_SALE"|"FORCE_DELISTED"}`。
   - `REJECTED`：OPERATOR/SUPER_ADMIN 可；`restorationStatus` 必须缺省/不得提供（传了 400/422）；仅 SUBMITTED/UNDER_REVIEW；事务锁 listings → enforcement_cases → appeals；appeal 置 REJECTED、decisionNote、reviewedByAdminId、decidedAt=dbNow；case 保持 ACTIVE，listing不变；写审计 `APPEAL_REJECTED`；200 AdminAppealView。
-  - `ACCEPTED`：**仅 SUPER_ADMIN**，OPERATOR → 403 `FORBIDDEN`；`restorationStatus` 必填 ON_SALE 或 FORCE_DELISTED；仅 SUBMITTED/UNDER_REVIEW 且 case ACTIVE；同事务锁 listings→cases→appeals 并重查；若恢复 ON_SALE：先对书目 title/author/conditionNote 做同步内容安全重检（失败 503 `CONTENT_SECURITY_UNAVAILABLE` 不改变状态；命中风险 `FLAGGED` → 422 `RESTORATION_CONTENT_NOT_COMPLIANT` 不改变状态），且卖家账号必须 ACTIVE（BANNED → 422 `SELLER_BANNED`，可选 FORCE_DELISTED）；listing 置 ON_SALE；若恢复 FORCE_DELISTED：listing 置 FORCE_DELISTED（账号封禁不影响此选项）。同时 appeal 置 ACCEPTED、resultingStatus、decisionNote、reviewedByAdminId、decidedAt；case 置 REVOKED、restorationStatus、revokedByAdminId、revokedAt=dbNow；写审计 `APPEAL_ACCEPTED`（metadata 含 appealId/resultingStatus）；200 AdminAppealView（case.status=REVOKED）。
+  - `ACCEPTED`：**仅 SUPER_ADMIN**，OPERATOR → 403 `FORBIDDEN`；`restorationStatus` 必填 ON_SALE 或 FORCE_DELISTED；仅 SUBMITTED/UNDER_REVIEW 且 case ACTIVE；同事务锁（恢复 ON_SALE 时先锁卖家用户行再锁 listings）→cases→appeals 并重查；若旧 FORCE_DELIST 单之外还有生效处置（如已被较新的 PERMANENT_REMOVE 覆盖）→ 409 `LISTING_HAS_OTHER_ACTIVE_ENFORCEMENT`，不能借旧单绕过；接受最新 PERMANENT_REMOVE 单时同一事务撤销该书目全部 ACTIVE 历史处置单。若恢复 ON_SALE：先对书目 title/author/conditionNote 做同步内容安全重检（单次调用 10 秒超时，失败/超时 503 `CONTENT_SECURITY_UNAVAILABLE` 不改变状态；命中风险 `FLAGGED` → 422 `RESTORATION_CONTENT_NOT_COMPLIANT` 不改变状态），且卖家账号必须 ACTIVE（BANNED → 422 `SELLER_BANNED`，可选 FORCE_DELISTED）；listing 置 ON_SALE。若恢复 FORCE_DELISTED：listing 置 FORCE_DELISTED（账号封禁不影响此选项），同时新建一条 ACTIVE `FORCE_DELIST` 整改处置单，卖家整改后可再次对该新单提交申诉，避免需整改状态无申诉入口。同时 appeal 置 ACCEPTED、resultingStatus、decisionNote、reviewedByAdminId、decidedAt；被覆盖 case 全部置 REVOKED、restorationStatus、revokedByAdminId、revokedAt=dbNow；写审计 `APPEAL_ACCEPTED`（metadata 含 appealId/resultingStatus/revokedCaseIds/rectificationCaseId）；200 AdminAppealView（原 case.status=REVOKED）。
   - 申诉已决定/不存在的状态 →409 `INVALID_STATE_TRANSITION` 带最新；非本人申诉的存取 404。封禁不因书目申诉自动解除。
 
 ### 5.6 审计日志查询
@@ -190,7 +190,7 @@ Body 仅：
 | 400 | `VALIDATION_ERROR` / `IDEMPOTENCY_KEY_REQUIRED` / `INVALID_IDEMPOTENCY_KEY` / `INVALID_CURSOR` | 字段/幂等键/游标 |
 | 403 | `FORBIDDEN` / `ADMIN_CSRF_HEADER_REQUIRED` / `ACCOUNT_BANNED` / `VERIFICATION_REQUIRED` | RBAC/CSRF/封禁/认证 |
 | 404 | `REPORT_TARGET_NOT_FOUND` / `ENFORCEMENT_CASE_NOT_FOUND` / `LISTING_NOT_FOUND` / `USER_NOT_FOUND` / `REPORT_NOT_FOUND` / `APPEAL_NOT_FOUND` / `NOT_FOUND` | 不存在或无权访问（学生跨用户统一404） |
-| 409 | `IDEMPOTENCY_KEY_CONFLICT` / `REPORT_ALREADY_OPEN` / `APPEAL_ALREADY_PENDING` / `INVALID_STATE_TRANSITION` / `LISTING_ALREADY_REMOVED` / `LISTING_ALREADY_FORCE_DELISTED` / `LISTING_NOT_ELIGIBLE_FOR_FORCE_DELIST` / `CASE_NOT_APPEALABLE` | 幂等冲突/状态/并发 |
+| 409 | `IDEMPOTENCY_KEY_CONFLICT` / `REPORT_ALREADY_OPEN` / `APPEAL_ALREADY_PENDING` / `INVALID_STATE_TRANSITION` / `LISTING_ALREADY_REMOVED` / `LISTING_ALREADY_FORCE_DELISTED` / `LISTING_NOT_ELIGIBLE_FOR_FORCE_DELIST` / `CASE_NOT_APPEALABLE` / `LISTING_HAS_OTHER_ACTIVE_ENFORCEMENT` | 幂等冲突/状态/并发 |
 | 422 | `REPORT_DETAIL_TOO_LONG` / `APPEAL_STATEMENT_INVALID` / `EVIDENCE_REFS_INVALID` / `ENFORCEMENT_FIELDS_INVALID` / `RESTORATION_CONTENT_NOT_COMPLIANT` / `SELLER_BANNED` | 业务校验 |
 | 429 | `RATE_LIMITED` | 限流 |
 | 503 | `CONTENT_SECURITY_UNAVAILABLE` | 仅同步场景（恢复 ON_SALE 重检）失败；举报/申诉受理绝不因扫描故障 503 |
@@ -203,4 +203,5 @@ Body 仅：
 - **最终验证**：`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm test:e2e`、`pnpm build` 全部通过；单元 **12 suites / 59 tests**；真实 PostgreSQL e2e **12 suites / 65 tests**（M4B 新增 `m4b-governance.e2e-spec.ts` 5 项场景 + M1–M4A 既有全部回归通过）。
 - **e2e 覆盖**：MESSAGE 举报在内容安全故障中仍 201 受理、同键重放/冲突/未决防重、异步 worker 失败 attempts=1→1 分钟、再失败→5 分钟、恢复后 PASSED 不改业务状态/原文、FLAGGED 仅优先标记不自动处置；OPERATOR 强制下架真实并发同键两请求同 201 只建一单，取消 PENDING 预约 PLATFORM 且不回售、公开隐藏；SUPER_ADMIN 永久移除取消逾期 CONFIRMED 不回售、公开详情/搜索不可见、卖家记录/我的发布可见；申诉内容故障仍受理、重复未决 409、跨用户 404、OPERATOR 接受越权 403、驳回维持、重新申诉后 SUPER_ADMIN 恢复 ON_SALE 的内容 FLAGGED/503 fail-closed 与成功恢复、FORCE_DELISTED 第二分支；封禁/解封超级管理员独占、级联下架并取消 PENDING/CONFIRMED、封禁用户只读/可申诉、解封不恢复书目；审计只追加、双角色可查、targetType 过滤与游标分页非法 cursor 400。
 - **Docker Compose**：最终镜像重建并健康检查通过（见交付报告）；实际接口与迁移在本地 `book_dev` PostgreSQL 16 验证。当前仍为 fake 微信/内容安全联调环境；M4B 前端 B5 未开始。
+- **独立评审加固**：发布/重新上架与申诉恢复 ON_SALE 在事务内先锁卖家用户行校验 ACTIVE（与封禁 user→listings 锁序一致），消除封禁并发漏掉新上架书目的竞态；申诉提交先锁处置单行；内容扫描/恢复重检增加 10 秒调用超时及显式 15 秒事务超时；举报目标 UUID/消息 id 规范化；到期幂等记录用 `deleteMany` 容忍后台清理并发；强制下架升级永久移除后旧单申诉 409，最新永久移除单接受时同事务撤销全部旧 ACTIVE 单；恢复 FORCE_DELISTED 新建 ACTIVE 整改单供整改后再次申诉；adminGovernanceWrite 按管理员 id 独立计数。e2e 增补旧单绕过失败、最新永久移除恢复、FORCE_DELISTED 整改新单再次申诉成功场景。
 - **已知风险/边界**：举报/申诉原文不可变，仅本人及授权运营可见；后台 JSON 返回纯文本，前端必须按文本渲染不将链接可点；worker 外部检测调用发生在任务行锁内（单条领取），高并发时可能降低吞吐但不会重复处理；审计仅提供分页查询与 targetType 过滤，无全文检索/导出；发送、书目同步内容检测与原 M1–M4A 语义保持不变。

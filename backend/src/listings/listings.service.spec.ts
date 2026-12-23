@@ -28,6 +28,7 @@ describe('ListingsService public text safety', () => {
       reservation: {
         count: jest.fn().mockResolvedValue(0),
       },
+      $queryRaw: jest.fn().mockResolvedValue([{ status: 'ACTIVE' }]),
       listing: { create },
     };
     client.$transaction = jest.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(client));

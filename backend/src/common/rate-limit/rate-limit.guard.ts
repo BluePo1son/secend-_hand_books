@@ -12,6 +12,7 @@ import { RATE_LIMIT_POLICY_KEY, RateLimitPolicyName } from './rate-limit.types';
 
 interface RateLimitedRequest extends Request {
   user?: { id?: string };
+  adminUser?: { id?: string };
 }
 
 @Injectable()
@@ -30,7 +31,9 @@ export class RateLimitGuard implements CanActivate {
       return true;
     }
     const request = context.switchToHttp().getRequest<RateLimitedRequest>();
-    const identity = request.user?.id ?? request.ip ?? request.socket?.remoteAddress ?? 'unknown';
+    const identity = request.adminUser?.id
+      ? `admin:${request.adminUser.id}`
+      : request.user?.id ?? request.ip ?? request.socket?.remoteAddress ?? 'unknown';
     const decision = this.rateLimits.consume(policy, identity);
     if (decision.allowed) {
       return true;

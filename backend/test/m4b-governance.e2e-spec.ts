@@ -266,6 +266,25 @@ describe('M4B governance (real PostgreSQL e2e)', () => {
     expect(accepted2.body.data).toMatchObject({ status: 'ACCEPTED', resultingStatus: 'FORCE_DELISTED', case: { status: 'REVOKED', restorationStatus: 'FORCE_DELISTED' } });
     expect((await prisma.listing.findUniqueOrThrow({ where: { id: listing2.id } })).status).toBe('FORCE_DELISTED');
     await request(app.getHttpServer()).get(`/api/v1/listings/${listing2.id}`).set('Authorization', `Bearer ${other.token}`).expect(404);
+    const rectification = await prisma.enforcementCase.findFirstOrThrow({ where: { listingId: listing2.id, status: 'ACTIVE', caseType: 'FORCE_DELIST' } });
+    const rectificationAppeal = await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${rectification.id}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '已完成整改，再次申请恢复在售' }).expect(201);
+    const rectified = await adminPost(superCookie, `/api/v1/admin/appeals/${rectificationAppeal.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '整改复核通过，恢复在售', restorationStatus: 'ON_SALE' }).expect(200);
+    expect(rectified.body.data).toMatchObject({ status: 'ACCEPTED', resultingStatus: 'ON_SALE', case: { status: 'REVOKED', restorationStatus: 'ON_SALE' } });
+    expect((await prisma.listing.findUniqueOrThrow({ where: { id: listing2.id } })).status).toBe('ON_SALE');
+
+    const listing3 = await createListing('旧处置单不能绕过永久移除');
+    const oldCase = await adminPost(operatorCookie, `/api/v1/admin/listings/${listing3.id}/force-delist`, fields, randomUUID()).expect(201);
+    await adminPost(superCookie, `/api/v1/admin/listings/${listing3.id}/permanently-remove`, fields, randomUUID()).expect(201);
+    const oldAppeal = await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${oldCase.body.data.id}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '仅针对旧强制下架申诉' }).expect(201);
+    const blockedRestore = await adminPost(superCookie, `/api/v1/admin/appeals/${oldAppeal.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '旧单恢复应被新永久移除阻止', restorationStatus: 'FORCE_DELISTED' }).expect(409);
+    expect(blockedRestore.body.error.code).toBe('LISTING_HAS_OTHER_ACTIVE_ENFORCEMENT');
+    expect((await prisma.listing.findUniqueOrThrow({ where: { id: listing3.id } })).status).toBe('REMOVED');
+    const newCase = await prisma.enforcementCase.findFirstOrThrow({ where: { listingId: listing3.id, status: 'ACTIVE', caseType: 'PERMANENT_REMOVE' } });
+    const newAppeal = await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${newCase.id}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '针对新的永久移除处置申诉' }).expect(201);
+    const superseded = await adminPost(superCookie, `/api/v1/admin/appeals/${newAppeal.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '永久移除误判，恢复在售', restorationStatus: 'ON_SALE' }).expect(200);
+    expect(superseded.body.data.case.status).toBe('REVOKED');
+    expect(await prisma.enforcementCase.count({ where: { listingId: listing3.id, status: 'ACTIVE' } })).toBe(0);
+    expect((await prisma.listing.findUniqueOrThrow({ where: { id: listing3.id } })).status).toBe('ON_SALE');
   });
 
   it('B3 ban/unban is SUPER_ADMIN only, cascades listings/active reservations, banned user stays read-only and can appeal, unban restores nothing', async () => {

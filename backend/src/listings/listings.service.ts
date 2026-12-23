@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -306,6 +307,12 @@ export class ListingsService {
       if (existing) {
         await tx.idempotencyRecord.delete({ where: { id: existing.id } });
       }
+      const sellerLocks = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT status::text AS status FROM users WHERE id = ${actor.id}::uuid FOR UPDATE
+      `;
+      if (sellerLocks[0]?.status !== 'ACTIVE') {
+        throw new ForbiddenException({ code: 'ACCOUNT_BANNED', message: '账号已被封禁，不能发布书目' });
+      }
       const listing = await tx.listing.create({
         data: {
           sellerId: actor.id,
@@ -434,6 +441,14 @@ export class ListingsService {
     to: ListingStatus,
   ): Promise<{ data: ListingView }> {
     return this.prisma.$transaction(async (tx) => {
+      if (to === 'ON_SALE') {
+        const sellerLocks = await tx.$queryRaw<Array<{ status: string }>>`
+          SELECT status::text AS status FROM users WHERE id = ${sellerId}::uuid FOR UPDATE
+        `;
+        if (sellerLocks[0]?.status !== 'ACTIVE') {
+          throw new ForbiddenException({ code: 'ACCOUNT_BANNED', message: '账号已被封禁，不能重新上架' });
+        }
+      }
       await tx.$queryRaw`SELECT id FROM listings WHERE id = ${id}::uuid FOR UPDATE`;
       const current = await tx.listing.findUnique({ where: { id } });
       if (!current || current.sellerId !== sellerId) {
