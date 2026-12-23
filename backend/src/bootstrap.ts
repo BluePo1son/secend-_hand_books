@@ -1,10 +1,15 @@
 import { INestApplication, RequestMethod, ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
-import { randomUUID } from 'node:crypto';
 import { NextFunction, Request, Response } from 'express';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
+import { resolveRequestId } from './common/request-id';
+import { parseTrustProxyHops } from './config/env';
 
 export function configureApp(app: INestApplication): void {
+  // Default 0 ignores X-Forwarded-For. Set TRUST_PROXY_HOPS only to the exact
+  // reverse-proxy hop count in the deployed topology (normally 1 behind Nginx/Caddy).
+  (app as NestExpressApplication).set('trust proxy', parseTrustProxyHops(process.env.TRUST_PROXY_HOPS));
   app.use(cookieParser());
   app.setGlobalPrefix('api/v1', {
     exclude: [
@@ -13,7 +18,7 @@ export function configureApp(app: INestApplication): void {
     ],
   });
   app.use((request: Request & { requestId?: string }, response: Response, next: NextFunction) => {
-    const requestId = request.header('x-request-id')?.trim() || randomUUID();
+    const requestId = resolveRequestId(request.header('x-request-id'));
     request.requestId = requestId;
     response.setHeader('x-request-id', requestId);
     next();

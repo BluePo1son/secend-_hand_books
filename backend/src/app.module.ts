@@ -10,6 +10,7 @@ import { HealthModule } from './health/health.module';
 import { ContentSecurityModule } from './integrations/content-security/content-security.module';
 import { ListingsModule } from './listings/listings.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { RateLimitModule } from './common/rate-limit/rate-limit.module';
 import { VerificationModule } from './verification/verification.module';
 
 @Module({
@@ -22,6 +23,7 @@ import { VerificationModule } from './verification/verification.module';
     }),
     PrismaModule,
     AuditModule,
+    RateLimitModule,
     ContentSecurityModule,
     HealthModule,
     AuthModule,

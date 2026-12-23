@@ -27,7 +27,7 @@ docker compose -f backend/docker-compose.yml logs -f api
 - 开发 seed 自动导入：演示学生、演示书目、邀请码、管理员、预约地点与预约设置
 - 停止：`docker compose -f backend/docker-compose.yml down`（保留数据卷；`-v` 会清空本地数据）
 
-> Compose 是 M2 联调环境：`NODE_ENV=development`、fake 微信登录、fake 内容安全、邀请码校内认证、公开的开发默认管理员密码。不能用于生产。
+> Compose 是当前 M2/M3 开发联调环境：`NODE_ENV=development`、fake 微信登录、fake 内容安全、邀请码校内认证、公开的开发默认管理员密码。不能用于生产。
 
 ### 开发演示账号
 
@@ -69,12 +69,13 @@ pnpm start:dev
 | 变量 | 本地/示例值 | 说明 |
 |---|---|---|
 | `DATABASE_URL` | 本地 PostgreSQL 连接串 | 必填 |
-| `WECHAT_LOGIN_DRIVER` | `fake` | M2 仅 fake；生产拒绝 fake |
-| `CONTENT_SECURITY_DRIVER` | `fake` | M2 内容安全端口默认通过；真实微信内容安全 M5 |
+| `WECHAT_LOGIN_DRIVER` | `fake` | 当前开发联调仅 fake；生产拒绝 fake，真实微信登录 M5 |
+| `CONTENT_SECURITY_DRIVER` | `fake` | 当前内容安全端口默认通过；真实微信内容安全 M5 |
 | `CAMPUS_VERIFIER_DRIVER` | `invite` | `invite / manual / fake`；本地/Compose 用 `invite` |
 | `SESSION_TTL_HOURS` | `168` | 学生会话时长 |
 | `ADMIN_SESSION_TTL_MINUTES` | `120` | 管理员会话绝对时长 |
 | `IDEMPOTENCY_TTL_HOURS` | `24` | `POST /listings` 发布幂等记录保留时长 |
+| `TRUST_PROXY_HOPS` | `0` | Express 可信反向代理跳数；直连/本地必须为 `0`。仅当 API 不直接暴露且前方正好有受控反向代理时按实际拓扑设为 `1` 等，不能盲信任意 `X-Forwarded-For` |
 | `APP_TIMEZONE` | `Asia/Shanghai` | 业务时区 |
 
 ## 常用命令
@@ -125,6 +126,8 @@ src/
 - 搜索只匹配在售书目的 `title_search`（NFKC/空白折叠/小写规范化，`% _ \` 字面转义），不搜作者/书况；搜索历史只在前端本地。
 - 会话唯一 `(listing_id,buyer_id)`；无 entry 为草稿，不进入列表/未读。发送文字按 `clientMessageId` 永久幂等，锁顺序先 `listings` 再 `conversations`；取得锁后用数据库时钟生成 entry 时间并保持会话 `lastEntryAt` 单调，发送回复不会自动清未读。
 - 消息同步内容安全 fail-closed：适配器失败返回可重试 503，不写 entry/摘要；当前仍是 fake，真实适配 M5。
+- 永久幂等同 `clientMessageId` 优先于只读状态和内容安全失败：即使并发首条已写入后书目下架，迟到重试仍重放首次 entry，不重复入库、不误报 409/503。
+- 基础内存限流：登录按来源 IP，其余写接口按用户；`TRUST_PROXY_HOPS` 默认 `0`，生产仅按真实受控代理层数设置。身份桶上限 50,000、最多每秒清理一次过期桶；容量耗尽时对新身份 fail-closed 返回 429，已有身份仍按自身桶计数。多实例上线需共享存储/网关限流。
 - 未读数由 entry 游标实时计算；`GET /conversations` 固定 2 条参数化聚合 SQL，不逐会话 COUNT；T-14 在真实 PostgreSQL 上验证 `limit=5/20` 查询数不增长。
 - `BIGSERIAL` entry id 对外统一十进制字符串；已读 `GREATEST` 单调推进；已下架/售出/强制下架/移除后历史只读，发送返回 `CONVERSATION_READ_ONLY`。
 - M3 只提供 `RESERVATION_CARD` 条目存储/读取契约，不在 M3 开放预约创建或由客户端伪造卡片；真实卡片 M4 预约事务写入。
@@ -133,7 +136,7 @@ src/
 
 - 真实微信 `jscode2session`、真实微信内容安全、对象存储（M5，依赖 AppID）。
 - 预约创建/状态机、举报/强制移除/申诉（M4）；真实预约卡片与「我的预约」等 M4 能力由下一阶段实现。
-- `/admin/audit-logs` 查询接口与运营后台业务页面（前端由前端对话实现）。
+- `/admin/audit-logs` 查询接口与运营后台审计/治理页面（M4）；M2 的登录、认证审核、邀请码、地点与预约设置页面已实现。
 - 人工认证的文件上传：当前人工 provider 收 5–500 字说明供审核；真实材料上传在部署/隐私方案确定后补充。
 
 ## 数据库迁移

@@ -14,6 +14,7 @@ describe('parseEnv', () => {
       SESSION_TTL_HOURS: 168,
       ADMIN_SESSION_TTL_MINUTES: 120,
       IDEMPOTENCY_TTL_HOURS: 24,
+      TRUST_PROXY_HOPS: 0,
       APP_TIMEZONE: 'Asia/Shanghai',
     });
   });
@@ -34,6 +35,10 @@ describe('parseEnv', () => {
     [{ SESSION_TTL_HOURS: '-1' }, /SESSION_TTL_HOURS/],
     [{ IDEMPOTENCY_TTL_HOURS: '0' }, /IDEMPOTENCY_TTL_HOURS/],
     [{ ADMIN_SESSION_TTL_MINUTES: '0' }, /ADMIN_SESSION_TTL_MINUTES/],
+    [{ TRUST_PROXY_HOPS: '-1' }, /TRUST_PROXY_HOPS/],
+    [{ TRUST_PROXY_HOPS: '11' }, /TRUST_PROXY_HOPS/],
+    [{ TRUST_PROXY_HOPS: '1.5' }, /TRUST_PROXY_HOPS/],
+    [{ TRUST_PROXY_HOPS: 'proxy' }, /TRUST_PROXY_HOPS/],
     [{ WECHAT_LOGIN_DRIVER: 'magic' }, /WECHAT_LOGIN_DRIVER/],
     [{ CAMPUS_VERIFIER_DRIVER: 'magic' }, /CAMPUS_VERIFIER_DRIVER/],
     [{ CONTENT_SECURITY_DRIVER: 'magic' }, /CONTENT_SECURITY_DRIVER/],
@@ -48,5 +53,12 @@ describe('parseEnv', () => {
       parseEnv({ NODE_ENV: 'development', DATABASE_URL: databaseUrl, CAMPUS_VERIFIER_DRIVER: driver })
         .CAMPUS_VERIFIER_DRIVER,
     ).toBe(driver);
+  });
+
+  it('accepts a bounded trusted proxy hop count', () => {
+    expect(
+      parseEnv({ NODE_ENV: 'development', DATABASE_URL: databaseUrl, TRUST_PROXY_HOPS: '1' })
+        .TRUST_PROXY_HOPS,
+    ).toBe(1);
   });
 });

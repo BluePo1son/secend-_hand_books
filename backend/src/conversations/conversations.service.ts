@@ -119,6 +119,26 @@ export class ConversationsService {
     @Inject(CONTENT_SECURITY_PROVIDER) private readonly contentSecurity: ContentSecurityProvider,
   ) {}
 
+  /** Locks the listing row without judging readiness; callers check idempotent replay before read-only state. */
+  private async lockListingStatus(
+    tx: Prisma.TransactionClient,
+    listingId: string,
+  ): Promise<ListingStatus | undefined> {
+    const rows = await tx.$queryRaw<Array<{ status: ListingStatus }>>`
+      SELECT status FROM listings WHERE id = ${listingId}::uuid FOR UPDATE
+    `;
+    return rows[0]?.status;
+  }
+
+  private assertListingSendable(status: ListingStatus | undefined): asserts status is ListingStatus {
+    if (!status || !SENDABLE_STATUSES.has(status)) {
+      throw new ConflictException({
+        code: 'CONVERSATION_READ_ONLY',
+        message: '该书已不在售，无法继续发送消息',
+      });
+    }
+  }
+
   private decodeCursor(cursor?: string) {
     if (!cursor) {
       return undefined;
@@ -410,31 +430,57 @@ export class ConversationsService {
     if (existing) {
       return toEntryView(existing);
     }
+    // Permanent idempotency wins over read-only state and content-safety failures:
+    // an already committed entry must replay even if the listing was delisted meanwhile.
+    // This preflight uses the same listing-first lock order as the write transaction below.
+    const preflight = await this.prisma.$transaction(async (tx) => {
+      const status = await this.lockListingStatus(tx, conversation.listingId);
+      const duplicate = await tx.conversationEntry.findUnique({
+        where: {
+          conversationId_actorUserId_clientMessageId: {
+            conversationId,
+            actorUserId: actor.id,
+            clientMessageId,
+          },
+        },
+      });
+      return { status, duplicate };
+    });
+    if (preflight.duplicate) {
+      return toEntryView(preflight.duplicate);
+    }
+    this.assertListingSendable(preflight.status);
     try {
       await this.contentSecurity.checkText({ scene: 'message', openid: actor.openid, text });
     } catch {
+      const replay = await this.prisma.$transaction(async (tx) => {
+        const status = await this.lockListingStatus(tx, conversation.listingId);
+        const duplicate = await tx.conversationEntry.findUnique({
+          where: {
+            conversationId_actorUserId_clientMessageId: {
+              conversationId,
+              actorUserId: actor.id,
+              clientMessageId,
+            },
+          },
+        });
+        if (duplicate) {
+          return duplicate;
+        }
+        // If no same-key entry committed during detection, read-only state wins over the outage.
+        this.assertListingSendable(status);
+        return null;
+      });
+      if (replay) {
+        return toEntryView(replay);
+      }
       throw new ServiceUnavailableException({
         code: 'CONTENT_SECURITY_UNAVAILABLE',
         message: '内容安全服务暂时不可用，请稍后重试',
       });
     }
     return this.prisma.$transaction(async (tx) => {
-      const listingRows = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM listings WHERE id = ${conversation.listingId}::uuid FOR UPDATE
-      `;
-      if (!listingRows[0]) {
-        throw new ConflictException({ code: 'CONVERSATION_READ_ONLY', message: '书目不可用，无法继续发送消息' });
-      }
-      const currentListing = await tx.listing.findUniqueOrThrow({
-        where: { id: conversation.listingId },
-        select: { status: true },
-      });
-      if (!SENDABLE_STATUSES.has(currentListing.status)) {
-        throw new ConflictException({
-          code: 'CONVERSATION_READ_ONLY',
-          message: '该书已不在售，无法继续发送消息',
-        });
-      }
+      const status = await this.lockListingStatus(tx, conversation.listingId);
       await tx.$queryRaw`SELECT id FROM conversations WHERE id = ${conversationId}::uuid FOR UPDATE`;
       const duplicate = await tx.conversationEntry.findUnique({
         where: {
@@ -448,6 +494,7 @@ export class ConversationsService {
       if (duplicate) {
         return toEntryView(duplicate);
       }
+      this.assertListingSendable(status);
       const timestampRows = await tx.$queryRaw<Array<{ entryAt: Date }>>`
         SELECT date_trunc(
           'milliseconds',

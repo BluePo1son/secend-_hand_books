@@ -11,6 +11,7 @@ export interface Env {
   SESSION_TTL_HOURS: number;
   ADMIN_SESSION_TTL_MINUTES: number;
   IDEMPOTENCY_TTL_HOURS: number;
+  TRUST_PROXY_HOPS: number;
   APP_TIMEZONE: string;
 }
 
@@ -60,6 +61,20 @@ function parseTimezone(raw: Record<string, unknown>): string {
   return timezone;
 }
 
+export function parseTrustProxyHops(raw: unknown): number {
+  if (raw === undefined || raw === '') {
+    return 0;
+  }
+  if (typeof raw !== 'string' && typeof raw !== 'number') {
+    throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 10');
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 10) {
+    throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 10');
+  }
+  return parsed;
+}
+
 export function parseEnv(raw: Record<string, unknown>): Env {
   const NODE_ENV = parseNodeEnv(raw);
   const DATABASE_URL = requiredString(raw, 'DATABASE_URL');
@@ -67,6 +82,7 @@ export function parseEnv(raw: Record<string, unknown>): Env {
   const SESSION_TTL_HOURS = positiveInteger(raw, 'SESSION_TTL_HOURS', 168);
   const ADMIN_SESSION_TTL_MINUTES = positiveInteger(raw, 'ADMIN_SESSION_TTL_MINUTES', 120);
   const IDEMPOTENCY_TTL_HOURS = positiveInteger(raw, 'IDEMPOTENCY_TTL_HOURS', 24);
+  const TRUST_PROXY_HOPS = parseTrustProxyHops(raw.TRUST_PROXY_HOPS);
   const driver = raw.WECHAT_LOGIN_DRIVER ?? 'fake';
   if (driver !== 'fake') {
     throw new Error('WECHAT_LOGIN_DRIVER=wechat is not implemented in M1');
@@ -92,6 +108,7 @@ export function parseEnv(raw: Record<string, unknown>): Env {
     SESSION_TTL_HOURS,
     ADMIN_SESSION_TTL_MINUTES,
     IDEMPOTENCY_TTL_HOURS,
+    TRUST_PROXY_HOPS,
     APP_TIMEZONE: parseTimezone(raw),
   };
 }

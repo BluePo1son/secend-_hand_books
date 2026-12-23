@@ -12,6 +12,8 @@ import { AuthGuard, AuthenticatedRequest } from './auth.guard';
 import { AuthService, LoginResult } from './auth.service';
 import { WechatLoginDto } from './dto/wechat-login.dto';
 import { PublicUser, toPublicUser } from './public-user';
+import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
+import { RateLimit } from '../common/rate-limit/rate-limit.types';
 
 @Controller()
 export class AuthController {
@@ -19,6 +21,8 @@ export class AuthController {
 
   @Post('auth/wechat-login')
   @HttpCode(HttpStatus.OK)
+  @RateLimit('wechatLogin')
+  @UseGuards(RateLimitGuard)
   login(@Body() dto: WechatLoginDto): Promise<{ data: LoginResult }> {
     return this.auth.loginWithWechat(dto.code).then((data) => ({ data }));
   }
@@ -36,4 +40,3 @@ export class AuthController {
     return { data: toPublicUser(request.user) };
   }
 }
-

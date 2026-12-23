@@ -36,6 +36,7 @@ jobs:
       SESSION_TTL_HOURS: 168
       ADMIN_SESSION_TTL_MINUTES: 120
       IDEMPOTENCY_TTL_HOURS: 24
+      TRUST_PROXY_HOPS: 0
       APP_TIMEZONE: Asia/Shanghai
     defaults:
       run:
