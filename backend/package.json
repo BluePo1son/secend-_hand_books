@@ -17,7 +17,8 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "db:seed": "ts-node prisma/seed.ts",
-    "smoke:m2": "node scripts/smoke.mjs"
+    "smoke:m2": "node scripts/smoke.mjs",
+    "smoke:m3": "node scripts/smoke-m3.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.1.6",

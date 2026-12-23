@@ -19,6 +19,7 @@ import { ActiveUserGuard } from '../common/guards/active-user.guard';
 import { VerifiedGuard } from '../common/guards/verified.guard';
 import { CreateListingDto } from './dto/create-listing.dto';
 import { ListListingsDto, MyListingsQueryDto } from './dto/list-listings.dto';
+import { SearchListingsDto } from './dto/search-listings.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
 import { ListingsService } from './listings.service';
 
@@ -34,6 +35,11 @@ export class ListingsController {
   @Get('listings')
   async listPublic(@Query() query: ListListingsDto) {
     return { data: await this.listings.listPublic(query) };
+  }
+
+  @Get('search')
+  async search(@Query() query: SearchListingsDto) {
+    return { data: await this.listings.search(query) };
   }
 
   @Get('listings/:id')

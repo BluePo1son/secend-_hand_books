@@ -1,6 +1,6 @@
 # backend · 书巷独立后端
 
-> 当前状态：**M1 工程骨架 + M2 后端核心接口已落地**。提供学生 fake 登录、校内认证（邀请码/人工/fake provider）、管理员登录与 RBAC、邀请码/认证审核、书目发布/编辑/上下架/我的发布、四类列表与详情、地点与预约配置、最小审计；前端对接见 [M2 对接说明](../docs/design/M2-后端前端对接说明.md)。
+> 当前状态：**M2 已验收，M3 后端搜索与会话/消息接口已落地**。在 M2 的学生认证/准入、管理员与书目供给基础上，新增书名搜索、草稿/正式会话、文字消息、永久 clientMessageId 幂等、未读/已读、增量 entries、预约卡片只读契约；前端对接见 [M3 对接说明](../docs/design/M3-后端前端对接说明.md) 与 [M2 对接说明](../docs/design/M2-后端前端对接说明.md)。
 
 ## 技术栈
 
@@ -91,15 +91,17 @@ pnpm start:dev
 | `pnpm prisma:migrate:deploy` | 应用既有迁移 |
 | `pnpm db:seed` | 导入/重置本地演示数据（幂等） |
 | `pnpm smoke:m2` | 对运行中 API 做 13 项 HTTP 连通性验证 |
+| `pnpm smoke:m3` | 对运行中 API 做 M3 只读连通性验证（搜索、演示会话、entries、增量结构） |
 
-## M2 已实现模块
+## 已实现模块（M1/M2 + M3）
 
 ```text
 src/
 ├─ auth/                    # 学生 fake 登录、bearer 会话、/me、登出
 ├─ verification/            # 邀请码/人工/fake 校内认证、管理员审核
 ├─ admin-auth/              # 管理员 Argon2id 登录、HttpOnly Cookie、RBAC、CSRF 头
-├─ listings/                # 发布/编辑/下架/重上架/我的发布/四类列表/详情
+├─ listings/                # 发布/编辑/下架/重上架/我的发布/四类列表/详情/书名搜索
+├─ conversations/           # 草稿/正式会话、文字消息、未读/已读、增量 entries、只读卡片契约
 ├─ catalog-config/          # 公共地点、预约设置（只做配置，不含预约创建）
 ├─ audit/                   # 管理员操作审计日志（仅写入，查询接口留 M4）
 ├─ integrations/
@@ -118,10 +120,19 @@ src/
 - 发布必须带 UUID `Idempotency-Key`，24h 内同键同载荷重放首次结果；编辑/上下架使用事务行锁并在锁后重算价格关系；价格范围与 `priceCents <= originalPriceCents` 由服务层 + 数据库 CHECK 双重约束。内容安全检查覆盖公开的 title/author/conditionNote。
 - 不返回 `openid`、`titleSearch`、密码哈希或内部字段；统一错误 `{error:{code,message,requestId}}`。
 
-### M2 明确未做
+### M3 搜索与沟通要点
+
+- 搜索只匹配在售书目的 `title_search`（NFKC/空白折叠/小写规范化，`% _ \` 字面转义），不搜作者/书况；搜索历史只在前端本地。
+- 会话唯一 `(listing_id,buyer_id)`；无 entry 为草稿，不进入列表/未读。发送文字按 `clientMessageId` 永久幂等，锁顺序先 `listings` 再 `conversations`。
+- 消息同步内容安全 fail-closed：适配器失败返回可重试 503，不写 entry/摘要；当前仍是 fake，真实适配 M5。
+- 未读数由 entry 游标实时计算；`GET /conversations` 固定 2 条参数化聚合 SQL，不逐会话 COUNT；T-14 在真实 PostgreSQL 上验证 `limit=5/20` 查询数不增长。
+- `BIGSERIAL` entry id 对外统一十进制字符串；已读 `GREATEST` 单调推进；已下架/售出/强制下架/移除后历史只读，发送返回 `CONVERSATION_READ_ONLY`。
+- M3 只提供 `RESERVATION_CARD` 条目存储/读取契约，不在 M3 开放预约创建或由客户端伪造卡片；真实卡片 M4 预约事务写入。
+
+### 当前明确未做
 
 - 真实微信 `jscode2session`、真实微信内容安全、对象存储（M5，依赖 AppID）。
-- 搜索接口、留言会话（M3）；预约创建/状态机、举报/强制移除/申诉（M4）。
+- 预约创建/状态机、举报/强制移除/申诉（M4）；真实预约卡片与「我的预约」等 M4 能力由下一阶段实现。
 - `/admin/audit-logs` 查询接口与运营后台业务页面（前端由前端对话实现）。
 - 人工认证的文件上传：当前人工 provider 收 5–500 字说明供审核；真实材料上传在部署/隐私方案确定后补充。
 
@@ -130,4 +141,5 @@ src/
 - `20261222032847_init_auth`：M1 `users`、`user_sessions`。
 - `20261222055851_m2_access_listings`：M2 管理员/会话、认证/邀请码、书目、地点、设置、审计；追加价格范围、原价关系、文本长度、邀请码次数与非负排序 CHECK。
 - `20261222064426_m2_idempotency_admin_lock`：发布幂等记录表 + 管理员失败次数/锁定截止时间字段。
+- `20261223014521_m3_search_conversations`：会话/参与者/entry 表、BIGSERIAL 条目、幂等唯一键、类型/长度/摘要 CHECK 与未读覆盖索引。
 - 已应用迁移不手改；修改 `prisma/schema.prisma` 后生成新迁移。生产不执行 seed。不提交 `.env`、`node_modules/`、`dist/`、`coverage/`、真实密钥或真实学生信息。

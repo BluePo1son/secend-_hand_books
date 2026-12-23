@@ -49,7 +49,7 @@ async function main(): Promise<void> {
       verifiedAt,
     },
   });
-  await prisma.user.upsert({
+  const buyer = await prisma.user.upsert({
     where: { openid: 'fake:demo-buyer' },
     update: { nickname: '陈同学', campusVerificationStatus: 'VERIFIED', status: 'ACTIVE', verifiedAt },
     create: {
@@ -270,11 +270,81 @@ async function main(): Promise<void> {
     });
   }
 
-  console.log('M2 development seed complete:');
+  const demoListingId = 'a0000001-0000-4000-8000-000000000001';
+  const demoConversation = await prisma.conversation.upsert({
+    where: { listingId_buyerId: { listingId: demoListingId, buyerId: buyer.id } },
+    update: { sellerId: seller.id },
+    create: { listingId: demoListingId, buyerId: buyer.id, sellerId: seller.id },
+  });
+  await prisma.conversationParticipant.upsert({
+    where: { conversationId_userId: { conversationId: demoConversation.id, userId: buyer.id } },
+    update: { role: 'BUYER' },
+    create: { conversationId: demoConversation.id, userId: buyer.id, role: 'BUYER' },
+  });
+  await prisma.conversationParticipant.upsert({
+    where: { conversationId_userId: { conversationId: demoConversation.id, userId: seller.id } },
+    update: { role: 'SELLER' },
+    create: { conversationId: demoConversation.id, userId: seller.id, role: 'SELLER' },
+  });
+  const seededMessages = [
+    { actorUserId: buyer.id, clientMessageId: 'seed-m3-demo-1', body: '同学你好，这本书还在吗？' },
+    { actorUserId: seller.id, clientMessageId: 'seed-m3-demo-2', body: '在的，可以约图书馆门口看看。' },
+    { actorUserId: buyer.id, clientMessageId: 'seed-m3-demo-3', body: '好的，今晚七点方便吗？' },
+  ];
+  const seededIds: bigint[] = [];
+  for (const message of seededMessages) {
+    const entry = await prisma.conversationEntry.upsert({
+      where: {
+        conversationId_actorUserId_clientMessageId: {
+          conversationId: demoConversation.id,
+          actorUserId: message.actorUserId,
+          clientMessageId: message.clientMessageId,
+        },
+      },
+      update: { body: message.body },
+      create: {
+        conversationId: demoConversation.id,
+        kind: 'TEXT',
+        actorUserId: message.actorUserId,
+        body: message.body,
+        clientMessageId: message.clientMessageId,
+      },
+    });
+    seededIds.push(entry.id);
+  }
+  const latestEntry = await prisma.conversationEntry.findFirstOrThrow({
+    where: { conversationId: demoConversation.id },
+    orderBy: { id: 'desc' },
+  });
+  const latestPreview =
+    latestEntry.kind === 'TEXT'
+      ? Array.from((latestEntry.body ?? '').replace(/\s+/gu, ' ').trim()).slice(0, 80).join('')
+      : '预约卡片';
+  await prisma.conversation.update({
+    where: { id: demoConversation.id },
+    data: {
+      lastEntryId: latestEntry.id,
+      lastEntryAt: latestEntry.createdAt,
+      lastEntryKind: latestEntry.kind,
+      lastEntryPreview: latestPreview,
+    },
+  });
+  // Demo starts with one unread buyer message for demo-seller and none for demo-buyer.
+  await prisma.conversationParticipant.update({
+    where: { conversationId_userId: { conversationId: demoConversation.id, userId: buyer.id } },
+    data: { lastReadEntryId: latestEntry.id },
+  });
+  await prisma.conversationParticipant.update({
+    where: { conversationId_userId: { conversationId: demoConversation.id, userId: seller.id } },
+    data: { lastReadEntryId: seededIds[1] ?? 0n },
+  });
+
+  console.log('M2/M3 development seed complete:');
   console.log('  admins: admin (SUPER_ADMIN), operator (OPERATOR)');
   console.log('  student fake login codes: demo-seller, demo-buyer (VERIFIED), demo-new (UNVERIFIED)');
   console.log(`  invite code for demo-new: ${demoInviteCode}`);
   console.log(`  listings: ${listings.length} (${listings.filter((item) => !item.status || item.status === 'ON_SALE').length} ON_SALE)`);
+  console.log(`  demo conversation: ${demoConversation.id} (buyer/seller have 3 seeded text messages; seller has 1 unread)`);
 }
 
 main()

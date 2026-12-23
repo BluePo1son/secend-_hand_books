@@ -1,4 +1,4 @@
-import { normalizeTitleForSearch } from './title-search';
+import { escapeLikePattern, normalizeTitleForSearch } from './title-search';
 
 describe('normalizeTitleForSearch', () => {
   it('trims, collapses whitespace, applies NFKC, and lowercases Latin letters', () => {
@@ -8,5 +8,8 @@ describe('normalizeTitleForSearch', () => {
   it('keeps Chinese characters intact', () => {
     expect(normalizeTitleForSearch('高等数学（第七版）上册')).toBe('高等数学(第七版)上册');
   });
-});
 
+  it('escapes LIKE wildcard characters so searches match them literally', () => {
+    expect(escapeLikePattern('100%_入门\\')).toBe('100\\%\\_入门\\\\');
+  });
+});

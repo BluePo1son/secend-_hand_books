@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { AuditModule } from './audit/audit.module';
 import { CatalogConfigModule } from './catalog-config/catalog-config.module';
 import { parseEnv } from './config/env';
+import { ConversationsModule } from './conversations/conversations.module';
 import { HealthModule } from './health/health.module';
 import { ContentSecurityModule } from './integrations/content-security/content-security.module';
 import { ListingsModule } from './listings/listings.module';
@@ -27,6 +28,7 @@ import { VerificationModule } from './verification/verification.module';
     AdminAuthModule,
     VerificationModule,
     ListingsModule,
+    ConversationsModule,
     CatalogConfigModule,
   ],
 })

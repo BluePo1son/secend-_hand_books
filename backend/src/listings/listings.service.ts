@@ -17,15 +17,10 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateListingDto } from './dto/create-listing.dto';
 import { ListListingsDto, MyListingsQueryDto } from './dto/list-listings.dto';
+import { SearchListingsDto } from './dto/search-listings.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
-import { normalizeTitleForSearch } from './title-search';
-
-const COVER_PLACEHOLDER: Record<ListingCategory, string> = {
-  TEXTBOOK: 'cover_textbook',
-  EXAM_PREP: 'cover_exam_prep',
-  LITERATURE: 'cover_literature',
-  REFERENCE: 'cover_reference',
-};
+import { coverPlaceholderFor } from './listing-cover';
+import { escapeLikePattern, normalizeTitleForSearch } from './title-search';
 
 const SELLER_SELECT = {
   id: true,
@@ -73,7 +68,7 @@ function toView(listing: ListingWithSeller): ListingView {
     firstPublishedAt: listing.firstPublishedAt.toISOString(),
     createdAt: listing.createdAt.toISOString(),
     updatedAt: listing.updatedAt.toISOString(),
-    coverPlaceholder: COVER_PLACEHOLDER[listing.category],
+    coverPlaceholder: coverPlaceholderFor(listing.category),
     seller: {
       id: listing.seller.id,
       nickname: listing.seller.nickname,
@@ -119,6 +114,53 @@ export class ListingsService {
     const where: Prisma.ListingWhereInput = {
       status: 'ON_SALE',
       ...(query.category ? { category: query.category } : {}),
+      ...(cursor
+        ? {
+            OR: [
+              { firstPublishedAt: { lt: cursor.at } },
+              { firstPublishedAt: cursor.at, id: { lt: cursor.id } },
+            ],
+          }
+        : {}),
+    };
+    const rows = await this.prisma.listing.findMany({
+      where,
+      orderBy: [{ firstPublishedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      include: { seller: { select: SELLER_SELECT } },
+    });
+    const hasMore = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map(toView),
+      nextCursor:
+        hasMore && last
+          ? encodeTimeIdCursor({ at: last.firstPublishedAt, id: last.id })
+          : null,
+    };
+  }
+
+  async search(query: SearchListingsDto) {
+    const keyword = normalizeTitleForSearch(query.q);
+    const keywordLength = Array.from(keyword).length;
+    if (keywordLength === 0) {
+      throw new BadRequestException({
+        code: 'INVALID_SEARCH_QUERY',
+        message: '请输入书名关键词',
+      });
+    }
+    if (keywordLength > 40) {
+      throw new BadRequestException({
+        code: 'SEARCH_QUERY_TOO_LONG',
+        message: '搜索关键词不能超过 40 个字符',
+      });
+    }
+    const limit = query.limit ?? 20;
+    const cursor = this.decodeCursor(query.cursor);
+    const where: Prisma.ListingWhereInput = {
+      status: 'ON_SALE',
+      titleSearch: { contains: escapeLikePattern(keyword) },
       ...(cursor
         ? {
             OR: [

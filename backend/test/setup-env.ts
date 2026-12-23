@@ -8,3 +8,4 @@ process.env.SESSION_TTL_HOURS ??= '168';
 process.env.ADMIN_SESSION_TTL_MINUTES ??= '120';
 process.env.IDEMPOTENCY_TTL_HOURS ??= '24';
 process.env.APP_TIMEZONE ??= 'Asia/Shanghai';
+process.env.PRISMA_LOG_QUERIES = 'true';
