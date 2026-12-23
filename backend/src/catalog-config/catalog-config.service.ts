@@ -7,6 +7,11 @@ import {
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  BUSINESS_TIMEZONE,
+  generateBookingSlots,
+  type BookableSlot,
+} from '../reservations/booking-time';
 import { CreateLocationDto } from './dto/create-location.dto';
 import { UpdateBookingSettingsDto } from './dto/update-booking-settings.dto';
 import { UpdateLocationDto } from './dto/update-location.dto';
@@ -52,12 +57,34 @@ export class CatalogConfigService {
     }
   }
 
-  async getBookingSettings(): Promise<BookingSettings> {
-    const row = await this.prisma.systemSetting.findUnique({ where: { key: BOOKING_SETTING_KEY } });
+  async getBookingSettingsWith(
+    client: Pick<Prisma.TransactionClient, 'systemSetting'>,
+  ): Promise<BookingSettings> {
+    const row = await client.systemSetting.findUnique({ where: { key: BOOKING_SETTING_KEY } });
     if (!row) {
       return { ...DEFAULT_BOOKING_SETTINGS };
     }
     return row.value as unknown as BookingSettings;
+  }
+
+  async getBookingSettings(): Promise<BookingSettings> {
+    return this.getBookingSettingsWith(this.prisma);
+  }
+
+  async getBookingAvailability(now = new Date()): Promise<
+    BookingSettings & {
+      timezone: string;
+      generatedAt: string;
+      slots: BookableSlot[];
+    }
+  > {
+    const settings = await this.getBookingSettings();
+    return {
+      ...settings,
+      timezone: BUSINESS_TIMEZONE,
+      generatedAt: now.toISOString(),
+      slots: generateBookingSlots(settings, now, BUSINESS_TIMEZONE),
+    };
   }
 
   async updateBookingSettings(

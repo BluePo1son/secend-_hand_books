@@ -11,6 +11,7 @@ import { ContentSecurityModule } from './integrations/content-security/content-s
 import { ListingsModule } from './listings/listings.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module';
+import { ReservationsModule } from './reservations/reservations.module';
 import { VerificationModule } from './verification/verification.module';
 
 @Module({
@@ -32,6 +33,7 @@ import { VerificationModule } from './verification/verification.module';
     ListingsModule,
     ConversationsModule,
     CatalogConfigModule,
+    ReservationsModule,
   ],
 })
 export class AppModule {}

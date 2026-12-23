@@ -25,6 +25,9 @@ describe('ListingsService public text safety', () => {
         findUnique: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({}),
       },
+      reservation: {
+        count: jest.fn().mockResolvedValue(0),
+      },
       listing: { create },
     };
     client.$transaction = jest.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(client));

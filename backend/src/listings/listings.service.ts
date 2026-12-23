@@ -54,7 +54,7 @@ export interface ListingView {
   };
 }
 
-function toView(listing: ListingWithSeller): ListingView {
+function toView(listing: ListingWithSeller, completedDeals = 0): ListingView {
   return {
     id: listing.id,
     category: listing.category,
@@ -74,8 +74,7 @@ function toView(listing: ListingWithSeller): ListingView {
       nickname: listing.seller.nickname,
       avatarKey: listing.seller.avatarKey,
       verified: listing.seller.campusVerificationStatus === 'VERIFIED',
-      // Completed reservation count is wired in M4; M2 keeps the public shape stable.
-      completedDeals: 0,
+      completedDeals,
     },
   };
 }
@@ -108,6 +107,19 @@ export class ListingsService {
     }
   }
 
+  private async completedDealCounts(sellerIds: string[]): Promise<Map<string, number>> {
+    const unique = [...new Set(sellerIds)];
+    if (unique.length === 0) {
+      return new Map();
+    }
+    const grouped = await this.prisma.reservation.groupBy({
+      by: ['sellerId'],
+      where: { sellerId: { in: unique }, status: 'COMPLETED' },
+      _count: { _all: true },
+    });
+    return new Map(grouped.map((row) => [row.sellerId, row._count._all]));
+  }
+
   async listPublic(query: ListListingsDto) {
     const limit = query.limit ?? 20;
     const cursor = this.decodeCursor(query.cursor);
@@ -132,8 +144,9 @@ export class ListingsService {
     const hasMore = rows.length > limit;
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
+    const completed = await this.completedDealCounts(page.map((row) => row.sellerId));
     return {
-      items: page.map(toView),
+      items: page.map((row) => toView(row, completed.get(row.sellerId) ?? 0)),
       nextCursor:
         hasMore && last
           ? encodeTimeIdCursor({ at: last.firstPublishedAt, id: last.id })
@@ -179,8 +192,9 @@ export class ListingsService {
     const hasMore = rows.length > limit;
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
+    const completed = await this.completedDealCounts(page.map((row) => row.sellerId));
     return {
-      items: page.map(toView),
+      items: page.map((row) => toView(row, completed.get(row.sellerId) ?? 0)),
       nextCursor:
         hasMore && last
           ? encodeTimeIdCursor({ at: last.firstPublishedAt, id: last.id })
@@ -210,8 +224,9 @@ export class ListingsService {
     const hasMore = rows.length > limit;
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
+    const completed = await this.completedDealCounts(page.map((row) => row.sellerId));
     return {
-      items: page.map(toView),
+      items: page.map((row) => toView(row, completed.get(row.sellerId) ?? 0)),
       nextCursor:
         hasMore && last ? encodeTimeIdCursor({ at: last.updatedAt, id: last.id }) : null,
     };
@@ -225,7 +240,10 @@ export class ListingsService {
     if (!listing || listing.status === 'REMOVED') {
       throw new NotFoundException({ code: 'LISTING_NOT_FOUND', message: '书目不存在或不可查看' });
     }
-    return { data: toView(listing) };
+    const completedDeals = await this.prisma.reservation.count({
+      where: { sellerId: listing.sellerId, status: 'COMPLETED' },
+    });
+    return { data: toView(listing, completedDeals) };
   }
 
   async create(
@@ -303,7 +321,10 @@ export class ListingsService {
         },
         include: { seller: { select: SELLER_SELECT } },
       });
-      const response = { data: toView(listing) };
+      const completedDeals = await tx.reservation.count({
+        where: { sellerId: actor.id, status: 'COMPLETED' },
+      });
+      const response = { data: toView(listing, completedDeals) };
       await tx.idempotencyRecord.create({
         data: {
           userId: actor.id,
@@ -368,7 +389,10 @@ export class ListingsService {
         },
         include: { seller: { select: SELLER_SELECT } },
       });
-      return { data: toView(updated) };
+      const completedDeals = await tx.reservation.count({
+        where: { sellerId: actor.id, status: 'COMPLETED' },
+      });
+      return { data: toView(updated, completedDeals) };
     });
   }
 
@@ -423,7 +447,10 @@ export class ListingsService {
         data: { status: to },
         include: { seller: { select: SELLER_SELECT } },
       });
-      return { data: toView(updated) };
+      const completedDeals = await tx.reservation.count({
+        where: { sellerId, status: 'COMPLETED' },
+      });
+      return { data: toView(updated, completedDeals) };
     });
   }
 }

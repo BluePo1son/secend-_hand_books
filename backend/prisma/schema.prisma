@@ -65,6 +65,21 @@ enum ConversationEntryKind {
   RESERVATION_CARD
 }
 
+enum ReservationStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  COMPLETED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum ReservationCancelActor {
+  BUYER
+  SELLER
+  PLATFORM
+}
+
 model User {
   id                       String                    @id @default(uuid()) @db.Uuid
   openid                   String                    @unique
@@ -85,6 +100,8 @@ model User {
   conversationsAsSeller    Conversation[]            @relation("ConversationSeller")
   conversationParticipants ConversationParticipant[]
   conversationEntries      ConversationEntry[]
+  reservationsAsBuyer      Reservation[]             @relation("ReservationBuyer")
+  reservationsAsSeller     Reservation[]             @relation("ReservationSeller")
 
   @@map("users")
 }
@@ -200,6 +217,7 @@ model Listing {
   updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
   seller             User            @relation(fields: [sellerId], references: [id], onDelete: Restrict)
   conversations      Conversation[]
+  reservations       Reservation[]
 
   @@index([status, category, firstPublishedAt, id])
   @@index([sellerId, updatedAt])
@@ -207,12 +225,13 @@ model Listing {
 }
 
 model Location {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String   @unique
-  enabled   Boolean  @default(true)
-  sortOrder Int      @default(0) @map("sort_order")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String        @unique
+  enabled      Boolean       @default(true)
+  sortOrder    Int           @default(0) @map("sort_order")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  reservations Reservation[]
 
   @@index([enabled, sortOrder])
   @@map("locations")
@@ -311,4 +330,35 @@ model ConversationEntry {
 
   @@unique([conversationId, actorUserId, clientMessageId])
   @@map("conversation_entries")
+}
+
+model Reservation {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  listingId            String                  @map("listing_id") @db.Uuid
+  buyerId              String                  @map("buyer_id") @db.Uuid
+  sellerId             String                  @map("seller_id") @db.Uuid
+  slotStart            DateTime                @map("slot_start") @db.Timestamptz(3)
+  slotEnd              DateTime                @map("slot_end") @db.Timestamptz(3)
+  locationId           String                  @map("location_id") @db.Uuid
+  locationNameSnapshot String                  @map("location_name_snapshot")
+  note                 String                  @default("")
+  status               ReservationStatus       @default(PENDING_CONFIRMATION)
+  confirmationDeadline DateTime                @map("confirmation_deadline") @db.Timestamptz(3)
+  respondedAt          DateTime?               @map("responded_at") @db.Timestamptz(3)
+  completedAt          DateTime?               @map("completed_at") @db.Timestamptz(3)
+  cancelledAt          DateTime?               @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy          ReservationCancelActor? @map("cancelled_by")
+  cancelReason         String?                 @map("cancel_reason")
+  rejectReason         String?                 @map("reject_reason")
+  createdAt            DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+  listing              Listing                 @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  buyer                User                    @relation("ReservationBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  seller               User                    @relation("ReservationSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  location             Location                @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@index([buyerId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([sellerId, status, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, confirmationDeadline, id])
+  @@map("reservations")
 }

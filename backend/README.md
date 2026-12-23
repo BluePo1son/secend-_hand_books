@@ -1,6 +1,6 @@
 # backend · 书巷独立后端
 
-> 当前状态：**M2 已验收，M3 后端搜索与会话/消息接口已落地**。在 M2 的学生认证/准入、管理员与书目供给基础上，新增书名搜索、草稿/正式会话、文字消息、永久 clientMessageId 幂等、未读/已读、增量 entries、预约卡片只读契约；前端对接见 [M3 对接说明](../docs/design/M3-后端前端对接说明.md) 与 [M2 对接说明](../docs/design/M2-后端前端对接说明.md)。
+> 当前状态：**M2/M3 基线已完成，M4A 预约交易后端已完成并通过自动化，待前端 A6 与人工验收；M4B 未开始**。在既有认证/书目/搜索/会话基础上，M4A 新增可约时段、预约提交原子事务（预约+书目+会话+卡片+幂等）、查询与状态机、到期任务、实时成交数；对接见 [M4A 对接说明](../docs/design/M4-后端前端对接说明.md)、[M3 对接说明](../docs/design/M3-后端前端对接说明.md) 与 [M2 对接说明](../docs/design/M2-后端前端对接说明.md)。
 
 ## 技术栈
 
@@ -102,7 +102,8 @@ src/
 ├─ verification/            # 邀请码/人工/fake 校内认证、管理员审核
 ├─ admin-auth/              # 管理员 Argon2id 登录、HttpOnly Cookie、RBAC、CSRF 头
 ├─ listings/                # 发布/编辑/下架/重上架/我的发布/四类列表/详情/书名搜索
-├─ conversations/           # 草稿/正式会话、文字消息、未读/已读、增量 entries、只读卡片契约
+├─ conversations/           # 草稿/正式会话、文字消息、未读/已读、增量 entries、服务端预约卡片写入
+├─ reservations/            # M4A 可约时段、提交预约、状态机、实时成交数、到期任务与幂等清理
 ├─ catalog-config/          # 公共地点、预约设置（只做配置，不含预约创建）
 ├─ audit/                   # 管理员操作审计日志（仅写入，查询接口留 M4）
 ├─ integrations/
@@ -130,12 +131,21 @@ src/
 - 基础内存限流：登录按来源 IP，其余写接口按用户；`TRUST_PROXY_HOPS` 默认 `0`，生产仅按真实受控代理层数设置。身份桶上限 50,000、最多每秒清理一次过期桶；容量耗尽时对新身份 fail-closed 返回 429，已有身份仍按自身桶计数。多实例上线需共享存储/网关限流。
 - 未读数由 entry 游标实时计算；`GET /conversations` 固定 2 条参数化聚合 SQL，不逐会话 COUNT；T-14 在真实 PostgreSQL 上验证 `limit=5/20` 查询数不增长。
 - `BIGSERIAL` entry id 对外统一十进制字符串；已读 `GREATEST` 单调推进；已下架/售出/强制下架/移除后历史只读，发送返回 `CONVERSATION_READ_ONLY`。
-- M3 只提供 `RESERVATION_CARD` 条目存储/读取契约，不在 M3 开放预约创建或由客户端伪造卡片；真实卡片 M4 预约事务写入。
+- M4A 的 `RESERVATION_CARD` 由预约创建事务服务端生成；客户端仍不能经消息接口伪造卡片，卡片为只读提交时快照（`PENDING_CONFIRMATION`）。
+
+### M4A 预约交易要点
+
+- `GET /config/booking` 返回服务端生成的 `Asia/Shanghai` 未来 `bookingDays` 天可约时段（每项 `start/end`）；提交预约只接收 `slotStart/locationId/note`，服务端校验网格/营业窗口/当前时间/启用地点并派生 `slotEnd`。
+- `POST /listings/:id/reservations` 必须 UUID `Idempotency-Key`；同一事务原子完成预约 `PENDING_CONFIRMATION` → 书目 `RESERVATION_PENDING` → 唯一会话/参与者 → 唯一 `RESERVATION_CARD` → 会话摘要 → 幂等记录；内容安全检测失败或任一步数据库失败整体回滚。
+- 统一锁顺序 `listings → reservations/conversations`；部分唯一索引保证同一书目仅一笔非终态预约；失败/越权操作返回 409 `INVALID_STATE_TRANSITION` 并带最新预约状态。
+- `PENDING_CONFIRMATION` 到期（`confirmationDeadline = min(createdAt + pendingTtlHours, slotStart)`）由每分钟任务/迟到操作置 `EXPIRED` 并恢复 `ON_SALE`，写系统审计；`CONFIRMED`（待交易）永不自动失效/回售，`now > slotEnd` 只派生 `isOverdue=true`，超过结束 24h 仍待交易也不自动处理。
+- `completedDeals` 实时 `COUNT(reservations.status='COMPLETED')`；列表/搜索一次 `groupBy` 避免 N+1；完成只允许卖家在 `CONFIRMED` 操作一次，重复操作 409 不重复计数。
+- 预约写接口使用 `reservationWrite` 限流策略；后台定时器在 `NODE_ENV=test` 关闭，测试通过 `ReservationsService.runExpiryOnce(now?)` 与 `runIdempotencyCleanupOnce(now?)` 注入验证。
 
 ### 当前明确未做
 
 - 真实微信 `jscode2session`、真实微信内容安全、对象存储（M5，依赖 AppID）。
-- 预约创建/状态机、举报/强制移除/申诉（M4）；真实预约卡片与「我的预约」等 M4 能力由下一阶段实现。
+- M4A 前端 A6（真实预约页、我的预约双视图、卡片真实联调）尚未开始；M4B 举报/处置/申诉/封禁/审计查询及后台页面未开始；本轮只完成后端预约交易。
 - `/admin/audit-logs` 查询接口与运营后台审计/治理页面（M4）；M2 的登录、认证审核、邀请码、地点与预约设置页面已实现。
 - 人工认证的文件上传：当前人工 provider 收 5–500 字说明供审核；真实材料上传在部署/隐私方案确定后补充。
 
@@ -145,4 +155,5 @@ src/
 - `20261222055851_m2_access_listings`：M2 管理员/会话、认证/邀请码、书目、地点、设置、审计；追加价格范围、原价关系、文本长度、邀请码次数与非负排序 CHECK。
 - `20261222064426_m2_idempotency_admin_lock`：发布幂等记录表 + 管理员失败次数/锁定截止时间字段。
 - `20261223014521_m3_search_conversations`：会话/参与者/entry 表、BIGSERIAL 条目、幂等唯一键、类型/长度/摘要 CHECK 与未读覆盖索引。
+- `20261223064252_m4a_reservations`：`reservations` 表/枚举、外键、列表与到期索引、部分唯一 active 预约索引、时间/文本/状态一致性 CHECK；不改 M1–M3 历史迁移或数据。
 - 已应用迁移不手改；修改 `prisma/schema.prisma` 后生成新迁移。生产不执行 seed。不提交 `.env`、`node_modules/`、`dist/`、`coverage/`、真实密钥或真实学生信息。

@@ -7,6 +7,8 @@ export interface ContentSecurityCheck {
     | 'listing_note'
     | 'verification_statement'
     | 'message'
+    | 'reservation_note'
+    | 'reservation_reason'
     | 'other';
   openid: string;
   text: string;

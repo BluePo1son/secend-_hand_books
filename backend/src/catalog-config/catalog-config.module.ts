@@ -9,6 +9,6 @@ import {
 @Module({
   controllers: [StudentConfigController, AdminLocationsController, AdminSettingsController],
   providers: [CatalogConfigService],
+  exports: [CatalogConfigService],
 })
 export class CatalogConfigModule {}
-

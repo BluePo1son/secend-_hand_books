@@ -32,7 +32,7 @@ export class StudentConfigController {
 
   @Get('config/booking')
   async booking() {
-    return { data: await this.config.getBookingSettings() };
+    return { data: await this.config.getBookingAvailability() };
   }
 }
 
@@ -82,4 +82,3 @@ export class AdminSettingsController {
     };
   }
 }
-

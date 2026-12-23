@@ -150,6 +150,107 @@ export class ConversationsService {
     }
   }
 
+  /** Caller must already hold the listings row lock (listings → conversations order). */
+  async ensureConversationForReservation(
+    tx: Prisma.TransactionClient,
+    params: { listingId: string; buyerId: string; sellerId: string },
+  ): Promise<string> {
+    const existing = await tx.conversation.findUnique({
+      where: { listingId_buyerId: { listingId: params.listingId, buyerId: params.buyerId } },
+      select: { id: true },
+    });
+    if (existing) {
+      await tx.conversationParticipant.upsert({
+        where: { conversationId_userId: { conversationId: existing.id, userId: params.buyerId } },
+        update: {},
+        create: { conversationId: existing.id, userId: params.buyerId, role: 'BUYER' },
+      });
+      await tx.conversationParticipant.upsert({
+        where: { conversationId_userId: { conversationId: existing.id, userId: params.sellerId } },
+        update: {},
+        create: { conversationId: existing.id, userId: params.sellerId, role: 'SELLER' },
+      });
+      return existing.id;
+    }
+    const created = await tx.conversation.create({
+      data: {
+        listingId: params.listingId,
+        buyerId: params.buyerId,
+        sellerId: params.sellerId,
+        participants: {
+          create: [
+            { userId: params.buyerId, role: 'BUYER' },
+            { userId: params.sellerId, role: 'SELLER' },
+          ],
+        },
+      },
+      select: { id: true },
+    });
+    return created.id;
+  }
+
+  private async nextEntryTimestamp(
+    tx: Prisma.TransactionClient,
+    conversationId: string,
+  ): Promise<Date> {
+    const timestampRows = await tx.$queryRaw<Array<{ entryAt: Date }>>`
+      SELECT date_trunc(
+        'milliseconds',
+        GREATEST(
+          clock_timestamp(),
+          COALESCE(c.last_entry_at + interval '1 millisecond', clock_timestamp())
+        )
+      ) AS "entryAt"
+      FROM conversations c
+      WHERE c.id = ${conversationId}::uuid
+    `;
+    return timestampRows[0].entryAt;
+  }
+
+  /**
+   * Appends the single server-generated RESERVATION_CARD inside the reservation transaction.
+   * Caller already holds listings lock; this method locks the conversation before append.
+   */
+  async appendReservationCard(
+    tx: Prisma.TransactionClient,
+    params: {
+      conversationId: string;
+      actorUserId: string;
+      reservationId: string;
+      cardSnapshot: Prisma.InputJsonValue;
+      preview: string;
+    },
+  ): Promise<ConversationEntry> {
+    await tx.$queryRaw`SELECT id FROM conversations WHERE id = ${params.conversationId}::uuid FOR UPDATE`;
+    const existing = await tx.conversationEntry.findUnique({
+      where: { reservationId: params.reservationId },
+    });
+    if (existing) {
+      return existing;
+    }
+    const entryAt = await this.nextEntryTimestamp(tx, params.conversationId);
+    const entry = await tx.conversationEntry.create({
+      data: {
+        conversationId: params.conversationId,
+        kind: 'RESERVATION_CARD',
+        actorUserId: params.actorUserId,
+        reservationId: params.reservationId,
+        cardSnapshot: params.cardSnapshot,
+        createdAt: entryAt,
+      },
+    });
+    await tx.conversation.update({
+      where: { id: params.conversationId },
+      data: {
+        lastEntryId: entry.id,
+        lastEntryAt: entry.createdAt,
+        lastEntryKind: 'RESERVATION_CARD',
+        lastEntryPreview: params.preview,
+      },
+    });
+    return entry;
+  }
+
   private toConversationView(row: ConversationRow): ConversationView {
     return {
       id: row.id,
@@ -495,18 +596,7 @@ export class ConversationsService {
         return toEntryView(duplicate);
       }
       this.assertListingSendable(status);
-      const timestampRows = await tx.$queryRaw<Array<{ entryAt: Date }>>`
-        SELECT date_trunc(
-          'milliseconds',
-          GREATEST(
-            clock_timestamp(),
-            COALESCE(c.last_entry_at + interval '1 millisecond', clock_timestamp())
-          )
-        ) AS "entryAt"
-        FROM conversations c
-        WHERE c.id = ${conversationId}::uuid
-      `;
-      const entryAt = timestampRows[0].entryAt;
+      const entryAt = await this.nextEntryTimestamp(tx, conversationId);
       const entry = await tx.conversationEntry.create({
         data: {
           conversationId,
