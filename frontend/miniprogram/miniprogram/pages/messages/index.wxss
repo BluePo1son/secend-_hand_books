@@ -1,0 +1,52 @@
+.messages-shell {
+  padding: 96rpx 40rpx;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(31, 111, 92, 0.12), transparent 30%),
+    #f4f1e8;
+}
+
+.messages-card {
+  padding: 64rpx 40rpx;
+  border-radius: 34rpx;
+  background: rgba(255, 255, 255, 0.93);
+  border: 2rpx dashed rgba(31, 111, 92, 0.28);
+  text-align: center;
+  box-shadow: 0 20rpx 44rpx rgba(25, 58, 48, 0.07);
+}
+
+.messages-icon {
+  width: 112rpx;
+  height: 112rpx;
+  margin: 0 auto;
+  border-radius: 32rpx 32rpx 32rpx 10rpx;
+  background: #e3f0ea;
+  color: #1f6f5c;
+  font-size: 48rpx;
+  font-weight: 700;
+  line-height: 112rpx;
+}
+
+.messages-title {
+  margin-top: 28rpx;
+  font-size: 46rpx;
+  font-weight: 800;
+  color: #173d33;
+}
+
+.messages-tag {
+  display: inline-block;
+  margin-top: 14rpx;
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  background: #fff0df;
+  color: #915211;
+  font-size: 23rpx;
+  font-weight: 700;
+}
+
+.messages-copy {
+  margin-top: 28rpx;
+  font-size: 28rpx;
+  line-height: 1.85;
+  color: #5c7067;
+}

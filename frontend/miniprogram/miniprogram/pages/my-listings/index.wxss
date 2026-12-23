@@ -1,0 +1,224 @@
+.mine-shell {
+  padding: 32rpx 28rpx 72rpx;
+  background:
+    radial-gradient(circle at 96% 2%, rgba(205, 152, 74, 0.14), transparent 25%),
+    linear-gradient(180deg, #f7f4eb 0%, #eff4ef 42%, #f4f1e8 100%);
+}
+
+.mine-heading {
+  padding: 0 8rpx;
+  font-size: 46rpx;
+  font-weight: 800;
+  color: #163d32;
+  letter-spacing: 2rpx;
+}
+
+.mine-subheading {
+  padding: 0 8rpx;
+  margin-top: 8rpx;
+  font-size: 25rpx;
+  line-height: 1.65;
+  color: #6a7b73;
+}
+
+.readonly-banner {
+  margin-top: 24rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 18rpx;
+  background: #fbe7df;
+  color: #923b29;
+  font-size: 25rpx;
+  line-height: 1.65;
+}
+
+.mine-state {
+  margin-top: 30rpx;
+  padding: 54rpx 32rpx;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 2rpx solid rgba(31, 111, 92, 0.09);
+  text-align: center;
+}
+
+.mine-state-symbol {
+  width: 86rpx;
+  height: 86rpx;
+  margin: 0 auto 22rpx;
+  border-radius: 50%;
+  background: #fbe6dc;
+  color: #a9482d;
+  font-size: 42rpx;
+  font-weight: 700;
+  line-height: 86rpx;
+}
+
+.mine-state-symbol.soft {
+  background: #e3f0ea;
+  color: #1f6f5c;
+}
+
+.mine-state-title {
+  font-size: 33rpx;
+  font-weight: 700;
+  color: #263d34;
+}
+
+.mine-state-copy {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  line-height: 1.75;
+  color: #6b7c74;
+}
+
+.mine-state .primary-button {
+  margin-top: 28rpx;
+}
+
+.mine-list {
+  margin-top: 26rpx;
+}
+
+.mine-card {
+  margin-bottom: 22rpx;
+  padding: 24rpx;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.94);
+  border: 2rpx solid rgba(31, 111, 92, 0.09);
+  box-shadow: 0 12rpx 30rpx rgba(25, 58, 48, 0.06);
+}
+
+.mine-card-top {
+  display: flex;
+  gap: 22rpx;
+}
+
+.mine-cover {
+  width: 140rpx;
+  height: 188rpx;
+  flex-shrink: 0;
+  border-radius: 16rpx;
+  background: #dbe7df;
+}
+
+.mine-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mine-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.mine-status {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+
+.status-sale {
+  background: #e3f1eb;
+  color: #1a614f;
+}
+
+.status-delisted {
+  background: #f4eee3;
+  color: #7c5a2b;
+}
+
+.status-closed {
+  background: #eef0ed;
+  color: #65736c;
+}
+
+.mine-condition {
+  font-size: 22rpx;
+  color: #64766e;
+}
+
+.mine-title {
+  margin-top: 12rpx;
+  font-size: 31rpx;
+  line-height: 1.45;
+  font-weight: 700;
+  color: #1e312b;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.mine-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  margin-top: auto;
+  padding-top: 10rpx;
+}
+
+.mine-price {
+  font-size: 37rpx;
+  font-weight: 800;
+  color: #b34a27;
+}
+
+.mine-original {
+  font-size: 24rpx;
+  color: #819089;
+}
+
+.price-struck {
+  text-decoration: line-through;
+}
+
+.mine-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 22rpx;
+  padding-top: 20rpx;
+  border-top: 2rpx solid rgba(31, 111, 92, 0.08);
+}
+
+.row-action {
+  padding: 12rpx 30rpx;
+  border-radius: 999rpx;
+  background: #edf3ef;
+  color: #2d5b4e;
+  font-size: 25rpx;
+  font-weight: 600;
+}
+
+.row-action-primary {
+  background: #1f6f5c;
+  color: #ffffff;
+}
+
+.row-action-warn {
+  background: #fff0e2;
+  color: #a24e18;
+}
+
+.readonly-row {
+  display: block;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: #839089;
+}
+
+.list-footer {
+  padding: 20rpx 0 8rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #7f8e87;
+}
+
+.list-footer-error {
+  color: #a24e18;
+}

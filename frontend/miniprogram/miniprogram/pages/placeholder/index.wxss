@@ -1,0 +1,64 @@
+.placeholder-shell {
+  padding-top: 64rpx;
+}
+
+.placeholder-paper {
+  padding: 56rpx 40rpx;
+  border-radius: 34rpx;
+  background:
+    radial-gradient(circle at 90% 4%, rgba(205, 152, 74, 0.2), transparent 30%),
+    rgba(255, 255, 255, 0.94);
+  border: 2rpx dashed rgba(31, 111, 92, 0.32);
+  box-shadow: 0 20rpx 46rpx rgba(25, 58, 48, 0.07);
+}
+
+.future-seal {
+  display: inline-block;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: #fff0df;
+  color: #915211;
+  font-size: 23rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+}
+
+.placeholder-title {
+  margin-top: 28rpx;
+  font-size: 46rpx;
+  font-weight: 800;
+  color: #173d33;
+}
+
+.placeholder-milestone {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1f6f5c;
+}
+
+.placeholder-desc {
+  margin-top: 26rpx;
+  font-size: 29rpx;
+  line-height: 1.85;
+  color: #4d6158;
+}
+
+.placeholder-list {
+  margin-top: 26rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 20rpx;
+  background: #f3f5ef;
+}
+
+.placeholder-item {
+  font-size: 26rpx;
+  line-height: 1.9;
+  color: #566a61;
+}
+
+.placeholder-foot {
+  margin-top: 26rpx;
+  font-size: 23rpx;
+  color: #86938d;
+}

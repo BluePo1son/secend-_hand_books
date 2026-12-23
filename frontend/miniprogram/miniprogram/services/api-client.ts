@@ -1,4 +1,7 @@
 export const SESSION_TOKEN_KEY = 'shuxiang.session.token';
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15000;
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT';
 
 export type CampusVerificationStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type UserStatus = 'ACTIVE' | 'BANNED';
@@ -25,7 +28,7 @@ export interface ApiStorage {
 
 export interface TransportRequest {
   url: string;
-  method: 'GET' | 'POST';
+  method: HttpMethod;
   data?: unknown;
   headers: Record<string, string>;
 }
@@ -43,6 +46,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly requestId?: string,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -54,8 +58,19 @@ interface ErrorEnvelope {
     code?: string;
     message?: string;
     requestId?: string;
+    details?: unknown;
   };
 }
+
+export interface ApiRequestOptions {
+  data?: unknown;
+  token?: string;
+  headers?: Record<string, string>;
+  /** Read the bearer token from storage and fail locally when it is missing. */
+  auth?: boolean;
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;
 
 export function createApiClient(options: {
   baseUrl: string;
@@ -65,16 +80,28 @@ export function createApiClient(options: {
   const baseUrl = options.baseUrl.replace(/\/+$/, '');
 
   async function request<T>(
-    method: 'GET' | 'POST',
+    method: HttpMethod,
     path: string,
-    payload?: { data?: unknown; token?: string },
+    payload: ApiRequestOptions = {},
   ): Promise<T> {
+    let token = payload.token;
+    if (payload.auth === true) {
+      const storedToken = options.storage.get(SESSION_TOKEN_KEY);
+      if (!storedToken) {
+        throw new ApiError('请先登录', 401, 'AUTH_REQUIRED');
+      }
+      token = storedToken;
+    }
+
     const headers: Record<string, string> = { Accept: 'application/json' };
-    if (payload?.data !== undefined) {
+    if (payload.data !== undefined) {
       headers['content-type'] = 'application/json';
     }
-    if (payload?.token) {
-      headers.Authorization = `Bearer ${payload.token}`;
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    if (payload.headers) {
+      Object.assign(headers, payload.headers);
     }
 
     let response: TransportResponse;
@@ -98,7 +125,10 @@ export function createApiClient(options: {
     }
 
     const code = envelope.error?.code ?? 'REQUEST_FAILED';
-    if (response.statusCode === 401 && code === 'AUTH_INVALID_SESSION') {
+    if (
+      response.statusCode === 401 &&
+      (code === 'AUTH_INVALID_SESSION' || code === 'AUTH_REQUIRED')
+    ) {
       options.storage.remove(SESSION_TOKEN_KEY);
     }
     throw new ApiError(
@@ -106,10 +136,13 @@ export function createApiClient(options: {
       response.statusCode,
       code,
       envelope.error?.requestId,
+      envelope.error?.details,
     );
   }
 
   return {
+    request,
+
     getToken(): string | null {
       return options.storage.get(SESSION_TOKEN_KEY);
     },
@@ -121,11 +154,7 @@ export function createApiClient(options: {
     },
 
     async getMe(): Promise<PublicUser> {
-      const token = options.storage.get(SESSION_TOKEN_KEY);
-      if (!token) {
-        throw new ApiError('请先登录', 401, 'AUTH_REQUIRED');
-      }
-      return request<PublicUser>('GET', '/me', { token });
+      return request<PublicUser>('GET', '/me', { auth: true });
     },
 
     async logout(): Promise<void> {
@@ -165,6 +194,7 @@ export function createWxTransport(): ApiTransport {
         method: request.method,
         data: request.data as WechatMiniprogram.IAnyObject | undefined,
         header: request.headers,
+        timeout: DEFAULT_REQUEST_TIMEOUT_MS,
         success(response) {
           resolve({ statusCode: response.statusCode, data: response.data });
         },
@@ -174,4 +204,3 @@ export function createWxTransport(): ApiTransport {
       });
     });
 }
-

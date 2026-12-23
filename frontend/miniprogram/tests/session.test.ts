@@ -1,0 +1,202 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SESSION_TOKEN_KEY } from '../miniprogram/services/api-client';
+
+const verifiedUser = {
+  id: '11111111-1111-4111-8111-111111111111',
+  nickname: '陈同学',
+  avatarKey: 'avatar_sun',
+  campusVerificationStatus: 'VERIFIED',
+  status: 'ACTIVE',
+} as const;
+
+let storage: Map<string, unknown>;
+let requests: Array<{ url: string; header: Record<string, string> }>;
+let reply: (options: { success(r: { statusCode: number; data: unknown }): void; fail?(): void }) => void;
+let reLaunches: string[];
+let redirects: string[];
+
+beforeEach(() => {
+  vi.resetModules();
+  storage = new Map();
+  requests = [];
+  reLaunches = [];
+  redirects = [];
+  reply = (options) => {
+    options.fail?.();
+  };
+  (globalThis as Record<string, unknown>).wx = {
+    getStorageSync: (key: string) => storage.get(key) ?? '',
+    setStorageSync: (key: string, value: unknown) => storage.set(key, value),
+    removeStorageSync: (key: string) => storage.delete(key),
+    request: (options: { url: string; header: Record<string, string>; success(r: { statusCode: number; data: unknown }): void; fail(): void }) => {
+      requests.push(options);
+      reply(options);
+    },
+    reLaunch: ({ url }: { url: string }) => {
+      reLaunches.push(url);
+    },
+    redirectTo: ({ url }: { url: string }) => {
+      redirects.push(url);
+    },
+  };
+});
+
+describe('session routing and verified-page guard', () => {
+  it('routes by verification state; a verified banned account may still read', async () => {
+    const { postAuthUrlFor } = await import('../miniprogram/state/session');
+    expect(postAuthUrlFor(null)).toBe('/pages/index/index');
+    expect(postAuthUrlFor({ ...verifiedUser, campusVerificationStatus: 'PENDING' })).toBe(
+      '/pages/verification/index',
+    );
+    expect(postAuthUrlFor({ ...verifiedUser, campusVerificationStatus: 'REJECTED' })).toBe(
+      '/pages/verification/index',
+    );
+    expect(postAuthUrlFor(verifiedUser)).toBe('/pages/home/index');
+    expect(postAuthUrlFor({ ...verifiedUser, status: 'BANNED' })).toBe('/pages/home/index');
+  });
+
+  it('redirects to login without a request when the local token is absent', async () => {
+    const { guardVerifiedPage, sessionState } = await import('../miniprogram/state/session');
+    sessionState.user = verifiedUser;
+
+    await expect(guardVerifiedPage()).resolves.toBeNull();
+    expect(requests).toHaveLength(0);
+    expect(reLaunches).toEqual(['/pages/index/index']);
+    expect(sessionState.user).toBeNull();
+  });
+
+  it('allows a verified user after refreshing /me and stores the session summary', async () => {
+    storage.set(SESSION_TOKEN_KEY, 'session-token');
+    reply = (options) =>
+      options.success({ statusCode: 200, data: { data: verifiedUser } });
+    const { guardVerifiedPage, sessionState } = await import('../miniprogram/state/session');
+
+    await expect(guardVerifiedPage()).resolves.toEqual(verifiedUser);
+    expect(requests[0]).toMatchObject({
+      url: 'http://127.0.0.1:3000/api/v1/me',
+      header: { Authorization: 'Bearer session-token' },
+    });
+    expect(sessionState.user).toEqual(verifiedUser);
+    expect(reLaunches).toEqual([]);
+    expect(redirects).toEqual([]);
+  });
+
+  it('redirects an unverified user to the verification page', async () => {
+    storage.set(SESSION_TOKEN_KEY, 'session-token');
+    reply = (options) =>
+      options.success({
+        statusCode: 200,
+        data: { data: { ...verifiedUser, campusVerificationStatus: 'PENDING' } },
+      });
+    const { guardVerifiedPage } = await import('../miniprogram/state/session');
+
+    await expect(guardVerifiedPage()).resolves.toBeNull();
+    expect(redirects).toEqual(['/pages/verification/index']);
+    expect(reLaunches).toEqual([]);
+  });
+
+  it('clears an invalid stored session and returns to login on 401', async () => {
+    storage.set(SESSION_TOKEN_KEY, 'expired');
+    reply = (options) =>
+      options.success({
+        statusCode: 401,
+        data: {
+          error: {
+            code: 'AUTH_INVALID_SESSION',
+            message: '登录状态已失效',
+            requestId: 'req-auth',
+          },
+        },
+      });
+    const { guardVerifiedPage, sessionState } = await import('../miniprogram/state/session');
+
+    await expect(guardVerifiedPage()).resolves.toBeNull();
+    expect(storage.has(SESSION_TOKEN_KEY)).toBe(false);
+    expect(sessionState.user).toBeNull();
+    expect(reLaunches).toEqual(['/pages/index/index']);
+  });
+
+  it('propagates network errors so callers can show a retry state instead of redirecting', async () => {
+    storage.set(SESSION_TOKEN_KEY, 'session-token');
+    reply = (options) => options.fail?.();
+    const { guardVerifiedPage } = await import('../miniprogram/state/session');
+
+    const error = await guardVerifiedPage().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ name: 'ApiError', status: 0, code: 'NETWORK_ERROR' });
+    expect(reLaunches).toEqual([]);
+    expect(redirects).toEqual([]);
+  });
+
+  it('clears the previous user pending publish intent when switching accounts', async () => {
+    const { setSessionUser } = await import('../miniprogram/state/session');
+    const { createPublishIntentManager, publishIntentStorageKey } = await import(
+      '../miniprogram/services/idempotency'
+    );
+    const adapter = {
+      get: (key: string) => (typeof storage.get(key) === 'string' ? (storage.get(key) as string) : null),
+      set: (key: string, value: string) => void storage.set(key, value),
+      remove: (key: string) => void storage.delete(key),
+    };
+    const userB = { ...verifiedUser, id: '22222222-2222-4222-8222-222222222222', nickname: '王同学' };
+    const payload = {
+      category: 'TEXTBOOK' as const,
+      title: '线性代数（第六版）',
+      author: '同济大学数学系',
+      originalPriceCents: 4600,
+      priceCents: 1800,
+      conditionLevel: 'LIKE_NEW_80' as const,
+      conditionNote: '封面有轻微使用痕迹，少量勾画，无缺页。',
+    };
+    const managerA = createPublishIntentManager({
+      ownerId: verifiedUser.id,
+      storage: adapter,
+      generateKey: () => 'key-a',
+    });
+    setSessionUser(verifiedUser);
+    managerA.prepare(payload);
+    expect(storage.has(publishIntentStorageKey(verifiedUser.id))).toBe(true);
+
+    setSessionUser(userB);
+    expect(storage.has(publishIntentStorageKey(verifiedUser.id))).toBe(false);
+    expect(storage.has(publishIntentStorageKey(userB.id))).toBe(false);
+  });
+
+  it('clears the current pending publish intent and auth return target on logout', async () => {
+    const { setSessionUser, signOutAndGoLogin } = await import('../miniprogram/state/session');
+    const { createPublishIntentManager, publishIntentStorageKey } = await import(
+      '../miniprogram/services/idempotency'
+    );
+    const { AUTH_RETURN_TARGET_KEY, rememberAuthReturnTarget } = await import(
+      '../miniprogram/state/auth-return'
+    );
+    const adapter = {
+      get: (key: string) => (typeof storage.get(key) === 'string' ? (storage.get(key) as string) : null),
+      set: (key: string, value: string) => void storage.set(key, value),
+      remove: (key: string) => void storage.delete(key),
+    };
+    setSessionUser(verifiedUser);
+    storage.set(SESSION_TOKEN_KEY, 'session-token');
+    rememberAuthReturnTarget('/pages/detail/index?id=detail-9');
+    createPublishIntentManager({
+      ownerId: verifiedUser.id,
+      storage: adapter,
+      generateKey: () => 'key-logout',
+    }).prepare({
+      category: 'TEXTBOOK',
+      title: '线性代数（第六版）',
+      author: '同济大学数学系',
+      originalPriceCents: 4600,
+      priceCents: 1800,
+      conditionLevel: 'LIKE_NEW_80',
+      conditionNote: '封面有轻微使用痕迹，少量勾画，无缺页。',
+    });
+    reply = (options) => options.success({ statusCode: 204, data: '' });
+
+    await signOutAndGoLogin();
+
+    expect(storage.has(SESSION_TOKEN_KEY)).toBe(false);
+    expect(storage.has(publishIntentStorageKey(verifiedUser.id))).toBe(false);
+    expect(storage.has(AUTH_RETURN_TARGET_KEY)).toBe(false);
+    expect(reLaunches).toEqual(['/pages/index/index']);
+  });
+});

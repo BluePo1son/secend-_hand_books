@@ -1,5 +1,48 @@
 {
-  "pages": ["pages/index/index"],
+  "pages": [
+    "pages/index/index",
+    "pages/verification/index",
+    "pages/home/index",
+    "pages/publish/index",
+    "pages/messages/index",
+    "pages/profile/index",
+    "pages/detail/index",
+    "pages/listing-edit/index",
+    "pages/my-listings/index",
+    "pages/placeholder/index"
+  ],
+  "tabBar": {
+    "color": "#7a8881",
+    "selectedColor": "#1f6f5c",
+    "backgroundColor": "#fffdf7",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "首页",
+        "iconPath": "assets/tabs/home.png",
+        "selectedIconPath": "assets/tabs/home_active.png"
+      },
+      {
+        "pagePath": "pages/publish/index",
+        "text": "发布",
+        "iconPath": "assets/tabs/publish.png",
+        "selectedIconPath": "assets/tabs/publish_active.png"
+      },
+      {
+        "pagePath": "pages/messages/index",
+        "text": "消息",
+        "iconPath": "assets/tabs/messages.png",
+        "selectedIconPath": "assets/tabs/messages_active.png"
+      },
+      {
+        "pagePath": "pages/profile/index",
+        "text": "我的",
+        "iconPath": "assets/tabs/profile.png",
+        "selectedIconPath": "assets/tabs/profile_active.png"
+      }
+    ]
+  },
   "window": {
     "navigationBarTitleText": "书巷",
     "navigationBarBackgroundColor": "#f4f1e8",
@@ -11,4 +54,3 @@
   "sitemapLocation": "sitemap.json",
   "lazyCodeLoading": "requiredComponents"
 }
-

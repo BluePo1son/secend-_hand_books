@@ -1,0 +1,9 @@
+<view class="page-shell messages-shell">
+  <view class="messages-card">
+    <view class="messages-icon">信</view>
+    <view class="messages-title">{{heading}}</view>
+    <view class="messages-tag">后续开放 · M3</view>
+    <view class="messages-copy">{{notice}}</view>
+    <button class="primary-button" bindtap="onGoHomeTap">去首页看看书</button>
+  </view>
+</view>

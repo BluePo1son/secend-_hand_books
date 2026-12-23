@@ -1,0 +1,116 @@
+<view class="page-shell publish-shell">
+  <view class="publish-heading">编辑书目</view>
+  <view class="publish-subheading">保存后公开展示会刷新，首次发布时间与书目编号保持不变。</view>
+
+  <view wx:if="{{loading}}" class="publish-card edit-state">正在读取书目信息…</view>
+
+  <view wx:elif="{{loadError}}" class="publish-card edit-state">
+    <view class="edit-state-title">无法编辑这本书</view>
+    <view class="edit-state-copy">{{loadError}}</view>
+    <button class="primary-button" bindtap="onRetryTap">重新加载</button>
+    <button class="secondary-button" bindtap="onBackTap">返回上一页</button>
+  </view>
+
+  <block wx:else>
+    <view class="readonly-banner" wx:if="{{readOnly}}">
+      账号已被封禁，当前不可编辑书目；你仍可只读查看。
+    </view>
+    <view class="status-note">{{statusNotice}}</view>
+
+    <view class="publish-card cover-preview-card">
+      <image class="publish-cover-preview" src="{{coverPreview}}" mode="aspectFill" />
+      <view>
+        <view class="preview-title">当前分类示意图</view>
+        <view class="preview-desc">示意图不是实物照片；本期不支持更换或上传实拍图。</view>
+        <view class="future-tag">真实图片上传 · 后续开放</view>
+      </view>
+    </view>
+
+    <view class="publish-card" id="field-category">
+      <view class="field-label"><text class="required">*</text> 书籍分类</view>
+      <view class="chip-grid">
+        <view
+          wx:for="{{categories}}"
+          wx:key="key"
+          class="select-chip {{form.category === item.key ? 'select-chip-active' : ''}}"
+          data-category="{{item.key}}"
+          bindtap="onCategorySelect"
+        >{{item.label}}</view>
+      </view>
+      <view class="field-error" wx:if="{{errors.category}}">{{errors.category}}</view>
+    </view>
+
+    <view class="publish-card" id="field-title">
+      <view class="field-label"><text class="required">*</text> 书名</view>
+      <input class="text-input field-input" value="{{form.title}}" maxlength="40" placeholder="请填写书名" data-field="title" bindinput="onFieldInput" />
+      <view class="field-meta"><text class="field-help">最多 40 个字，建议包含版次/分册。</text><text>{{counts.title}} / 40</text></view>
+      <view class="field-error" wx:if="{{errors.title}}">{{errors.title}}</view>
+    </view>
+
+    <view class="publish-card" id="field-author">
+      <view class="field-label"><text class="required">*</text> 作者</view>
+      <input class="text-input field-input" value="{{form.author}}" maxlength="30" placeholder="请填写作者" data-field="author" bindinput="onFieldInput" />
+      <view class="field-meta"><text class="field-help">最多 30 个字。</text><text>{{counts.author}} / 30</text></view>
+      <view class="field-error" wx:if="{{errors.author}}">{{errors.author}}</view>
+    </view>
+
+    <view class="price-fields">
+      <view class="publish-card price-field" id="field-originalPrice">
+        <view class="field-label"><text class="required">*</text> 原价</view>
+        <view class="yuan-input"><text class="yuan-sign">¥</text><input class="text-input price-input" type="digit" value="{{form.originalPrice}}" maxlength="7" placeholder="0.00" data-field="originalPrice" bindinput="onFieldInput" /></view>
+        <view class="field-help">0.01–9999.99，最多两位小数</view>
+        <view class="field-error" wx:if="{{errors.originalPrice}}">{{errors.originalPrice}}</view>
+      </view>
+      <view class="publish-card price-field" id="field-price">
+        <view class="field-label"><text class="required">*</text> 二手价</view>
+        <view class="yuan-input"><text class="yuan-sign">¥</text><input class="text-input price-input" type="digit" value="{{form.price}}" maxlength="7" placeholder="0.00" data-field="price" bindinput="onFieldInput" /></view>
+        <view class="field-help">必须小于或等于原价</view>
+        <view class="field-error" wx:if="{{errors.price}}">{{errors.price}}</view>
+      </view>
+    </view>
+
+    <view class="publish-card" id="field-conditionLevel">
+      <view class="field-label"><text class="required">*</text> 成色</view>
+      <view class="condition-options">
+        <view
+          wx:for="{{conditions}}"
+          wx:key="key"
+          class="condition-option {{form.conditionLevel === item.key ? 'condition-option-active' : ''}}"
+          data-level="{{item.key}}"
+          bindtap="onConditionSelect"
+        >
+          <image class="option-icon" src="{{item.icon}}" mode="aspectFit" />
+          <view class="option-body">
+            <view class="option-label">{{item.label}}</view>
+            <view class="option-desc">{{item.description}}</view>
+          </view>
+          <view class="option-radio">{{form.conditionLevel === item.key ? '✓' : ''}}</view>
+        </view>
+      </view>
+      <view class="field-error" wx:if="{{errors.conditionLevel}}">{{errors.conditionLevel}}</view>
+    </view>
+
+    <view class="publish-card" id="field-conditionNote">
+      <view class="field-label"><text class="required">*</text> 书况说明</view>
+      <view class="low-condition-warning" wx:if="{{isLowCondition}}">
+        你选择了“六成新及以下”，请在说明中具体写明瑕疵。
+      </view>
+      <textarea class="textarea-input note-input" value="{{form.conditionNote}}" maxlength="300" auto-height placeholder="请具体说明笔记、缺页、磨损、附件等情况" data-field="conditionNote" bindinput="onFieldInput"></textarea>
+      <view class="field-meta"><text class="field-help">去除首尾空白后需 10–300 字。</text><text>{{counts.conditionNote}} / 300</text></view>
+      <view class="field-error" wx:if="{{errors.conditionNote}}">{{errors.conditionNote}}</view>
+    </view>
+
+    <view
+      wx:if="{{feedback}}"
+      class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}"
+    >{{feedback}}</view>
+
+    <button
+      class="primary-button publish-submit"
+      loading="{{submitting}}"
+      disabled="{{submitting || readOnly}}"
+      bindtap="onSubmitTap"
+    >{{submitting ? '保存中…' : '保存修改'}}</button>
+    <button class="secondary-button edit-cancel" disabled="{{submitting}}" bindtap="onBackTap">取消返回</button>
+  </block>
+</view>

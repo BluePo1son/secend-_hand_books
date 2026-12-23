@@ -1,19 +1,23 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+const backendTarget = 'http://localhost:3000';
+
 export default defineConfig({
   base: '/admin/',
   plugins: [react()],
   server: {
     port: 5173,
     proxy: {
-      '/health': 'http://localhost:3000',
+      '/api': backendTarget,
+      '/health': backendTarget,
     },
   },
   preview: {
     port: 4173,
     proxy: {
-      '/health': 'http://localhost:3000',
+      '/api': backendTarget,
+      '/health': backendTarget,
     },
   },
   build: {

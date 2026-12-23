@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "书巷内部运营后台（M1 工程骨架）",
+  "description": "书巷内部运营后台（M2 前端演示）",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -31,4 +31,3 @@
     "vitest": "4.1.0"
   }
 }
-

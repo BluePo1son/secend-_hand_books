@@ -7,10 +7,14 @@ interface PageInstance {
     loading: boolean;
     feedback: string;
     feedbackKind: 'success' | 'error' | '';
+    showDemo: boolean;
+    demoAccounts: readonly { code: string }[];
+    demoInviteCode: string;
   };
   setData(patch: Record<string, unknown>): void;
   onLoad(): Promise<void>;
   onLoginTap(): Promise<void>;
+  onDemoLoginTap(event: { currentTarget: { dataset: { code?: string } } }): Promise<void>;
   onLogoutTap(): Promise<void>;
 }
 
@@ -25,16 +29,24 @@ type RequestOptions = {
 
 const user = {
   id: '11111111-1111-4111-8111-111111111111',
-  nickname: '书巷同学',
+  nickname: '新同学',
   avatarKey: 'avatar_default',
   campusVerificationStatus: 'UNVERIFIED',
   status: 'ACTIVE',
+};
+const verifiedUser = {
+  ...user,
+  nickname: '陈同学',
+  avatarKey: 'avatar_sun',
+  campusVerificationStatus: 'VERIFIED',
 };
 
 let pageDefinition: Omit<PageInstance, 'data' | 'setData'> & { data: PageInstance['data'] };
 const storage = new Map<string, unknown>();
 let requests: RequestOptions[] = [];
 let reply: (request: RequestOptions) => void;
+let reLaunches: string[];
+let redirects: string[];
 
 function createPage(): PageInstance {
   const page = Object.create(pageDefinition) as PageInstance;
@@ -47,6 +59,8 @@ beforeEach(async () => {
   vi.resetModules();
   storage.clear();
   requests = [];
+  reLaunches = [];
+  redirects = [];
   reply = () => {
     throw new Error('Unexpected request');
   };
@@ -61,60 +75,93 @@ beforeEach(async () => {
       requests.push(options);
       reply(options);
     },
+    reLaunch: ({ url }: { url: string }) => {
+      reLaunches.push(url);
+    },
+    redirectTo: ({ url }: { url: string }) => {
+      redirects.push(url);
+    },
   };
   await import('../miniprogram/pages/index/index');
 });
 
-describe('miniprogram index page + wx adapters', () => {
-  it('runs the simulated login through Page handlers, wx.request, and wx storage', async () => {
+describe('miniprogram login page', () => {
+  it('shows local-only demo accounts and logs in with a selected demo code', async () => {
     reply = (request) =>
       request.success({
         statusCode: 200,
-        data: { data: { token: 'page-token', user, nextStep: 'verification' } },
+        data: { data: { token: 'page-token', user: verifiedUser, nextStep: 'home' } },
+      });
+    const page = createPage();
+    expect(page.data.showDemo).toBe(true);
+    expect(page.data.demoAccounts.map((item) => item.code)).toEqual([
+      'demo-buyer',
+      'demo-seller',
+      'demo-new',
+    ]);
+
+    await page.onDemoLoginTap({ currentTarget: { dataset: { code: 'demo-buyer' } } });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe('http://127.0.0.1:3000/api/v1/auth/wechat-login');
+    expect(requests[0].data?.code).toBe('demo-buyer');
+    expect(storage.get('shuxiang.session.token')).toBe('page-token');
+    expect(page.data).toMatchObject({
+      user: verifiedUser,
+      verificationLabel: '已认证',
+      loading: false,
+      feedbackKind: 'success',
+    });
+    expect(reLaunches).toEqual(['/pages/home/index']);
+  });
+
+  it('keeps the M1 simulated new-user login and routes unverified users to verification', async () => {
+    reply = (request) =>
+      request.success({
+        statusCode: 200,
+        data: { data: { token: 'new-token', user, nextStep: 'verification' } },
       });
     const page = createPage();
 
     await page.onLoginTap();
 
     expect(requests).toHaveLength(1);
-    expect(requests[0].url).toBe('http://127.0.0.1:3000/api/v1/auth/wechat-login');
-    expect(requests[0].method).toBe('POST');
     expect(requests[0].data?.code).toMatch(/^dev-miniprogram-/);
-    expect(requests[0].header).toMatchObject({ 'content-type': 'application/json' });
-    expect(storage.get('shuxiang.session.token')).toBe('page-token');
-    expect(page.data).toMatchObject({
-      user,
-      verificationLabel: '未认证（后续里程碑开放）',
-      loading: false,
-      feedbackKind: 'success',
-    });
+    expect(storage.get('shuxiang.session.token')).toBe('new-token');
+    expect(page.data.verificationLabel).toBe('未认证');
+    expect(reLaunches).toEqual(['/pages/verification/index']);
   });
 
-  it('restores the saved session with /me and clears it through the logout handler', async () => {
+  it('restores a saved session with /me and chooses the next page', async () => {
     storage.set('shuxiang.session.token', 'restored-token');
     reply = (request) => {
-      if (request.url.endsWith('/me')) {
-        expect(request.header.Authorization).toBe('Bearer restored-token');
-        request.success({ statusCode: 200, data: { data: user } });
-      } else if (request.url.endsWith('/auth/logout')) {
-        expect(request.header.Authorization).toBe('Bearer restored-token');
-        request.success({ statusCode: 204, data: '' });
-      } else {
-        throw new Error(`Unexpected URL ${request.url}`);
-      }
+      expect(request.url).toBe('http://127.0.0.1:3000/api/v1/me');
+      expect(request.header.Authorization).toBe('Bearer restored-token');
+      request.success({ statusCode: 200, data: { data: verifiedUser } });
     };
     const page = createPage();
 
     await page.onLoad();
-    expect(page.data.user).toEqual(user);
+
+    expect(page.data.user).toEqual(verifiedUser);
+    expect(reLaunches).toEqual(['/pages/home/index']);
+  });
+
+  it('revokes the session on logout and returns to login even if the network fails', async () => {
+    storage.set('shuxiang.session.token', 'restored-token');
+    const page = createPage();
+    page.data.user = verifiedUser;
+    reply = (request) => {
+      expect(request.url).toBe('http://127.0.0.1:3000/api/v1/auth/logout');
+      expect(request.header.Authorization).toBe('Bearer restored-token');
+      request.fail({ errMsg: 'request:fail' });
+    };
 
     await page.onLogoutTap();
-    expect(requests.map((request) => request.url)).toEqual([
-      'http://127.0.0.1:3000/api/v1/me',
-      'http://127.0.0.1:3000/api/v1/auth/logout',
-    ]);
+
     expect(storage.has('shuxiang.session.token')).toBe(false);
-    expect(page.data).toMatchObject({ user: null, loading: false, feedbackKind: 'success' });
+    expect(page.data.user).toBeNull();
+    expect(reLaunches).toEqual(['/pages/index/index']);
   });
 
   it('shows a recoverable error instead of throwing when wx.request fails', async () => {
@@ -125,5 +172,6 @@ describe('miniprogram index page + wx adapters', () => {
 
     expect(page.data).toMatchObject({ user: null, loading: false, feedbackKind: 'error' });
     expect(page.data.feedback).toContain('无法连接后端服务');
+    expect(reLaunches).toEqual([]);
   });
 });

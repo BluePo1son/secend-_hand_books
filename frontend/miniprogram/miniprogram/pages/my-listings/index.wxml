@@ -1,0 +1,94 @@
+<view class="page-shell mine-shell">
+  <view class="mine-heading">我的发布</view>
+  <view class="mine-subheading">管理你发布过的全部书目；当前状态以服务端为准。</view>
+
+  <view class="readonly-banner" wx:if="{{readOnly}}">
+    账号已被封禁，当前仅可只读查看书目与状态，不能编辑、下架或重新上架。
+  </view>
+
+  <view
+    wx:if="{{feedback}}"
+    class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}"
+  >
+    {{feedback}}
+  </view>
+
+  <view wx:if="{{loading}}" class="mine-state">
+    <view class="mine-state-title">正在整理你的书目…</view>
+    <view class="mine-state-copy">加载中，请稍候。</view>
+  </view>
+
+  <view wx:elif="{{error}}" class="mine-state">
+    <view class="mine-state-symbol">!</view>
+    <view class="mine-state-title">我的发布没有加载成功</view>
+    <view class="mine-state-copy">{{error}}</view>
+    <button class="primary-button" bindtap="onRetryTap">重新加载</button>
+  </view>
+
+  <view wx:elif="{{empty}}" class="mine-state">
+    <view class="mine-state-symbol soft">书</view>
+    <view class="mine-state-title">还没有发布过书目</view>
+    <view class="mine-state-copy">把闲置的教材或课外书发布出来，等一位需要的同学。</view>
+    <button class="primary-button" bindtap="onGoPublishTap">去发布第一本书</button>
+  </view>
+
+  <block wx:else>
+    <view class="mine-list">
+      <view
+        wx:for="{{items}}"
+        wx:key="id"
+        class="mine-card"
+        data-id="{{item.id}}"
+        bindtap="onCardTap"
+      >
+        <view class="mine-card-top">
+          <image class="mine-cover" src="{{item.cover}}" mode="aspectFill" />
+          <view class="mine-info">
+            <view class="mine-status-row">
+              <text class="mine-status status-{{item.statusTone}}">{{item.statusLabel}}</text>
+              <text class="mine-condition">{{item.conditionLabel}}</text>
+            </view>
+            <view class="mine-title">{{item.title}}</view>
+            <view class="mine-price-row">
+              <text class="mine-price">{{item.priceText}}</text>
+              <text class="mine-original {{item.originalStruck ? 'price-struck' : ''}}">{{item.originalText}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="mine-actions" wx:if="{{item.canEdit || item.canDelist || item.canRelist}}">
+          <view
+            wx:if="{{item.canEdit}}"
+            class="row-action"
+            data-id="{{item.id}}"
+            catchtap="onEditTap"
+          >编辑</view>
+          <view
+            wx:if="{{item.canDelist}}"
+            class="row-action row-action-warn"
+            data-id="{{item.id}}"
+            catchtap="onDelistTap"
+          >{{actionId === item.id ? '处理中…' : '下架'}}</view>
+          <view
+            wx:if="{{item.canRelist}}"
+            class="row-action row-action-primary"
+            data-id="{{item.id}}"
+            catchtap="onRelistTap"
+          >{{actionId === item.id ? '处理中…' : '重新上架'}}</view>
+        </view>
+        <view class="mine-actions readonly-row" wx:else>
+          <text wx:if="{{item.status === 'REMOVED' || item.status === 'FORCE_DELISTED'}}">平台处置记录仅只读展示；详情与申诉将在 M4 完善</text>
+          <text wx:elif="{{item.status === 'SOLD'}}">已售出，不可编辑或重新上架</text>
+          <text wx:elif="{{item.status === 'RESERVATION_PENDING' || item.status === 'RESERVED'}}">预约处理将在 M4 开放，当前状态不可编辑或下架</text>
+          <text wx:else>当前状态不可编辑或上下架</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="list-footer" wx:if="{{loadingMore}}">正在加载更多…</view>
+    <view class="list-footer list-footer-error" wx:elif="{{loadMoreError}}" bindtap="onLoadMoreRetryTap">
+      {{loadMoreError}} · 点击重试
+    </view>
+    <view class="list-footer" wx:elif="{{!hasMore}}">已展示全部书目</view>
+  </block>
+</view>

@@ -1,0 +1,13 @@
+<view class="page-shell placeholder-shell">
+  <view class="placeholder-paper">
+    <view class="future-seal">后续开放</view>
+    <view class="placeholder-title">{{title}}</view>
+    <view class="placeholder-milestone">{{milestone}}</view>
+    <view class="placeholder-desc">{{description}}</view>
+    <view class="placeholder-list" wx:if="{{notes.length > 0}}">
+      <view class="placeholder-item" wx:for="{{notes}}" wx:key="*this">· {{item}}</view>
+    </view>
+    <view class="placeholder-foot">这是明确的静态占位页，不是可用功能。</view>
+    <button class="primary-button" bindtap="onGoHomeTap">回首页看看在售书目</button>
+  </view>
+</view>

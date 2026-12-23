@@ -1,23 +1,43 @@
-<view class="page-shell">
+<view class="page-shell login-shell">
   <view class="brand-badge">书</view>
   <view class="brand-title">书巷</view>
-  <view class="brand-subtitle">让闲置的书，在校园里继续被翻开。</view>
-  <view class="skeleton-tag">M1 · 工程骨架</view>
+  <view class="brand-subtitle">在校内，把一本闲置的书，交到下一个需要它的人手里。</view>
+  <view class="eyebrow">M2 本地前端演示 · FAKE 登录</view>
 
   <view class="card" wx:if="{{!user}}">
-    <view class="card-kicker">学生端 / 开发环境</view>
-    <view class="card-title">验证前端与独立后端已连通</view>
+    <view class="card-kicker">校内二手书流转</view>
+    <view class="card-title">登录后完成校内认证，开始浏览与发布</view>
     <view class="card-copy">
-      当前仅开放最小模拟登录，用于验证原生小程序、NestJS API 与 PostgreSQL 的基础链路。真实微信登录、校内认证、书目、留言和预约将在后续里程碑接入。
+      当前为本地联调环境：微信登录、内容安全和邀请码认证均使用后端开发适配器，不代表真实微信身份或生产环境。
     </view>
+
+    <block wx:if="{{showDemo}}">
+      <block wx:for="{{demoAccounts}}" wx:key="code">
+      <button
+        class="primary-button demo-button"
+        loading="{{loading}}"
+        disabled="{{loading}}"
+        data-code="{{item.code}}"
+        bindtap="onDemoLoginTap"
+      >
+        {{item.label}}
+      </button>
+      <view class="demo-hint">{{item.hint}}</view>
+      </block>
+    </block>
+
     <button
-      class="primary-button"
+      class="secondary-button"
       loading="{{loading}}"
       disabled="{{loading}}"
       bindtap="onLoginTap"
     >
-      开发模拟登录
+      以全新开发账号模拟登录
     </button>
+    <view class="footnote">
+      新账号进入后将被认证守卫拦截，请使用邀请码完成校内认证。演示邀请码仅限本地：
+      <text class="mono">{{demoInviteCode}}</text>。真实微信登录将在 M5 接入，不在本轮伪造。
+    </view>
   </view>
 
   <view class="card" wx:if="{{user}}">
@@ -30,10 +50,7 @@
         <view class="user-meta">{{verificationLabel}} · {{user.status}}</view>
       </view>
     </view>
-    <view class="card-copy">
-      这是开发环境的模拟账号。M1 仅验证 bearer token 的签发、保存与 /me 读取；没有真实学生身份、书籍数据或交易行为。
-    </view>
-    <view class="secondary-button" bindtap="onLogoutTap">退出模拟登录</view>
+    <view class="secondary-button" bindtap="onLogoutTap">退出登录</view>
   </view>
 
   <view
@@ -43,8 +60,11 @@
     {{feedback}}
   </view>
 
+  <view wx:if="{{feedbackKind === 'error' && !user}}" class="text-link" bindtap="onRetryRestoreTap">
+    重新检查登录状态
+  </view>
+
   <view class="footnote">
-    M1 范围：原生小程序壳、独立后端骨架、PostgreSQL 初始迁移、fake 登录与自动化测试。本页面不提供书目与预约操作。
+    书巷仅面向本校已认证学生，不提供游客浏览；书款由双方线下当面结清，平台不代收货款或定金。
   </view>
 </view>
-

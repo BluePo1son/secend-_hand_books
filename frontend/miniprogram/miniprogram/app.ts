@@ -1,6 +1,5 @@
 App({
   onLaunch() {
-    // M1 only initializes the native TypeScript mini program shell.
+    // Session summaries and pending UI intents are restored lazily by each guarded page.
   },
 });
-

@@ -1,2 +1,31 @@
-/* Page-specific styles inherit the M1 design tokens from app.wxss. */
+.eyebrow {
+  display: inline-block;
+  margin-top: 24rpx;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(205, 152, 74, 0.2);
+  color: #7a4d0d;
+  font-size: 22rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
 
+.demo-button {
+  margin-top: 28rpx;
+  line-height: 84rpx;
+  font-size: 28rpx;
+}
+
+.demo-hint {
+  margin: -12rpx 0 18rpx;
+  padding: 0 8rpx;
+  color: #6b7b74;
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.mono {
+  font-family: Menlo, Consolas, monospace;
+  font-weight: 700;
+  color: #184f41;
+}

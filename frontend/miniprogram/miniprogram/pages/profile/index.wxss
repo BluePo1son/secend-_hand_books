@@ -1,0 +1,220 @@
+.profile-shell {
+  padding: 40rpx 28rpx 72rpx;
+  background:
+    radial-gradient(circle at 92% 4%, rgba(205, 152, 74, 0.18), transparent 28%),
+    linear-gradient(180deg, #f7f4eb 0%, #eff4ef 48%, #f4f1e8 100%);
+}
+
+.profile-brand {
+  padding: 0 8rpx;
+}
+
+.profile-brand-title {
+  font-size: 48rpx;
+  font-weight: 800;
+  color: #163d32;
+  letter-spacing: 2rpx;
+}
+
+.profile-brand-subtitle {
+  margin-top: 8rpx;
+  font-size: 25rpx;
+  color: #71817a;
+}
+
+.profile-card {
+  margin-top: 26rpx;
+  padding: 30rpx;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.94);
+  border: 2rpx solid rgba(31, 111, 92, 0.09);
+  box-shadow: 0 14rpx 34rpx rgba(25, 58, 48, 0.06);
+}
+
+.profile-loading {
+  text-align: center;
+  font-size: 28rpx;
+  color: #708079;
+}
+
+.profile-error-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #263b33;
+}
+
+.profile-error-copy {
+  margin-top: 14rpx;
+  font-size: 26rpx;
+  line-height: 1.75;
+  color: #9a4630;
+}
+
+.identity-card {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+}
+
+.profile-avatar {
+  width: 118rpx;
+  height: 118rpx;
+  border-radius: 50%;
+  background: #dce8e1;
+  border: 4rpx solid #ffffff;
+  box-shadow: 0 10rpx 24rpx rgba(25, 58, 48, 0.12);
+}
+
+.identity-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-name {
+  font-size: 38rpx;
+  font-weight: 800;
+  color: #1e352d;
+}
+
+.identity-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 14rpx;
+}
+
+.verified-chip {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: #e3f1eb;
+  color: #1a614f;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.status-chip {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: #f1f1ec;
+  color: #5e7067;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.banned-notice {
+  margin-top: 22rpx;
+  padding: 22rpx 26rpx;
+  border-radius: 20rpx;
+  background: #fbe7df;
+  color: #923b29;
+  font-size: 25rpx;
+  line-height: 1.7;
+}
+
+.menu-card {
+  padding-top: 8rpx;
+  padding-bottom: 8rpx;
+}
+
+.menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 26rpx 4rpx;
+  border-bottom: 2rpx solid rgba(31, 111, 92, 0.08);
+}
+
+.menu-row:last-child {
+  border-bottom: none;
+}
+
+.menu-title {
+  font-size: 31rpx;
+  font-weight: 700;
+  color: #213a31;
+}
+
+.menu-subtitle {
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  color: #7b8982;
+}
+
+.menu-arrow {
+  font-size: 44rpx;
+  color: #97a59e;
+  line-height: 1;
+}
+
+.future-badge {
+  flex-shrink: 0;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: #fff0df;
+  color: #915211;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.account-line {
+  display: flex;
+  justify-content: space-between;
+  padding: 12rpx 0;
+  font-size: 28rpx;
+}
+
+.account-label {
+  color: #76857d;
+}
+
+.account-value {
+  font-weight: 700;
+  color: #28483e;
+}
+
+.privacy-tip {
+  margin-top: 16rpx;
+  padding-top: 18rpx;
+  border-top: 2rpx solid rgba(31, 111, 92, 0.08);
+  font-size: 23rpx;
+  line-height: 1.7;
+  color: #84928b;
+}
+
+.safety-card {
+  margin-top: 24rpx;
+  padding: 24rpx 28rpx;
+  border-radius: 22rpx;
+  background: #fbf0df;
+}
+
+.safety-title {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #7d571e;
+}
+
+.safety-copy {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  line-height: 1.75;
+  color: #806331;
+}
+
+.logout-button {
+  margin-top: 34rpx;
+  border-radius: 22rpx;
+  background: #ffffff;
+  color: #9b452f;
+  border: 2rpx solid rgba(155, 69, 47, 0.25);
+  font-size: 29rpx;
+  font-weight: 600;
+  line-height: 86rpx;
+}
+
+.logout-button[disabled] {
+  color: #9b452f;
+  background: #ffffff;
+  opacity: 0.6;
+}

@@ -1,0 +1,179 @@
+<view class="page-shell publish-shell">
+  <view class="publish-heading">发布一本旧书</view>
+  <view class="publish-subheading">信息写清楚，下一位同学才能更快找到它。</view>
+
+  <view class="readonly-banner" wx:if="{{readOnly}}">
+    账号已被封禁，当前不可发布书目；你仍可只读浏览首页与详情。
+  </view>
+
+  <view class="publish-card" id="field-category">
+    <view class="field-label"><text class="required">*</text> 书籍分类</view>
+    <view class="field-help">请选择最符合的一类；默认不替你选择，避免误分类。</view>
+    <view class="chip-grid">
+      <view
+        wx:for="{{categories}}"
+        wx:key="key"
+        class="select-chip {{form.category === item.key ? 'select-chip-active' : ''}}"
+        data-category="{{item.key}}"
+        bindtap="onCategorySelect"
+      >{{item.label}}</view>
+    </view>
+    <view class="field-error" wx:if="{{errors.category}}">{{errors.category}}</view>
+  </view>
+
+  <view class="publish-card cover-preview-card" wx:if="{{coverPreview}}">
+    <image class="publish-cover-preview" src="{{coverPreview}}" mode="aspectFill" />
+    <view>
+      <view class="preview-title">分类示意图预览</view>
+      <view class="preview-desc">本期仅展示示意图，非实物照片；不提供照片上传。</view>
+      <view class="future-tag">真实图片上传 · 后续开放</view>
+    </view>
+  </view>
+
+  <view class="publish-card">
+    <view class="field-label" id="field-title"><text class="required">*</text> 书名</view>
+    <input
+      class="text-input field-input"
+      value="{{form.title}}"
+      maxlength="40"
+      placeholder="例如：高等数学（第七版）上册"
+      data-field="title"
+      bindinput="onFieldInput"
+    />
+    <view class="field-meta">
+      <text class="field-help">建议包含版次、分册；最多 40 个字。</text>
+      <text>{{counts.title}} / 40</text>
+    </view>
+    <view class="field-error" wx:if="{{errors.title}}">{{errors.title}}</view>
+  </view>
+
+  <view class="publish-card" id="field-author">
+    <view class="field-label"><text class="required">*</text> 作者</view>
+    <input
+      class="text-input field-input"
+      value="{{form.author}}"
+      maxlength="30"
+      placeholder="未知可填写“佚名”或“未知”"
+      data-field="author"
+      bindinput="onFieldInput"
+    />
+    <view class="field-meta">
+      <text class="field-help">最多 30 个字。</text>
+      <text>{{counts.author}} / 30</text>
+    </view>
+    <view class="field-error" wx:if="{{errors.author}}">{{errors.author}}</view>
+  </view>
+
+  <view class="price-fields">
+    <view class="publish-card price-field" id="field-originalPrice">
+      <view class="field-label"><text class="required">*</text> 原价</view>
+      <view class="yuan-input">
+        <text class="yuan-sign">¥</text>
+        <input
+          class="text-input price-input"
+          type="digit"
+          value="{{form.originalPrice}}"
+          maxlength="7"
+          placeholder="0.00"
+          data-field="originalPrice"
+          bindinput="onFieldInput"
+        />
+      </view>
+      <view class="field-help">0.01–9999.99，最多两位小数</view>
+      <view class="field-error" wx:if="{{errors.originalPrice}}">{{errors.originalPrice}}</view>
+    </view>
+
+    <view class="publish-card price-field" id="field-price">
+      <view class="field-label"><text class="required">*</text> 二手价</view>
+      <view class="yuan-input">
+        <text class="yuan-sign">¥</text>
+        <input
+          class="text-input price-input"
+          type="digit"
+          value="{{form.price}}"
+          maxlength="7"
+          placeholder="0.00"
+          data-field="price"
+          bindinput="onFieldInput"
+        />
+      </view>
+      <view class="field-help">必须小于或等于原价</view>
+      <view class="field-error" wx:if="{{errors.price}}">{{errors.price}}</view>
+    </view>
+  </view>
+
+  <view class="publish-card" id="field-conditionLevel">
+    <view class="field-label"><text class="required">*</text> 成色</view>
+    <view class="field-help">成色是卖家自述，请按定义如实选择，建议当面验书。</view>
+    <view class="condition-options">
+      <view
+        wx:for="{{conditions}}"
+        wx:key="key"
+        class="condition-option {{form.conditionLevel === item.key ? 'condition-option-active' : ''}}"
+        data-level="{{item.key}}"
+        bindtap="onConditionSelect"
+      >
+        <image class="option-icon" src="{{item.icon}}" mode="aspectFit" />
+        <view class="option-body">
+          <view class="option-label">{{item.label}}</view>
+          <view class="option-desc">{{item.description}}</view>
+        </view>
+        <view class="option-radio">{{form.conditionLevel === item.key ? '✓' : ''}}</view>
+      </view>
+    </view>
+    <view class="field-error" wx:if="{{errors.conditionLevel}}">{{errors.conditionLevel}}</view>
+  </view>
+
+  <view class="publish-card" id="field-conditionNote">
+    <view class="field-label"><text class="required">*</text> 书况说明</view>
+    <view class="field-help">请说明划线/笔记、缺页/脱页、污渍破损、附件等情况，不要只写“九成新”。</view>
+    <view class="low-condition-warning" wx:if="{{isLowCondition}}">
+      你选择了“六成新及以下”，请在说明中具体写明瑕疵，例如缺页、脱页、污渍或大量书写。
+    </view>
+    <textarea
+      class="textarea-input note-input"
+      value="{{form.conditionNote}}"
+      maxlength="300"
+      auto-height
+      placeholder="例如：无划线笔记，封面有轻微磨损，无缺页；不含光盘。"
+      data-field="conditionNote"
+      bindinput="onFieldInput"
+    ></textarea>
+    <view class="field-meta">
+      <text class="field-help">去除首尾空白后需 10–300 字。</text>
+      <text>{{counts.conditionNote}} / 300</text>
+    </view>
+    <view class="field-error" wx:if="{{errors.conditionNote}}">{{errors.conditionNote}}</view>
+  </view>
+
+  <view class="publish-rules">
+    <view class="rules-title">发布前请确认</view>
+    <view class="rules-line">· 信息真实，不发布盗版、非法出版物、违禁内容或重复刷屏。</view>
+    <view class="rules-line">· 平台不提供担保、定金、支付或配送，请勿要求提前转账。</view>
+    <view class="rules-line">· 发布文本会经后端内容安全适配器检测；本地默认 fake 适配器仅用于联调。</view>
+  </view>
+
+  <view
+    wx:if="{{feedback}}"
+    class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}"
+  >
+    {{feedback}}
+  </view>
+
+  <view class="uncertain-box" wx:if="{{uncertain}}">
+    <view>上次提交可能已在服务端生效。请优先原样重试，让相同请求标识返回首次结果。</view>
+    <view class="uncertain-actions" wx:if="{{!submitting}}">
+      <view class="text-link" bindtap="onMyListingsTap">去「我的发布」核对</view>
+      <view class="text-link muted-link" bindtap="onDiscardPendingTap">放弃重试并重新编辑</view>
+    </view>
+  </view>
+
+  <button
+    class="primary-button publish-submit"
+    loading="{{submitting}}"
+    disabled="{{submitting || readOnly}}"
+    bindtap="onSubmitTap"
+  >
+    {{submitting ? '发布中…' : uncertain ? '重新发布（沿用同一请求标识）' : '发布书目'}}
+  </button>
+</view>

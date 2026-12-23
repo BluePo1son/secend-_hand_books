@@ -1,0 +1,42 @@
+@import "../publish/index.wxss";
+
+.edit-state {
+  margin-top: 32rpx;
+  padding: 44rpx 32rpx;
+  text-align: center;
+  color: #6b7c74;
+  font-size: 28rpx;
+}
+
+.edit-state-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #263d34;
+}
+
+.edit-state-copy {
+  margin-top: 14rpx;
+  font-size: 26rpx;
+  line-height: 1.75;
+  color: #8e4a35;
+  text-align: left;
+}
+
+.status-note {
+  margin-top: 24rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 18rpx;
+  background: #e6f1ec;
+  color: #225d4e;
+  font-size: 24rpx;
+  line-height: 1.7;
+}
+
+.edit-cancel {
+  margin-top: 18rpx;
+  line-height: 86rpx;
+}
+
+.edit-cancel[disabled] {
+  opacity: 0.5;
+}
