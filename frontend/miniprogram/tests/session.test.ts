@@ -14,6 +14,7 @@ let requests: Array<{ url: string; header: Record<string, string> }>;
 let reply: (options: { success(r: { statusCode: number; data: unknown }): void; fail?(): void }) => void;
 let reLaunches: string[];
 let redirects: string[];
+let removedBadgeIndices: number[];
 
 beforeEach(() => {
   vi.resetModules();
@@ -21,6 +22,7 @@ beforeEach(() => {
   requests = [];
   reLaunches = [];
   redirects = [];
+  removedBadgeIndices = [];
   reply = (options) => {
     options.fail?.();
   };
@@ -37,6 +39,9 @@ beforeEach(() => {
     },
     redirectTo: ({ url }: { url: string }) => {
       redirects.push(url);
+    },
+    removeTabBarBadge: ({ index }: { index: number }) => {
+      removedBadgeIndices.push(index);
     },
   };
 });
@@ -81,18 +86,27 @@ describe('session routing and verified-page guard', () => {
     expect(redirects).toEqual([]);
   });
 
-  it('redirects an unverified user to the verification page', async () => {
+  it('clears message badge and conversation cache when a logged-in account is no longer verified', async () => {
     storage.set(SESSION_TOKEN_KEY, 'session-token');
     reply = (options) =>
       options.success({
         statusCode: 200,
         data: { data: { ...verifiedUser, campusVerificationStatus: 'PENDING' } },
       });
-    const { guardVerifiedPage } = await import('../miniprogram/state/session');
+    const { guardVerifiedPage, sessionState } = await import('../miniprogram/state/session');
+    const { getRememberedConversation, rememberConversation } = await import(
+      '../miniprogram/state/conversation-cache'
+    );
+    sessionState.user = verifiedUser;
+    rememberConversation(verifiedUser.id, { id: 'cached-conversation' } as never);
+    removedBadgeIndices = [];
 
     await expect(guardVerifiedPage()).resolves.toBeNull();
     expect(redirects).toEqual(['/pages/verification/index']);
     expect(reLaunches).toEqual([]);
+    expect(sessionState.user?.campusVerificationStatus).toBe('PENDING');
+    expect(getRememberedConversation(verifiedUser.id, 'cached-conversation')).toBeNull();
+    expect(removedBadgeIndices).toContain(2);
   });
 
   it('clears an invalid stored session and returns to login on 401', async () => {
@@ -114,6 +128,44 @@ describe('session routing and verified-page guard', () => {
     expect(storage.has(SESSION_TOKEN_KEY)).toBe(false);
     expect(sessionState.user).toBeNull();
     expect(reLaunches).toEqual(['/pages/index/index']);
+  });
+
+  it('clears prior conversation cache and message badge on session expiration or fresh login', async () => {
+    storage.set(SESSION_TOKEN_KEY, 'expired');
+    reply = (options) =>
+      options.success({
+        statusCode: 401,
+        data: {
+          error: {
+            code: 'AUTH_INVALID_SESSION',
+            message: '登录状态已失效',
+            requestId: 'req-expired-badge',
+          },
+        },
+      });
+    const { guardVerifiedPage, sessionState, setSessionUser } = await import(
+      '../miniprogram/state/session'
+    );
+    const { getRememberedConversation, rememberConversation } = await import(
+      '../miniprogram/state/conversation-cache'
+    );
+    rememberConversation('old-user', { id: 'old-conversation' } as never);
+
+    await guardVerifiedPage();
+
+    expect(sessionState.user).toBeNull();
+    expect(getRememberedConversation('old-user', 'old-conversation')).toBeNull();
+    expect(removedBadgeIndices).toContain(2);
+
+    removedBadgeIndices = [];
+    rememberConversation('old-user', { id: 'old-conversation' } as never);
+    setSessionUser({
+      ...verifiedUser,
+      id: '22222222-2222-4222-8222-222222222222',
+      nickname: '王同学',
+    });
+    expect(getRememberedConversation('old-user', 'old-conversation')).toBeNull();
+    expect(removedBadgeIndices).toContain(2);
   });
 
   it('propagates network errors so callers can show a retry state instead of redirecting', async () => {

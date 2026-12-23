@@ -5,6 +5,7 @@ import {
   clearAuthReturnTarget,
   rememberAuthReturnTarget,
 } from '../../state/auth-return';
+import { rememberConversation } from '../../state/conversation-cache';
 import {
   guardVerifiedPage,
   LOGIN_ROUTE,
@@ -29,17 +30,37 @@ interface DetailData {
   readOnly: boolean;
   statusNotice: string;
   loadToken: number;
+  openingChat: boolean;
+  actionFeedback: string;
 }
 
 interface DetailMethods {
   onLoad(options: { id?: string }): void;
   onShow(): Promise<void>;
+  onUnload(): void;
   loadDetail(): Promise<void>;
   onRetryTap(): Promise<void>;
   onManageEditTap(): void;
   onMyListingsTap(): void;
+  onMessageTap(): Promise<void>;
   onFutureActionTap(event: { currentTarget: { dataset: { feature?: string } } }): void;
   onBackHomeTap(): void;
+}
+
+interface DetailRuntime {
+  alive: boolean;
+  openToken: number;
+}
+
+const detailRuntimes = new WeakMap<object, DetailRuntime>();
+
+function runtimeFor(page: object): DetailRuntime {
+  let runtime = detailRuntimes.get(page);
+  if (!runtime) {
+    runtime = { alive: true, openToken: 0 };
+    detailRuntimes.set(page, runtime);
+  }
+  return runtime;
 }
 
 Page<DetailData, DetailMethods>({
@@ -55,9 +76,14 @@ Page<DetailData, DetailMethods>({
     readOnly: false,
     statusNotice: '',
     loadToken: 0,
+    openingChat: false,
+    actionFeedback: '',
   },
 
   onLoad(options) {
+    const runtime = runtimeFor(this);
+    runtime.alive = true;
+    runtime.openToken = 0;
     const listingId = options.id ?? '';
     this.setData({ listingId });
     if (listingId) {
@@ -80,6 +106,12 @@ Page<DetailData, DetailMethods>({
         error: formatApiError(error, '书目详情加载失败，请稍后重试'),
       });
     }
+  },
+
+  onUnload() {
+    const runtime = runtimeFor(this);
+    runtime.alive = false;
+    runtime.openToken += 1;
   },
 
   async loadDetail() {
@@ -154,6 +186,80 @@ Page<DetailData, DetailMethods>({
 
   onMyListingsTap() {
     wx.navigateTo({ url: '/pages/my-listings/index' });
+  },
+
+  async onMessageTap() {
+    if (this.data.openingChat) {
+      return;
+    }
+    if (!this.data.showFutureActions || !this.data.listingId) {
+      const message = this.data.readOnly
+        ? '账号已被封禁，不能发送留言'
+        : this.data.canEdit
+          ? '不能咨询自己发布的书目'
+          : '当前书目不可留言';
+      this.setData({ actionFeedback: message });
+      return;
+    }
+    const runtime = runtimeFor(this);
+    const initiatingUserId = sessionState.user?.id;
+    if (!initiatingUserId) {
+      wx.reLaunch({ url: LOGIN_ROUTE });
+      return;
+    }
+    const openToken = runtime.openToken + 1;
+    runtime.openToken = openToken;
+    this.setData({ openingChat: true, actionFeedback: '' });
+    try {
+      const conversation = await api.openConversation(this.data.listingId);
+      if (
+        !runtime.alive ||
+        runtime.openToken !== openToken ||
+        sessionState.user?.id !== initiatingUserId
+      ) {
+        return;
+      }
+      rememberConversation(initiatingUserId, conversation);
+      this.setData({ openingChat: false });
+      wx.navigateTo({ url: `/pages/chat/index?id=${encodeURIComponent(conversation.id)}` });
+    } catch (error) {
+      if (
+        !runtime.alive ||
+        runtime.openToken !== openToken ||
+        sessionState.user?.id !== initiatingUserId
+      ) {
+        return;
+      }
+      this.setData({ openingChat: false });
+      if (error instanceof ApiError) {
+        if (error.status === 401) {
+          wx.reLaunch({ url: LOGIN_ROUTE });
+          return;
+        }
+        if (error.code === 'VERIFICATION_REQUIRED') {
+          wx.redirectTo({ url: VERIFICATION_ROUTE });
+          return;
+        }
+      }
+      const message = formatApiError(error, '打开留言失败，请稍后重试');
+      this.setData({ actionFeedback: message });
+      if (
+        error instanceof ApiError &&
+        (error.code === 'LISTING_NOT_AVAILABLE' ||
+          error.code === 'LISTING_NOT_FOUND' ||
+          error.code === 'CANNOT_CONTACT_OWN_LISTING')
+      ) {
+        await this.loadDetail();
+        if (
+          !runtime.alive ||
+          runtime.openToken !== openToken ||
+          sessionState.user?.id !== initiatingUserId
+        ) {
+          return;
+        }
+        this.setData({ actionFeedback: message });
+      }
+    }
   },
 
   onFutureActionTap(event) {

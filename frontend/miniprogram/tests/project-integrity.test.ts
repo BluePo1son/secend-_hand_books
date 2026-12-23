@@ -23,6 +23,8 @@ describe('native miniprogram project integrity', () => {
         'pages/index/index',
         'pages/verification/index',
         'pages/home/index',
+        'pages/search/index',
+        'pages/chat/index',
         'pages/publish/index',
         'pages/messages/index',
         'pages/profile/index',
@@ -74,5 +76,55 @@ describe('native miniprogram project integrity', () => {
     }
     const formatSource = readFileSync(join(root, 'utils', 'format.ts'), 'utf8');
     expect(formatSource).not.toMatch(/https?:\/\//);
+  });
+
+  it('wires chat avatars, controllable scroll-view following and generic reservation snapshot copy', () => {
+    const wxml = readFileSync(join(root, 'pages', 'chat', 'index.wxml'), 'utf8');
+    const wxss = readFileSync(join(root, 'pages', 'chat', 'index.wxss'), 'utf8');
+
+    expect(wxml).toContain('<scroll-view');
+    expect(wxml).toContain('scroll-y');
+    expect(wxml).toContain('scroll-into-view="{{scrollIntoView}}"');
+    expect(wxml).toContain('bindscroll="onMessageScroll"');
+    expect(wxml.match(/id="msg-\{\{item\.id\}\}"/g)).toHaveLength(2);
+    expect(wxml).toContain('class="message-avatar');
+    expect(wxml).toContain('src="{{item.avatar}}"');
+    expect(wxml).toContain('class="message-time"');
+    expect(wxml).toContain(
+      '本卡片为提交时快照，当前状态以顶部书目状态与我的预约为准，不可编辑或删除',
+    );
+    expect(wxml).not.toContain('预约创建与处理将在 M4 接入');
+    expect(wxml).not.toContain('chat-bottom-space');
+    expect(wxss).not.toContain('.chat-bottom-space');
+    expect(wxss).not.toMatch(/\.composer-shell\s*\{[^}]*position:\s*fixed/s);
+  });
+
+  it('splits search result titles into safe prefix/highlight/suffix text nodes', () => {
+    const wxml = readFileSync(join(root, 'pages', 'search', 'index.wxml'), 'utf8');
+    const wxss = readFileSync(join(root, 'pages', 'search', 'index.wxss'), 'utf8');
+
+    expect(wxml).toContain('wx:if="{{item.titleHighlight}}"');
+    expect(wxml).toContain('{{item.titleHighlight.prefix}}');
+    expect(wxml).toContain('{{item.titleHighlight.match}}');
+    expect(wxml).toContain('{{item.titleHighlight.suffix}}');
+    expect(wxml).toContain('class="title-hit"');
+    expect(wxml).not.toContain('rich-text');
+    expect(wxss).toContain('.title-hit');
+  });
+
+  it('always renders the search history section with an empty state and conditionally hides clear', () => {
+    const wxml = readFileSync(join(root, 'pages', 'search', 'index.wxml'), 'utf8');
+    const wxss = readFileSync(join(root, 'pages', 'search', 'index.wxss'), 'utf8');
+
+    expect(wxml).toContain('<view class="history-card">');
+    expect(wxml).not.toContain('<view class="history-card" wx:if');
+    expect(wxml).toContain('<view class="history-title">搜索历史</view>');
+    expect(wxml).toMatch(
+      /<view class="history-empty" wx:if="\{\{history\.length === 0\}\}">暂无搜索历史<\/view>/,
+    );
+    expect(wxml).toMatch(
+      /<view class="history-clear" wx:if="\{\{history\.length > 0\}\}" bindtap="onClearHistoryTap">清空<\/view>/,
+    );
+    expect(wxss).toContain('.history-empty');
   });
 });

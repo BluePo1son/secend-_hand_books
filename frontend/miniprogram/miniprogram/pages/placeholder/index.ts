@@ -8,20 +8,6 @@ interface PlaceholderFeature {
 }
 
 const FEATURES: Record<string, PlaceholderFeature> = {
-  search: {
-    title: '搜索书目',
-    milestone: '搜索与搜索历史 · M3 后续开放',
-    description:
-      '书名搜索、搜索历史与无结果状态将在 M3 接入。当前仅展示占位说明，不会调用搜索接口或伪造搜索结果。',
-    notes: ['按书名关键词查找在售书目', '搜索历史仅保存在本机', '不提供热门搜索词或榜单'],
-  },
-  messages: {
-    title: '留言咨询',
-    milestone: '留言与会话 · M3 后续开放',
-    description:
-      '围绕具体书目的留言、会话列表与未读提醒将在 M3 接入。当前不会创建会话或发送任何消息。',
-    notes: ['买卖双方一对一沟通', '预约卡片随 M4 预约功能接入', '不提供陌生人私信或群聊'],
-  },
   booking: {
     title: '预约交易',
     milestone: '预约与时段 · M4 后续开放',

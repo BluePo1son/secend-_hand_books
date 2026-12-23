@@ -1,20 +1,21 @@
-# 学生端 · 原生微信小程序（M2 前端演示）
+# 学生端 · 原生微信小程序（M3 前端演示）
 
-当前为可联调的真实后端演示：fake 登录、本机会话恢复、认证拦截/邀请码兑换、四分类真实书目、详情、发布幂等、我的发布（编辑/下架/重新上架）、个人与认证状态，以及登录/认证后的安全深链回跳。M3 搜索/留言与 M4 预约/处置仅做明确标注的静态占位，不请求不存在的业务接口；直达这些页面仍会先经过登录/认证守卫。真实 `wx.login`、真实内容安全与真机域名在 M5 才接入，本工程不会伪造这些能力。
+当前为可联调的真实后端演示：fake 登录、本机会话恢复、认证拦截/邀请码兑换、四分类真实书目、详情、发布幂等、我的发布（编辑/下架/重新上架）、个人与认证状态、登录/认证后的安全深链回跳；M3 已接入真实书名搜索与本地搜索历史、详情留言入口、会话列表/总未读 Tab 角标、聊天增量轮询、文字消息幂等发送、已读游标与只读预约卡片展示。M4 预约创建/处置/申诉等仍只做明确标注的静态占位，不请求不存在的业务接口；直达这些页面仍会先经过登录/认证守卫。真实 `wx.login`、真实内容安全、订阅消息/长连接与真机域名不在 M3 范围，本工程不会伪造这些能力。
 
 ## 打开与预览
 
 1. 在仓库根目录启动后端：`docker compose -f backend/docker-compose.yml up --build -d`，确认 `http://localhost:3000/health/ready` 健康。默认 Compose 使用 fake 微信登录、fake 内容安全、邀请码认证。
 2. 用微信开发者工具导入 `frontend/miniprogram`（`miniprogramRoot` 指向内部 `miniprogram/`）。
-3. 工程公共配置使用测试号 `touristappid`。本地调试复制 `project.private.config.json.example` 为 `project.private.config.json`（已被忽略），在开发者工具中关闭“校验合法域名”仅用于本机联调。
-4. API 基址在 `miniprogram/config.ts`，模拟器默认 `http://127.0.0.1:3000/api/v1`。真机不能访问电脑的 `localhost`，需要局域网地址或 HTTPS 测试域名；本轮不含 AppID、正式 HTTPS 与真机验收。
-5. 先看到学生端登录页（包含仅本地可见的演示账号快捷登录），登录后由认证守卫决定进入认证页或首页。底部 Tab 为首页、发布、消息（M3 占位）、我的。
+3. 工程公共配置已使用微信开发者工具生成的**测试号 AppID `wx5bc47fd7ff995cd4`**（写入 `project.config.json`，不再是占位 `touristappid`；与 M2 验收指南一致）。本地调试复制 `project.private.config.json.example` 为 `project.private.config.json`（已被忽略）；若工具没有自动关闭“校验合法域名”，请在“详情 → 本地设置”手动关闭，仅用于本机联调。
+4. API 基址在 `miniprogram/config.ts`，模拟器默认 `http://127.0.0.1:3000/api/v1`。真机不能访问电脑的 `localhost`，需要局域网地址或 HTTPS 测试域名；本轮只使用开发者工具测试号，不含正式生产 AppID、真实微信登录、正式 HTTPS 与真机验收。
+5. 先看到学生端登录页（包含仅本地可见的演示账号快捷登录），登录后由认证守卫决定进入认证页或首页。底部 Tab 为首页、发布、消息（真实会话列表）、我的。
 
 ## 本地演示数据（仅开发 seed）
 
 - 快捷登录：`demo-buyer` 陈同学（已认证，可浏览/发布）、`demo-seller` 林同学（已认证，名下 10 条示例书目）、`demo-new` 新同学（初始未认证）。
 - 本地演示邀请码：`SHUXIANG-DEMO-2026`。重跑后端 seed 会重置 `demo-new` 为未认证并重算演示邀请码用量；如果之前 smoke/测试已消耗或认证，可换一个全新开发账号或按后端 README 重置开发 seed。
 - 开发快捷账号仅当 `API_BASE_URL` 指向本机开发地址时显示；token 仅保存在本机存储键 `shuxiang.session.token`，不会打印或上传到其他位置。
+- M3 seed 为 `demo-buyer` 与 `demo-seller` 的《高等数学（第七版）上册》创建 1 条正式会话和 3 条文字消息：初始卖家对第 3 条买家消息有 1 条未读、买家未读 0。重跑后端 seed 会重置这三条演示消息的已读基线，不删除后来新增的其他消息。
 - 公开页仅展示预设头像与本地示意图，无真实照片上传。
 
 ## 检查与测试
@@ -36,6 +37,11 @@ pnpm test
   pnpm exec vitest run tests/live-backend.test.ts
   ```
   它通过同一套 API service 真实登录 `demo-buyer`，验证待确认意图由重建 manager 恢复后仍复用同一 key，并以 **`PUT /listings/:id`** 完成编辑以及下架、重新上架一条本地测试书目，最后保持为 `DELISTED` 留在“我的发布”中（无删除接口），会真实写入本地开发库。
+   ```powershell
+   $env:LIVE_M3='1'
+   pnpm exec vitest run tests/live-m3.test.ts
+   ```
+   M3 真实联调会创建两个一次性已认证测试学生、两条 `M3联调分页 ...` 测试书目和一条测试会话；通过同一套 API service 验证真实书名搜索/游标分页、草稿复用、双账号收发、幂等重试同 entry id、未读/已读游标与只读历史，最后把两条测试书目下架，仅留在本地开发库，不进入公开在售目录。可用 `LIVE_M3_API_BASE` 覆盖默认 `http://127.0.0.1:3000/api/v1`，用 `LIVE_INVITE_CODE` 覆盖本地演示邀请码。
 
 ## 页面与接口
 
@@ -43,13 +49,16 @@ pnpm test
 |---|---|---|
 | `pages/index/index` | 登录、会话恢复、本地快捷账号 | `POST /auth/wechat-login`、`GET /me`、`POST /auth/logout` |
 | `pages/verification/index` | 认证状态/邀请码；`manual`/`fake` driver 时文字说明 | `GET /verification/status`、`POST /verification/invite-codes/redeem`、`POST /verification/submissions` |
-| `pages/home/index` | 四分类真实列表、刷新/分页/竞态保护/空错态 | `GET /listings?category=&cursor=&limit=20` |
-| `pages/detail/index` | 真实详情、卖家/成色/价格说明、管理入口；登录/认证后返回原安全深链 | `GET /listings/:id` |
+| `pages/home/index` | 四分类真实列表、刷新/分页/竞态保护/空错态；顶部搜索入口进真实搜索页 | `GET /listings?category=&cursor=&limit=20` |
+| `pages/search/index` | 书名搜索、本地搜索历史/清空二次确认、分页、空错态与重试；不提供热门词 | `GET /search?q=&cursor=&limit=20` |
+| `pages/detail/index` | 真实详情、卖家/成色/价格说明、管理入口；符合条件的买家可留言咨询；登录/认证后返回原安全深链 | `GET /listings/:id`、`POST /listings/:id/conversations` |
 | `pages/publish/index` | 发布表单、校验、幂等提交 | `POST /listings` + `Idempotency-Key: <UUID>` |
 | `pages/listing-edit/index` | 编辑在售或主动下架书目；后台切回保留未保存输入 | `GET /listings/:id`、`PUT /listings/:id`（后端 PATCH 为同语义别名） |
 | `pages/my-listings/index` | 我的发布分页、编辑/下架/重新上架 | `GET /me/listings`、`POST /listings/:id/delist`、`POST /listings/:id/relist` |
 | `pages/profile/index` | 个人摘要、认证标识、只读封禁态、退出 | `GET /me`、`POST /auth/logout` |
-| `pages/messages/index`、`pages/placeholder/index` | 搜索 M3、消息 M3、预约/申诉等 M4 静态占位 | **不发业务请求**；`onShow` 先经认证守卫（可能需要 `GET /me`） |
+| `pages/messages/index` | 真实会话列表、对方/书目摘要/未读、分页、下拉与返回刷新、消息 Tab 总未读角标 | `GET /conversations?cursor=&limit=20`（使用 `meta.totalUnread`） |
+| `pages/chat/index` | 历史消息补齐、前台增量轮询、文字发送/重试、已读上报、只读/封禁态、只读预约卡片 | `GET /conversations/:id/entries`、`POST /conversations/:id/messages`、`POST /conversations/:id/read` |
+| `pages/placeholder/index` | 预约/处置/申诉等 M4 静态占位 | **不发业务请求**；`onShow` 先经认证守卫（可能需要 `GET /me`） |
 
 ### 发布幂等约定
 
@@ -58,6 +67,18 @@ pnpm test
 - 在结果未知时修改内容会被阻止静默复用，需先原样重试或去“我的发布”核对，再显式放弃重试发起新意图。
 - 收到明确 2xx/4xx 结果后丢弃 key；下一次发布重新生成。错误按 `error.code` 映射，界面展示 `requestId` 便于排障。
 - 自动化覆盖 key 复用/不复用/冲突保护、重建 manager 复用、重开页面恢复及切换账号隔离；真实后端联调验证了持久化恢复、`PUT` 编辑、下架、重上架。微信开发者工具 Network 面板仍建议手动确认请求头。
+
+### M3 搜索、聊天与未读约定
+
+- **搜索**：输入先做 Unicode NFKC → 去首尾空白 → 连续空白折叠 → `toLocaleLowerCase('en')`（与后端 `title-search.ts` 一致），按 Unicode 码点计数 1–30 字；空/超长本地拦截不发请求。搜索历史保存在本机按用户隔离的 `shuxiang.search.history.<userId>`，规范化去重、最新在前、最多 10 条，含无结果关键词；点击历史置顶、清空前确认。页面始终展示“搜索历史”卡片：为空时显示“暂无搜索历史”并隐藏“清空”，有历史时才显示清空入口。无结果与失败是独立状态；切换关键词重置游标并忽略旧请求；切换登录账号时重置全部临时搜索状态，仅加载新用户的本机历史。搜索成功/失败响应都会校验账号、token/会话代次和页面代次，`onHide/onUnload`、同账号重新登录或切换到新账号后到达的旧成功/失败均被丢弃。结果卡片按规范化关键词高亮原始书名中的前缀/命中/后缀三个安全 `<text>` 节点（大小写不敏感、NFKC 兼容、特殊字符按字面量，不使用正则或 HTML 注入）。
+- **发起留言**：仅已认证、未封禁、非卖家且在售详情显示可点击“留言咨询”；`POST /listings/:id/conversations` 返回或复用草稿会话，成功后把 `ConversationView` 放入当前用户的内存缓存供聊天页立即渲染顶部摘要。详情返回 `LISTING_NOT_AVAILABLE/LISTING_NOT_FOUND/CANNOT_CONTACT_OWN_LISTING` 时显示错误并刷新详情/禁用入口。
+- **entry 游标**：`entry.id/lastEntryId/lastReadEntryId/nextAfterId` 全程按十进制字符串原样保存/回传，用长度和字典序比较大小，绝不转 `Number`。首次 `afterId=0&limit=100`，`hasMore` 时沿 `nextAfterId` 循环补齐，并防无进展循环。
+- **前台轮询与请求守卫**：补齐后每 4 秒用当前已展示最大 entry id 增量轮询；失败后依次约 8s→16s→30s 重试，封顶 30s，并在页面显示可重试提示，成功后恢复 4s；`onHide/onUnload` 停止计时器并递增页面代次，使在途的初始化、轮询、发送与已读响应全部失效；`onShow` 立即补拉。补齐/轮询/发送/已读都会校验 token、当前用户、会话代次和页面代次；旧账号或隐藏/卸载后的迟到成功/失败不会改列表、角标、缓存或触发跳转。被隐藏期间迟到的发送成功被忽略时，保留同一待发意图供回前台后幂等重试或由轮询确认。轮询按 entry id 去重并按十进制 id 排序。
+- **气泡与滚动**：每条文字消息带发送者头像（当前用户 `avatarKey` / 对方 `counterpart.avatarKey` 经 `getAvatarAsset`），左右分列头像、气泡与时间。聊天区使用 `scroll-view` + `scroll-into-view` 锚定最新消息，只有用户原本在底部附近（48px 阈值）时才随新消息自动跟随，向上翻历史时不打断；输入区与消息区采用 flex 布局，不再使用固定底部留白。
+- **消息发送**：输入不截断原文，本地 trim 后按 Unicode 码点 1–500 字才启用按钮，超过 500 字即时提示并保留草稿；每条新消息生成一个 RFC 4122 UUID `clientMessageId`。发送中禁用按钮防重复；网络失败/超时/5xx（含 503）保留草稿与同一 `clientMessageId`，同内容再次发送标为“重试发送”；结果未知期间改内容会被阻止静默复用，必须恢复原内容或等轮询确认。轮询看到同 `clientMessageId` 的本人条目也会确认并清理待发状态；之后迟到的 POST 超时只按已确认成功收尾，不误报失败。明确 2xx/4xx 后释放该意图，下一条新消息使用新 ID；`CONVERSATION_READ_ONLY` 立即禁用输入但保留历史，`ACCOUNT_BANNED` 立即切到封禁只读态。
+- **已读/未读与 Tab 角标**：仅在前台可见、已成功加载、实际展示到条目且非封禁时，对当前已展示最大 entry id 调用 `POST /conversations/:id/read`；同一 id 不重复上报，上报途中若到达更大 entry id 会在本轮继续追报，失败不丢弃历史、下一轮/点击重试再报。封禁用户只读，不推进已读。每次成功 `read` 后立即以带 token/用户/会话代次守卫的 `GET /conversations?limit=1` 读取服务端 `meta.totalUnread` 刷新 Tab 角标（失败静默，不必等 App 或消息页 onShow）。消息 Tab `onShow`/下拉/触底刷新 `/conversations`，角标使用同一聚合值（不把当前页未读相加，>99 显示 `99+`，0 移除）；列表更新前校验 token/用户/页面代次与加载 token，`onHide/onUnload` 使旧加载失效，旧账号迟到响应不能覆盖新账号列表、角标或内存状态。App `onShow` 的角标刷新同样校验 token/用户/会话代次与角标更新代次：无 token 清角标，未认证不请求会话，已认证仅 `GET /conversations?limit=1`，重叠刷新只允许最新一次生效；`onHide` 使在途刷新失效，不新增轮询或定时器。守卫发现账号降级为未认证、会话失效、登录切换或退出时立即清角标与会话缓存。详情页发起留言的迟到响应在页面卸载或账号切换后会被丢弃，不导航也不写入其他账号缓存。
+- **旧 token 的 401**：API client 仅在响应为 `AUTH_INVALID_SESSION/AUTH_REQUIRED` 且存储中的当前 token 仍等于该请求实际携带的 token 时才清除登录态并标记本次请求使会话失效；旧账号/旧代次的 401 不会清掉新登录 token，也不会让页面误跳登录。迟到的旧 logout 同样不会移除新 token。当前活跃代次的 401 仍会清会话、角标与缓存并回登录页。
+- **只读预约卡片**：`RESERVATION_CARD` 仅以居中只读卡片展示服务端 `cardSnapshot`（时间、地点、备注、状态）；缺失/非法快照显示只读占位，不提供编辑、删除或发送卡片入口。脚注固定为通用说明“本卡片为提交时快照，当前状态以顶部书目状态与我的预约为准，不可编辑或删除”，M4 真实卡片出现后仍适用。M3 后端不产生真实预约卡片，前端用对接说明固定契约夹具测试，真实卡片写入等待 M4。
 
 ## 手动验收步骤（微信开发者工具）
 
@@ -70,17 +91,27 @@ pnpm test
    - 编辑页改书名/价格后不保存，切到后台再返回，未保存内容应保留且不重新覆盖。
    - 发布时若遇弱网/超时，可重开“发布”页确认恢复原填写内容并沿用同一 `Idempotency-Key`；切换账号后不应看到上一账号的待确认内容。
 5. **只读与封禁**：本地 seed 无封禁演示账号，封禁只读态由页面控制器单测覆盖；不要为验收改后端数据。
-6. **占位与守卫**：点首页搜索、消息 Tab、详情“留言咨询/预约交易”、我的“我的预约/处置记录与申诉”，应只看到“后续开放 · M3/M4”说明，Network 不应出现 `/search`、会话、预约、举报/审计等请求。退出登录后用编译模式直达 `pages/placeholder/index?feature=search` 或消息 Tab，应先被送回登录/认证页。
+6. **占位与守卫**：点详情“预约交易”或我的“我的预约/处置记录与申诉”，应只看到“后续开放 · M4”说明，Network 不应出现预约、举报/审计请求。退出登录后用编译模式直达 `pages/placeholder/index?feature=booking` 或消息 Tab，应先被送回登录/认证页；M3 的搜索/留言不再是占位。
 7. **安全深链**：退出登录后用微信开发者工具编译模式启动 `pages/detail/index?id=<真实书目UUID>`，应先进登录页；用未认证账号登录后进认证页，完成认证后自动回到该详情并消费目标（再次普通登录不会重复回跳）；已认证账号登录后直接回详情。外部/非白名单目标会被丢弃。
 8. **认证写入与刷新分离**：弱网下邀请码/人工认证写入成功但 `/me` 刷新失败时，应显示“写入成功”与单独的“登录状态刷新失败/重试刷新登录状态”，点击重试只刷新 `/me`，不会重复提交认证；该分支由页面控制器自动化覆盖，手动弱网可借开发者工具 Network 限速/离线验证。
 9. **重启恢复**：关闭并重新编译/在小程序模拟器重新进入，仍有 token 时应自动 `/me` 并按认证状态进入首页或认证页。
+10. **书名搜索与历史**：首页点搜索进入真实搜索页。用 `demo-buyer` 搜索 `线性代数`（含全角/首尾空格也应正常），Network 应为 `GET /api/v1/search?q=...&limit=20`；结果只显示在售且书名匹配的卡片。搜作者名（如 `同济大学数学系`）应无结果并显示专用空态“没有找到相关书籍”，不是请求失败。搜索历史最新在前，点击旧词重新搜索并置顶，超过 10 条只保留最近 10 条，“清空”先弹确认，取消不清。退出换 `demo-seller` 不应看到买家的历史。关闭开发者工具“校验合法域名”仅用于本地。
+11. **详情留言 → 聊天（双账号）**：
+   - `demo-buyer` 打开 `demo-seller` 的在售书详情，底部“留言咨询”为真实可点击样式（自己发布的书、已下架/已售/封禁账号不显示该入口）。点击进入聊天，Network 先 `POST /api/v1/listings/:id/conversations` 再 `GET .../entries?afterId=0&limit=100`；顶部显示卖家、书目摘要、价格与实时状态。
+   - 发一条文字消息，Network `POST .../messages` body 含 trim 后 `body` 与 UUID `clientMessageId`；成功后消息只在气泡出现一次、草稿清空、显示发送时间，后台会自动 `POST .../read`。刷新/退出重进应加载历史，不重复旧消息。
+   - 保持聊天页前台，用另一开发者工具窗口或 curl 以 `demo-seller` 回复同一会话（或切换演示账号模拟买卖双方；注意同一工具一次只能登录一个账号），最迟约 4 秒内买家页自动出现新消息并上报已读；切后台/隐藏页面后 Network 不再持续轮询，再切回立刻补拉。
+   - 断网或 DevTools 阻断 `POST .../messages` 发送：草稿保留并出现错误/“重试发送”。恢复网络后不改内容再点发送，应复用同一 `clientMessageId` 且只落库一条；若在结果未知时改动内容，发送按钮禁用并提示恢复原文/等待同步。重试成功后按钮回到普通“发送”，下一条新消息使用不同 UUID。
+   - 用该书卖家 `demo-seller` 登录，在“我的”→“我的发布”下架该书（此时买家 `demo-buyer` 保持在该聊天页前台观察轮询）。下架后买家聊天页顶部状态应更新为已下架并禁用输入、提示“该书已不在售，无法继续发送消息”，历史仍可读、可查看未下架书目详情；若是被移除(REMOVED)状态则不提供详情跳转（仅真实数据出现时）。买家账号不能下架卖家名下的书。
+12. **消息列表与未读角标**：用 `demo-seller` 打开“消息”Tab，应看到与陈同学的《高等数学（第七版）上册》正式会话、最新预览与时间。该会话未读至少为 `1`（种子基线：第 3 条演示买家消息）；如果你在第 11 步又用买家给《高等数学》发过消息，该会话未读为 `1 + 新发买家消息数`；如果发的是其他书，种子会话仍为 `1`，另有一条新会话未读。Tab 角标始终等于全部正式会话总未读（来自 `GET /conversations` 的 `meta.totalUnread`）。点进去读完返回，对应未读与角标应减少/消失，下拉可刷新。空列表时显示“还没有留言，去首页看看书吧”并移除角标（本地只有演示会话，可用新认证账号查看空态或自动化覆盖）。99+ 与移除角标由自动化覆盖。预约卡片暂无真实数据，可用自动化夹具验证只读显示；不要为此修改数据库。
 
 ## 已知限制与风险
 
 - 编辑已改用后端新增的 `PUT /api/v1/listings/:id` 兼容路由，方法类型为标准 `GET/POST/PUT`，已移除 PATCH 强转；PATCH 仍是后端同语义别名，前端不再使用。
-- M3/M4 占位页不做业务请求，但 `onShow` 会经认证守卫校验本机会话/`GET /me`；认证写入后的刷新重试只调用 `/me`。
+- M4 占位页不做业务请求，但 `onShow` 会经认证守卫校验本机会话/`GET /me`；认证写入后的刷新重试只调用 `/me`。
 - 小程序无原生 build 脚本；最终验收必须由你在开发者工具完成编译与界面验收。
-- 默认邀请码 driver 不提供人工文字审核 UI 入口（仍可能因旧记录显示原因）；人工文字说明表单仅在 `manual/fake` driver 下显示。无真实图片上传、无 M3/M4 功能。
+- 默认邀请码 driver 不提供人工文字审核 UI 入口（仍可能因旧记录显示原因）；人工文字说明表单仅在 `manual/fake` driver 下显示。无真实图片上传、无 M4 预约/处置/申诉功能。
+- M3 为前台短轮询，无长连接/订阅消息/离线推送；App 隐藏或退出聊天页不再轮询，回前台补拉。发送意图仅保存在当前页面内存，页面关闭后的离线重发不在 M3 范围；草稿在网络/5xx/503 失败时保留于页面。真实内容安全 fail-closed 503 分支默认 fake driver 无法触发，由错误映射/页面控制器的超时与 5xx 重试测试覆盖。
+- M3 后端不提供搜索历史接口、热门词、真实预约卡片、消息撤回/删除/已读回执；前端不伪造这些能力。
 - 书目与详情等数据一律来自真实 API，本地无假书目；自动化测试夹具仅存在于 tests 中。
 - `completedDeals` 在 M2 后端固定为 0 占位，界面按 API 展示，不代表真实成交统计。
 
@@ -92,9 +123,9 @@ frontend/miniprogram/
 ├─ miniprogram/
 │  ├─ app.{ts,json,wxss}、config.ts
 │  ├─ services/{api-client,api,idempotency,runtime}.ts
-│  ├─ state/{session,ui,auth-return}.ts
-│  ├─ utils/{format,validation,errors}.ts
+│  ├─ state/{session,ui,auth-return,conversation-cache}.ts
+│  ├─ utils/{format,validation,errors,search,message,chat,tab-badge}.ts
 │  ├─ assets/{covers,avatars,conditions,tabs}/  # 本地示意图/图标，不含实拍
-│  └─ pages/{index,verification,home,detail,publish,listing-edit,my-listings,profile,messages,placeholder}/
+│  └─ pages/{index,verification,home,search,detail,chat,publish,listing-edit,my-listings,profile,messages,placeholder}/
 └─ tests/                        # Vitest 单测、页面控制器、可选 live 后端用例与资产校验
 ```

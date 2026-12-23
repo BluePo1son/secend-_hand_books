@@ -31,6 +31,73 @@ export type ListingStatus =
   | 'FORCE_DELISTED'
   | 'REMOVED';
 
+export interface ReservationCardSnapshot {
+  slotStart: string;
+  slotEnd: string;
+  locationName: string;
+  note: string | null;
+  status: string;
+}
+
+export type ConversationEntryKind = 'TEXT' | 'RESERVATION_CARD';
+
+export interface ConversationView {
+  id: string;
+  listingId: string;
+  buyerId: string;
+  sellerId: string;
+  isDraft: boolean;
+  lastEntryId: string | null;
+  lastEntryAt: string | null;
+  lastEntryKind: ConversationEntryKind | null;
+  lastEntryPreview: string | null;
+  unreadCount: number;
+  listing: {
+    id: string;
+    title: string;
+    author: string;
+    priceCents: number;
+    status: ListingStatus;
+    category: ListingCategory;
+    coverPlaceholder: string;
+  };
+  counterpart: {
+    id: string;
+    nickname: string;
+    avatarKey: string;
+  };
+}
+
+export interface ConversationEntryView {
+  id: string;
+  kind: ConversationEntryKind;
+  actorUserId: string;
+  body: string | null;
+  clientMessageId: string | null;
+  reservationId: string | null;
+  cardSnapshot: ReservationCardSnapshot | Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface ConversationListResult {
+  items: ConversationView[];
+  nextCursor: string | null;
+  totalUnread: number;
+}
+
+export interface ConversationEntriesResult {
+  items: ConversationEntryView[];
+  nextAfterId: string | null;
+  hasMore: boolean;
+  conversation: ConversationView;
+}
+
+export interface MarkReadResult {
+  conversationId: string;
+  lastReadEntryId: string;
+  unreadCount: number;
+}
+
 export type VerificationDriver = 'invite' | 'manual' | 'fake' | string;
 export type VerificationMethod = 'INVITE' | 'MANUAL' | 'FAKE';
 
@@ -120,6 +187,10 @@ function listingPath(id: string): string {
   return `/listings/${encodeURIComponent(id)}`;
 }
 
+function conversationPath(id: string): string {
+  return `/conversations/${encodeURIComponent(id)}`;
+}
+
 export function createApiService(client: ApiClient) {
   const request = client.request.bind(client);
 
@@ -157,6 +228,11 @@ export function createApiService(client: ApiClient) {
       return request<PageResult<Listing>>('GET', path, { auth: true });
     },
 
+    searchListings(query: string, cursor?: string, limit = 20): Promise<PageResult<Listing>> {
+      const path = pagePath('/search', { q: query, cursor, limit });
+      return request<PageResult<Listing>>('GET', path, { auth: true });
+    },
+
     getListing(id: string): Promise<Listing> {
       return request<Listing>('GET', listingPath(id), { auth: true });
     },
@@ -185,6 +261,69 @@ export function createApiService(client: ApiClient) {
     listMyListings(cursor?: string, limit = 20): Promise<PageResult<Listing>> {
       const path = pagePath('/me/listings', { cursor, limit });
       return request<PageResult<Listing>>('GET', path, { auth: true });
+    },
+
+    openConversation(listingId: string): Promise<ConversationView> {
+      return request<ConversationView>('POST', `${listingPath(listingId)}/conversations`, {
+        auth: true,
+      });
+    },
+
+    async listConversations(cursor?: string, limit = 20): Promise<ConversationListResult> {
+      const path = pagePath('/conversations', { cursor, limit });
+      const result = await client.requestWithMeta<
+        PageResult<ConversationView>,
+        { totalUnread?: number } | undefined
+      >('GET', path, { auth: true });
+      return {
+        items: result.data.items,
+        nextCursor: result.data.nextCursor,
+        totalUnread:
+          typeof result.meta?.totalUnread === 'number' ? result.meta.totalUnread : 0,
+      };
+    },
+
+    async listConversationEntries(
+      conversationId: string,
+      afterId?: string,
+      limit = 100,
+    ): Promise<ConversationEntriesResult> {
+      const path = pagePath(`${conversationPath(conversationId)}/entries`, {
+        afterId,
+        limit,
+      });
+      const result = await client.requestWithMeta<
+        { items: ConversationEntryView[]; nextAfterId: string | null; hasMore: boolean },
+        { conversation: ConversationView }
+      >('GET', path, { auth: true });
+      return {
+        items: result.data.items,
+        nextAfterId: result.data.nextAfterId,
+        hasMore: result.data.hasMore,
+        conversation: result.meta.conversation,
+      };
+    },
+
+    sendMessage(
+      conversationId: string,
+      body: string,
+      clientMessageId: string,
+    ): Promise<ConversationEntryView> {
+      return request<ConversationEntryView>(
+        'POST',
+        `${conversationPath(conversationId)}/messages`,
+        { auth: true, data: { body: body.trim(), clientMessageId } },
+      );
+    },
+
+    markConversationRead(
+      conversationId: string,
+      lastReadEntryId: string,
+    ): Promise<MarkReadResult> {
+      return request<MarkReadResult>('POST', `${conversationPath(conversationId)}/read`, {
+        auth: true,
+        data: { lastReadEntryId },
+      });
     },
   };
 }

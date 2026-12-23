@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Listing } from '../miniprogram/services/api';
+import type { PublicUser } from '../miniprogram/services/api-client';
 
 interface DetailData {
   listingId: string;
@@ -18,6 +19,7 @@ interface DetailData {
   showFutureActions: boolean;
   readOnly: boolean;
   statusNotice: string;
+  actionFeedback: string;
 }
 
 interface DetailPageInstance {
@@ -25,10 +27,12 @@ interface DetailPageInstance {
   setData(patch: Record<string, unknown>): void;
   onLoad(options: { id?: string }): void;
   onShow(): Promise<void>;
+  onUnload(): void;
   loadDetail(): Promise<void>;
   onRetryTap(): Promise<void>;
   onManageEditTap(): void;
   onMyListingsTap(): void;
+  onMessageTap(): Promise<void>;
   onFutureActionTap(event: { currentTarget: { dataset: { feature?: string } } }): void;
   onBackHomeTap(): void;
 }
@@ -41,7 +45,7 @@ type RequestOptions = {
   fail(error?: unknown): void;
 };
 
-const buyer = {
+const buyer: PublicUser = {
   id: 'buyer-1',
   nickname: '陈同学',
   avatarKey: 'avatar_sun',
@@ -114,7 +118,7 @@ beforeEach(async () => {
   await import('../miniprogram/pages/detail/index');
 });
 
-function serveMe(user: Record<string, unknown> = buyer) {
+function serveMe(user: PublicUser = buyer) {
   return (request: RequestOptions) => {
     if (request.url.endsWith('/me')) {
       request.success({ statusCode: 200, data: { data: user } });
@@ -278,5 +282,164 @@ describe('listing detail page', () => {
     });
     await firstLoad;
     expect(page.data.listing).toMatchObject({ title: '最新的服务端书名', priceText: '¥25.00' });
+  });
+
+  it('opens or reuses a real draft conversation for an eligible buyer and caches it for chat', async () => {
+    const draftConversation = {
+      id: 'draft-conversation-1',
+      listingId: listing.id,
+      buyerId: buyer.id,
+      sellerId: listing.seller.id,
+      isDraft: true,
+      lastEntryId: null,
+      lastEntryAt: null,
+      lastEntryKind: null,
+      lastEntryPreview: null,
+      unreadCount: 0,
+      listing: {
+        id: listing.id,
+        title: listing.title,
+        author: listing.author,
+        priceCents: listing.priceCents,
+        status: listing.status,
+        category: listing.category,
+        coverPlaceholder: listing.coverPlaceholder,
+      },
+      counterpart: {
+        id: listing.seller.id,
+        nickname: listing.seller.nickname,
+        avatarKey: listing.seller.avatarKey,
+      },
+    };
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      if (request.method === 'GET') {
+        request.success({ statusCode: 200, data: { data: listing } });
+      } else {
+        expect(request).toMatchObject({
+          method: 'POST',
+          url: 'http://127.0.0.1:3000/api/v1/listings/listing-uuid-1/conversations',
+        });
+        expect(request.header.Authorization).toBe('Bearer buyer-token');
+        request.success({ statusCode: 200, data: { data: draftConversation } });
+      }
+    };
+    const page = createPage();
+    page.onLoad({ id: listing.id });
+    await page.onShow();
+
+    await page.onMessageTap();
+
+    const { getRememberedConversation } = await import(
+      '../miniprogram/state/conversation-cache'
+    );
+    expect(getRememberedConversation(buyer.id, draftConversation.id)).toEqual(draftConversation);
+    expect(navigation).toEqual(['navigate:/pages/chat/index?id=draft-conversation-1']);
+  });
+
+  it('refreshes the detail and reports the backend code when opening a conversation is no longer allowed', async () => {
+    let detailGets = 0;
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      if (request.method === 'GET') {
+        detailGets += 1;
+        request.success({
+          statusCode: 200,
+          data: { data: detailGets === 1 ? listing : { ...listing, status: 'DELISTED' } },
+        });
+      } else {
+        request.success({
+          statusCode: 409,
+          data: {
+            error: {
+              code: 'LISTING_NOT_AVAILABLE',
+              message: '书目已不在售',
+              requestId: 'req-chat-open',
+            },
+          },
+        });
+      }
+    };
+    const page = createPage();
+    page.onLoad({ id: listing.id });
+    await page.onShow();
+
+    await page.onMessageTap();
+
+    expect(detailGets).toBe(2);
+    expect(page.data).toMatchObject({ showFutureActions: false });
+    expect(page.data.actionFeedback).toContain('书目已不在售');
+    expect(page.data.actionFeedback).toContain('req-chat-open');
+    expect(navigation).toEqual([]);
+  });
+
+  it('drops a late open-conversation response after the page unloaded or the account changed', async () => {
+    const pendingPosts: RequestOptions[] = [];
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      if (request.method === 'GET') {
+        request.success({ statusCode: 200, data: { data: listing } });
+      } else {
+        pendingPosts.push(request);
+      }
+    };
+    const draftConversation = {
+      id: 'late-draft-conversation',
+      listingId: listing.id,
+      buyerId: buyer.id,
+      sellerId: listing.seller.id,
+      isDraft: true,
+      lastEntryId: null,
+      lastEntryAt: null,
+      lastEntryKind: null,
+      lastEntryPreview: null,
+      unreadCount: 0,
+      listing: {
+        id: listing.id,
+        title: listing.title,
+        author: listing.author,
+        priceCents: listing.priceCents,
+        status: listing.status,
+        category: listing.category,
+        coverPlaceholder: listing.coverPlaceholder,
+      },
+      counterpart: {
+        id: listing.seller.id,
+        nickname: listing.seller.nickname,
+        avatarKey: listing.seller.avatarKey,
+      },
+    };
+    const { getRememberedConversation } = await import(
+      '../miniprogram/state/conversation-cache'
+    );
+
+    const firstPage = createPage();
+    firstPage.onLoad({ id: listing.id });
+    await firstPage.onShow();
+    const firstOpen = firstPage.onMessageTap();
+    await vi.waitFor(() => expect(pendingPosts).toHaveLength(1));
+    firstPage.onUnload();
+    pendingPosts[0].success({ statusCode: 200, data: { data: draftConversation } });
+    await firstOpen;
+    expect(navigation).toEqual([]);
+    expect(getRememberedConversation(buyer.id, draftConversation.id)).toBeNull();
+
+    const secondPage = createPage();
+    secondPage.onLoad({ id: listing.id });
+    await secondPage.onShow();
+    const secondOpen = secondPage.onMessageTap();
+    await vi.waitFor(() => expect(pendingPosts).toHaveLength(2));
+    const { setSessionUser } = await import('../miniprogram/state/session');
+    setSessionUser({
+      ...buyer,
+      id: 'another-buyer-id',
+      nickname: '另一位同学',
+    });
+    pendingPosts[1].success({ statusCode: 200, data: { data: draftConversation } });
+    await secondOpen;
+
+    expect(navigation).toEqual([]);
+    expect(getRememberedConversation(buyer.id, draftConversation.id)).toBeNull();
+    expect(getRememberedConversation('another-buyer-id', draftConversation.id)).toBeNull();
   });
 });

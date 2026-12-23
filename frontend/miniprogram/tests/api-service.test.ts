@@ -27,8 +27,7 @@ function memoryStorage(): ApiStorage {
   };
 }
 
-function setup() {
-  const responseData = { data: { items: [], nextCursor: null } };
+function setup(responseData: unknown = { data: { items: [], nextCursor: null } }) {
   const transport = vi.fn(
     async (request: TransportRequest): Promise<TransportResponse> => {
       void request;
@@ -120,6 +119,87 @@ describe('miniprogram domain API service', () => {
     expect(transport.mock.calls[2][0]).toMatchObject({
       method: 'POST',
       url: `${baseUrl}/listings/listing-1/relist`,
+    });
+  });
+
+  it('calls M3 title search with the original normalized query and opaque cursor', async () => {
+    const { api, transport } = setup();
+    await api.searchListings('线性 代数', 'opaque+/==', 20);
+
+    expect(transport.mock.calls[0][0]).toMatchObject({
+      method: 'GET',
+      url: `${baseUrl}/search?q=%E7%BA%BF%E6%80%A7%20%E4%BB%A3%E6%95%B0&cursor=opaque%2B%2F%3D%3D&limit=20`,
+      headers: { Authorization: 'Bearer bearer-test' },
+    });
+  });
+
+  it('opens a draft conversation with body-less POST and lists conversations with meta.totalUnread', async () => {
+    const { api, transport } = setup();
+    const listSetup = setup({
+      data: { items: [{ id: 'conversation-1' }], nextCursor: 'next-page' },
+      meta: { totalUnread: 9 },
+    });
+
+    await api.openConversation('listing with/slash');
+    expect(transport.mock.calls[0][0]).toMatchObject({
+      method: 'POST',
+      url: `${baseUrl}/listings/listing%20with%2Fslash/conversations`,
+      headers: { Authorization: 'Bearer bearer-test' },
+    });
+    expect(transport.mock.calls[0][0]).not.toHaveProperty('data');
+
+    await expect(listSetup.api.listConversations('cursor+/==', 20)).resolves.toEqual({
+      items: [{ id: 'conversation-1' }],
+      nextCursor: 'next-page',
+      totalUnread: 9,
+    });
+    expect(listSetup.transport.mock.calls[0][0].url).toBe(
+      `${baseUrl}/conversations?cursor=cursor%2B%2F%3D%3D&limit=20`,
+    );
+  });
+
+  it('keeps decimal entry ids as strings for entries, send and read endpoints', async () => {
+    const bigId = '9007199254740993';
+    const entriesSetup = setup({
+      data: {
+        items: [
+          {
+            id: bigId,
+            kind: 'TEXT',
+            actorUserId: 'buyer-1',
+            body: '你好',
+            clientMessageId: 'client-1',
+            reservationId: null,
+            cardSnapshot: null,
+            createdAt: '2026-12-23T02:00:00.000Z',
+          },
+        ],
+        nextAfterId: bigId,
+        hasMore: false,
+      },
+      meta: { conversation: { id: 'conversation-1' } },
+    });
+    const entries = await entriesSetup.api.listConversationEntries('conversation-1', '12', 100);
+    expect(entries.items[0].id).toBe(bigId);
+    expect(entries.nextAfterId).toBe(bigId);
+    expect(entries.conversation.id).toBe('conversation-1');
+    expect(entriesSetup.transport.mock.calls[0][0]).toMatchObject({
+      method: 'GET',
+      url: `${baseUrl}/conversations/conversation-1/entries?afterId=12&limit=100`,
+    });
+
+    const writeSetup = setup();
+    await writeSetup.api.sendMessage('conversation-1', '  你好 📚  ', 'client-uuid-1');
+    await writeSetup.api.markConversationRead('conversation-1', bigId);
+    expect(writeSetup.transport.mock.calls[0][0]).toMatchObject({
+      method: 'POST',
+      url: `${baseUrl}/conversations/conversation-1/messages`,
+      data: { body: '你好 📚', clientMessageId: 'client-uuid-1' },
+    });
+    expect(writeSetup.transport.mock.calls[1][0]).toMatchObject({
+      method: 'POST',
+      url: `${baseUrl}/conversations/conversation-1/read`,
+      data: { lastReadEntryId: bigId },
     });
   });
 });

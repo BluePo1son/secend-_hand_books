@@ -281,6 +281,20 @@
   border-color: rgba(31, 111, 92, 0.48);
 }
 
+.future-action-live {
+  background: #1f6f5c;
+  border-style: solid;
+  border-color: #1f6f5c;
+}
+
+.future-action-live .future-action-title {
+  color: #ffffff;
+}
+
+.future-action-live .future-action-tag {
+  color: #d6ece3;
+}
+
 .future-action-title {
   font-size: 28rpx;
   font-weight: 700;
@@ -299,6 +313,10 @@
   font-size: 26rpx;
   line-height: 72rpx;
   color: #78877f;
+}
+
+.action-feedback {
+  margin-top: 22rpx;
 }
 
 .loading-cover {

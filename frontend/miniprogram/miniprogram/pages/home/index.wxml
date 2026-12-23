@@ -10,7 +10,7 @@
     <view class="search-entry" bindtap="onSearchTap">
       <text class="search-icon">⌕</text>
       <text class="search-placeholder">搜索书名</text>
-      <text class="future-chip">后续开放 · M3</text>
+      <text class="search-go">去搜索</text>
     </view>
   </view>
 

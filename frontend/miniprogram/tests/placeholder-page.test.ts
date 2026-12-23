@@ -49,13 +49,13 @@ beforeEach(async () => {
   await import('../miniprogram/pages/placeholder/index');
 });
 
-describe('static M3/M4 placeholder page', () => {
-  it('labels search as M3 and makes no network request', () => {
+describe('static M4 placeholder page', () => {
+  it('keeps a non-M3 feature as a clearly labelled static placeholder without network requests', () => {
     const page = createPage();
-    page.onLoad({ feature: 'search' });
-    expect(page.data.title).toContain('搜索');
-    expect(page.data.milestone).toContain('M3');
-    expect(page.data.description).toContain('不会调用');
+    page.onLoad({ feature: 'booking' });
+    expect(page.data.title).toContain('预约');
+    expect(page.data.milestone).toContain('M4');
+    expect(page.data.description).toContain('不会读取');
     expect(request).not.toHaveBeenCalled();
     page.onGoHomeTap();
     expect(switchedTabs).toEqual(['/pages/home/index']);
@@ -76,7 +76,7 @@ describe('static M3/M4 placeholder page', () => {
 
   it('redirects unauthenticated direct access to login without requesting placeholder business data', async () => {
     const page = createPage();
-    page.onLoad({ feature: 'search' });
+    page.onLoad({ feature: 'booking' });
 
     await page.onShow();
 

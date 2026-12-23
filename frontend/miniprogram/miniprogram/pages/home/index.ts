@@ -245,7 +245,7 @@ Page<HomeData, HomeMethods>({
   },
 
   onSearchTap() {
-    wx.navigateTo({ url: '/pages/placeholder/index?feature=search' });
+    wx.navigateTo({ url: '/pages/search/index' });
   },
 
   onGoPublishTap() {

@@ -47,6 +47,8 @@ export class ApiError extends Error {
     readonly code: string,
     readonly requestId?: string,
     readonly details?: unknown,
+    /** True only when this response cleared the still-current stored session token. */
+    readonly tokenInvalidated = false,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -79,11 +81,11 @@ export function createApiClient(options: {
 }) {
   const baseUrl = options.baseUrl.replace(/\/+$/, '');
 
-  async function request<T>(
+  async function requestWithMeta<T, M = unknown>(
     method: HttpMethod,
     path: string,
     payload: ApiRequestOptions = {},
-  ): Promise<T> {
+  ): Promise<{ data: T; meta: M }> {
     let token = payload.token;
     if (payload.auth === true) {
       const storedToken = options.storage.get(SESSION_TOKEN_KEY);
@@ -119,17 +121,21 @@ export function createApiClient(options: {
       throw new ApiError('无法连接后端服务，请确认 API 已启动或稍后重试', 0, 'NETWORK_ERROR');
     }
 
-    const envelope = (response.data ?? {}) as ({ data?: T } & ErrorEnvelope);
+    const envelope = (response.data ?? {}) as ({ data?: T; meta?: M } & ErrorEnvelope);
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      return envelope.data as T;
+      return { data: envelope.data as T, meta: envelope.meta as M };
     }
 
     const code = envelope.error?.code ?? 'REQUEST_FAILED';
+    let tokenInvalidated = false;
     if (
       response.statusCode === 401 &&
-      (code === 'AUTH_INVALID_SESSION' || code === 'AUTH_REQUIRED')
+      (code === 'AUTH_INVALID_SESSION' || code === 'AUTH_REQUIRED') &&
+      token &&
+      options.storage.get(SESSION_TOKEN_KEY) === token
     ) {
       options.storage.remove(SESSION_TOKEN_KEY);
+      tokenInvalidated = true;
     }
     throw new ApiError(
       envelope.error?.message ?? `请求失败（HTTP ${response.statusCode}）`,
@@ -137,11 +143,21 @@ export function createApiClient(options: {
       code,
       envelope.error?.requestId,
       envelope.error?.details,
+      tokenInvalidated,
     );
+  }
+
+  async function request<T>(
+    method: HttpMethod,
+    path: string,
+    payload: ApiRequestOptions = {},
+  ): Promise<T> {
+    return (await requestWithMeta<T>(method, path, payload)).data;
   }
 
   return {
     request,
+    requestWithMeta,
 
     getToken(): string | null {
       return options.storage.get(SESSION_TOKEN_KEY);
@@ -165,7 +181,9 @@ export function createApiClient(options: {
       try {
         await request<void>('POST', '/auth/logout', { token });
       } finally {
-        options.storage.remove(SESSION_TOKEN_KEY);
+        if (options.storage.get(SESSION_TOKEN_KEY) === token) {
+          options.storage.remove(SESSION_TOKEN_KEY);
+        }
       }
     },
   };

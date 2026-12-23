@@ -3,6 +3,8 @@
     "pages/index/index",
     "pages/verification/index",
     "pages/home/index",
+    "pages/search/index",
+    "pages/chat/index",
     "pages/publish/index",
     "pages/messages/index",
     "pages/profile/index",

@@ -6,9 +6,9 @@ import {
 import type { PublicUser } from '../../services/api-client';
 import { api } from '../../services/runtime';
 import {
+  clearSessionState,
   postAuthUrlFor,
   restoreSession,
-  sessionState,
   setSessionUser,
   signOutAndGoLogin,
 } from '../../state/session';
@@ -49,7 +49,7 @@ Page<IndexData, IndexMethods>({
 
   async onLoad() {
     if (!api.getToken()) {
-      sessionState.user = null;
+      clearSessionState(true);
       return;
     }
     this.setData({ loading: true, feedback: '', feedbackKind: '' });

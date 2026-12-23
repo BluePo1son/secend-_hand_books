@@ -1,9 +1,74 @@
 <view class="page-shell messages-shell">
-  <view class="messages-card">
-    <view class="messages-icon">信</view>
-    <view class="messages-title">{{heading}}</view>
-    <view class="messages-tag">后续开放 · M3</view>
-    <view class="messages-copy">{{notice}}</view>
+  <view class="messages-header">
+    <view>
+      <view class="messages-heading">消息</view>
+      <view class="messages-subheading">围绕每本旧书的留言，都在这里继续。</view>
+    </view>
+    <view class="unread-summary" wx:if="{{totalUnread > 0}}">{{totalUnread}} 条未读</view>
+  </view>
+
+  <view class="readonly-banner" wx:if="{{readOnly}}">
+    账号已被封禁，当前仅可只读查看会话与历史消息，不能发送新消息。
+  </view>
+
+  <view wx:if="{{loading}}" class="messages-state">
+    <view class="messages-state-symbol soft">信</view>
+    <view class="messages-state-title">正在整理会话…</view>
+    <view class="messages-state-copy">加载中，请稍候。</view>
+  </view>
+
+  <view wx:elif="{{error}}" class="messages-state">
+    <view class="messages-state-symbol">!</view>
+    <view class="messages-state-title">消息列表没有加载成功</view>
+    <view class="messages-state-copy">{{error}}</view>
+    <button class="primary-button" bindtap="onRetryTap">重新加载</button>
+  </view>
+
+  <view wx:elif="{{empty}}" class="messages-state">
+    <view class="messages-state-symbol soft">信</view>
+    <view class="messages-state-title">还没有留言</view>
+    <view class="messages-state-copy">去首页看看书吧。遇到想了解的书，可以在详情页给卖家留言。</view>
     <button class="primary-button" bindtap="onGoHomeTap">去首页看看书</button>
   </view>
+
+  <block wx:else>
+    <view class="conversation-list">
+      <view
+        wx:for="{{items}}"
+        wx:key="id"
+        class="conversation-card {{item.hasUnread ? 'conversation-unread' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="onCardTap"
+      >
+        <view class="conversation-avatar-wrap">
+          <image class="conversation-avatar" src="{{item.counterpartAvatar}}" mode="aspectFill" />
+          <view class="unread-dot" wx:if="{{item.hasUnread}}">{{item.unreadText}}</view>
+        </view>
+        <view class="conversation-main">
+          <view class="conversation-top">
+            <text class="conversation-name">{{item.counterpartName}}</text>
+            <text class="conversation-time">{{item.timeText}}</text>
+          </view>
+          <view class="conversation-preview {{item.hasUnread ? 'conversation-preview-unread' : ''}}">{{item.preview}}</view>
+          <view class="conversation-listing">
+            <image class="conversation-cover" src="{{item.listingCover}}" mode="aspectFill" />
+            <view class="conversation-listing-info">
+              <view class="conversation-book-title">{{item.listingTitle}}</view>
+              <view class="conversation-book-meta">
+                <text class="conversation-price">{{item.listingPriceText}}</text>
+                <text class="conversation-status">{{item.listingStatusLabel}}</text>
+              </view>
+            </view>
+            <text class="conversation-arrow">›</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="list-footer" wx:if="{{loadingMore}}">正在加载更多…</view>
+    <view class="list-footer list-footer-error" wx:elif="{{loadMoreError}}" bindtap="onLoadMoreRetryTap">
+      {{loadMoreError}} · 点击重试
+    </view>
+    <view class="list-footer" wx:elif="{{!hasMore}}">已展示全部会话</view>
+  </block>
 </view>

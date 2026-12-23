@@ -60,11 +60,11 @@
   color: #74837c;
 }
 
-.future-chip {
+.search-go {
   padding: 6rpx 16rpx;
   border-radius: 999rpx;
-  background: #f5ead7;
-  color: #8a5813;
+  background: #e3f0ea;
+  color: #1f6f5c;
   font-size: 20rpx;
   font-weight: 600;
 }

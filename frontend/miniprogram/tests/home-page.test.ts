@@ -290,7 +290,7 @@ describe('four-category home page', () => {
     page.onGoPublishTap();
     expect(navigations).toEqual([
       'navigate:/pages/detail/index?id=id%20with%2Fslash',
-      'navigate:/pages/placeholder/index?feature=search',
+      'navigate:/pages/search/index',
     ]);
     expect(switchTabs).toEqual(['/pages/publish/index']);
   });

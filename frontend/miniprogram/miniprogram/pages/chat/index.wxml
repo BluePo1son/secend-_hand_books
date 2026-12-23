@@ -1,0 +1,120 @@
+<view class="page-shell chat-shell">
+  <view class="chat-error-state" wx:if="{{loadError}}">
+    <view class="chat-error-symbol">!</view>
+    <view class="chat-error-title">暂时看不到这段留言</view>
+    <view class="chat-error-copy">{{loadError}}</view>
+    <button class="primary-button" bindtap="onRetryLoadTap">重新加载</button>
+  </view>
+
+  <block wx:else>
+    <view class="chat-top">
+      <view
+        class="chat-listing-card {{conversation && conversation.canOpenDetail ? 'chat-listing-link' : ''}}"
+        wx:if="{{conversation}}"
+        bindtap="onListingTap"
+      >
+        <image class="chat-listing-cover" src="{{conversation.listingCover}}" mode="aspectFill" />
+        <view class="chat-listing-main">
+          <view class="chat-peer-line">
+            <image class="chat-peer-avatar" src="{{conversation.counterpartAvatar}}" mode="aspectFill" />
+            <text class="chat-peer-name">{{conversation.counterpartName}}</text>
+            <text class="chat-listing-hint" wx:if="{{conversation.canOpenDetail}}">查看书目 ›</text>
+            <text class="chat-listing-hint" wx:else>仅查看会话</text>
+          </view>
+          <view class="chat-listing-title">{{conversation.listingTitle}}</view>
+          <view class="chat-listing-meta">
+            <text class="chat-listing-price">{{conversation.listingPriceText}}</text>
+            <text class="chat-listing-status status-{{conversation.listingStatus}}">{{conversation.listingStatusLabel}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="chat-banner chat-poll-banner" wx:if="{{pollError}}">
+        <text class="chat-banner-text">{{pollError}}</text>
+        <text class="chat-banner-action" bindtap="onRetryPollTap">立即重试</text>
+      </view>
+      <view class="chat-banner chat-read-banner" wx:if="{{readError}}">
+        <text class="chat-banner-text">{{readError}}</text>
+        <text class="chat-banner-action" bindtap="onRetryReadTap">重试</text>
+      </view>
+    </view>
+
+    <scroll-view
+      class="chat-scroll"
+      scroll-y
+      scroll-into-view="{{scrollIntoView}}"
+      bindscroll="onMessageScroll"
+    >
+      <view class="chat-scroll-content">
+        <view class="chat-loading" wx:if="{{loading && entries.length === 0}}">
+          <view class="chat-loading-dot"></view>
+          <view>正在加载历史消息…</view>
+        </view>
+
+        <view class="chat-empty" wx:elif="{{entries.length === 0}}">
+          <view class="chat-empty-icon">信</view>
+          <view class="chat-empty-title">还没有消息</view>
+          <view class="chat-empty-copy">发一条文字消息，和同学打个招呼吧。</view>
+        </view>
+
+        <view class="chat-messages" wx:else>
+          <block wx:for="{{entries}}" wx:key="id">
+            <view id="msg-{{item.id}}" class="reservation-entry" wx:if="{{item.kind === 'RESERVATION_CARD'}}">
+              <view class="reservation-card" wx:if="{{item.card}}">
+                <view class="reservation-card-head">
+                  <text class="reservation-card-kicker">预约卡片 · 只读</text>
+                  <text class="reservation-card-status">{{item.card.statusLabel}}</text>
+                </view>
+                <view class="reservation-card-title">线下验书预约</view>
+                <view class="reservation-line"><text class="reservation-label">开始时间</text><text>{{item.card.slotStartText}}</text></view>
+                <view class="reservation-line"><text class="reservation-label">结束时间</text><text>{{item.card.slotEndText}}</text></view>
+                <view class="reservation-line"><text class="reservation-label">地点</text><text>{{item.card.locationName}}</text></view>
+                <view class="reservation-line"><text class="reservation-label">备注</text><text>{{item.card.note}}</text></view>
+                <view class="reservation-footnote">本卡片为提交时快照，当前状态以顶部书目状态与我的预约为准，不可编辑或删除。</view>
+              </view>
+              <view class="reservation-fallback" wx:else>系统预约卡片（只读）</view>
+              <view class="system-entry-time">{{item.timeText}}</view>
+            </view>
+
+            <view id="msg-{{item.id}}" wx:else class="message-row {{item.isMine ? 'message-row-mine' : 'message-row-other'}}">
+              <image wx:if="{{!item.isMine}}" class="message-avatar message-avatar-other" src="{{item.avatar}}" mode="aspectFill" />
+              <view class="message-content">
+                <view class="message-bubble">
+                  <view class="message-body">{{item.body}}</view>
+                </view>
+                <view class="message-time">{{item.timeText}}</view>
+              </view>
+              <image wx:if="{{item.isMine}}" class="message-avatar message-avatar-mine" src="{{item.avatar}}" mode="aspectFill" />
+            </view>
+          </block>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="composer-shell">
+      <view class="composer-alert composer-alert-error" wx:if="{{feedback}}">{{feedback}}</view>
+      <view class="send-blocked-notice" wx:if="{{!sendAllowed}}">{{sendBlockedNotice}}</view>
+      <view class="composer-row">
+        <textarea
+          class="composer-input"
+          value="{{draft}}"
+          auto-height
+          maxlength="-1"
+          disabled="{{!sendAllowed || sending}}"
+          placeholder="{{sendAllowed ? '输入文字消息，最多 500 字…' : '当前不可发送消息'}}"
+          bindinput="onDraftInput"
+        ></textarea>
+        <button
+          class="composer-send"
+          loading="{{sending}}"
+          disabled="{{!canSend || sending}}"
+          bindtap="onSendTap"
+        >{{sending ? '发送中…' : hasPendingSend ? '重试发送' : '发送'}}</button>
+      </view>
+      <view class="composer-meta">
+        <text>{{hasPendingSend ? '上一条消息结果未知时可原样重试，沿用同一发送标识' : '仅文字消息；超时重试不重复发送'}}</text>
+        <text>{{messageLength}} / 500</text>
+      </view>
+    </view>
+  </block>
+</view>

@@ -1,0 +1,106 @@
+<view class="page-shell search-shell">
+  <view class="search-top">
+    <view class="search-top-row">
+      <view class="search-back" bindtap="onGoHomeTap">‹ 首页</view>
+      <view class="search-heading">搜索书目</view>
+      <view class="search-heading-space"></view>
+    </view>
+    <view class="search-bar">
+      <text class="search-bar-icon">⌕</text>
+      <input
+        class="search-input"
+        value="{{keyword}}"
+        placeholder="输入书名关键词，按书名查找在售旧书"
+        confirm-type="search"
+        maxlength="60"
+        bindinput="onKeywordInput"
+        bindconfirm="onSearchTap"
+      />
+      <view class="search-submit" bindtap="onSearchTap">搜索</view>
+    </view>
+    <view class="search-field-error" wx:if="{{fieldError}}">{{fieldError}}</view>
+  </view>
+
+  <view class="history-card">
+    <view class="history-head">
+      <view class="history-title">搜索历史</view>
+      <view class="history-clear" wx:if="{{history.length > 0}}" bindtap="onClearHistoryTap">清空</view>
+    </view>
+    <view class="history-empty" wx:if="{{history.length === 0}}">暂无搜索历史</view>
+    <view class="history-chips" wx:else>
+      <view
+        wx:for="{{history}}"
+        wx:key="*this"
+        class="history-chip"
+        data-term="{{item}}"
+        bindtap="onHistoryTap"
+      >{{item}}</view>
+    </view>
+    <view class="history-note">仅保存在本机当前账号下，最多保留最近 10 条。</view>
+  </view>
+
+  <view class="state-card skeleton-list" wx:if="{{loading}}">
+    <view class="state-symbol soft">⌕</view>
+    <view class="state-title">正在按书名查找…</view>
+    <view class="state-copy">只展示在售且书名包含关键词的书目。</view>
+  </view>
+
+  <view class="state-card error-card" wx:elif="{{error}}">
+    <view class="state-symbol">!</view>
+    <view class="state-title">搜索没有成功</view>
+    <view class="state-copy">{{error}}</view>
+    <button class="primary-button state-button" bindtap="onRetryTap">重新搜索</button>
+  </view>
+
+  <view class="state-card empty-card" wx:elif="{{searched && empty}}">
+    <view class="state-symbol soft">书</view>
+    <view class="state-title">没有找到相关书籍</view>
+    <view class="state-copy">换一个书名关键词试试。这里只展示在售书目，不会用已售或已下架的书补位。</view>
+    <button class="secondary-button" bindtap="onGoHomeTap">回首页按分类看看</button>
+  </view>
+
+  <view class="search-initial" wx:elif="{{!searched}}">
+    <view class="search-tip-card">
+      <view class="search-tip-title">按书名找到它</view>
+      <view class="search-tip-copy">搜索只匹配书名，不匹配作者、书况说明或卖家昵称。输入关键词后点击“搜索”或键盘搜索键。</view>
+      <view class="search-tip-copy">这里不提供热门搜索、热搜榜或推荐词；你的搜索记录只留在本机。</view>
+    </view>
+  </view>
+
+  <view class="listing-list" wx:else>
+    <view class="search-summary">“{{normalizedKeyword}}”的在售结果</view>
+    <view
+      wx:for="{{items}}"
+      wx:key="id"
+      class="book-card"
+      data-id="{{item.id}}"
+      bindtap="onCardTap"
+    >
+      <image class="book-cover" src="{{item.cover}}" mode="aspectFill" />
+      <view class="book-body">
+        <view class="book-condition">
+          <image class="condition-icon" src="{{item.conditionIcon}}" mode="aspectFit" />
+          <text>{{item.conditionLabel}}</text>
+        </view>
+        <view class="book-title" wx:if="{{item.titleHighlight}}"><text>{{item.titleHighlight.prefix}}</text><text class="title-hit">{{item.titleHighlight.match}}</text><text>{{item.titleHighlight.suffix}}</text></view>
+        <view class="book-title" wx:else>{{item.title}}</view>
+        <view class="price-row">
+          <text class="price-main">{{item.priceText}}</text>
+          <text class="price-original {{item.originalStruck ? 'price-struck' : ''}}">{{item.originalText}}</text>
+          <text class="price-tag {{item.belowOriginal ? 'price-tag-deal' : 'price-tag-plain'}}" wx:if="{{item.discountText}}">{{item.discountText}}</text>
+        </view>
+        <view class="seller-row">
+          <image class="seller-avatar" src="{{item.sellerAvatar}}" mode="aspectFill" />
+          <text class="seller-name">{{item.sellerName}}</text>
+          <text class="seller-verified" wx:if="{{item.sellerVerified}}">本校已认证</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="list-footer" wx:if="{{loadingMore}}">正在加载更多…</view>
+    <view class="list-footer list-footer-error" wx:elif="{{loadMoreError}}" bindtap="onLoadMoreRetryTap">
+      {{loadMoreError}} · 点击重试
+    </view>
+    <view class="list-footer" wx:elif="{{!hasMore}}">没有更多了</view>
+  </view>
+</view>

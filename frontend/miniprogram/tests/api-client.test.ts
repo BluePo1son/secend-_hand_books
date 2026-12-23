@@ -94,8 +94,48 @@ describe('miniprogram API client', () => {
       code: 'AUTH_INVALID_SESSION',
       message: '登录状态已失效，请重新登录',
       requestId: 'req-1',
+      tokenInvalidated: true,
     });
     expect(storage.values.has(SESSION_TOKEN_KEY)).toBe(false);
+  });
+
+  it('does not clear a newer stored token when an older in-flight request receives 401', async () => {
+    const storage = memoryStorage();
+    storage.set(SESSION_TOKEN_KEY, 'old-token');
+    let respond: ((response: TransportResponse) => void) | undefined;
+    const transport = vi.fn(
+      () =>
+        new Promise<TransportResponse>((resolve) => {
+          respond = resolve;
+        }),
+    );
+    const api = createApiClient({ baseUrl, transport, storage });
+
+    const pending = api.getMe().catch((caught: unknown) => caught);
+    expect(transport).toHaveBeenCalledWith(
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer old-token' }) }),
+    );
+    storage.set(SESSION_TOKEN_KEY, 'new-token');
+    respond?.({
+      statusCode: 401,
+      data: {
+        error: {
+          code: 'AUTH_INVALID_SESSION',
+          message: '旧会话已失效',
+          requestId: 'req-old-token',
+        },
+      },
+    });
+
+    const error = await pending;
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      status: 401,
+      code: 'AUTH_INVALID_SESSION',
+      requestId: 'req-old-token',
+      tokenInvalidated: false,
+    });
+    expect(storage.get(SESSION_TOKEN_KEY)).toBe('new-token');
   });
 
   it('requires a local token before calling /me', async () => {
@@ -122,5 +162,25 @@ describe('miniprogram API client', () => {
       headers: { Accept: 'application/json', Authorization: 'Bearer active-token' },
     });
     expect(storage.values.has(SESSION_TOKEN_KEY)).toBe(false);
+  });
+
+  it('does not remove a newer login token when an older logout finishes late', async () => {
+    const storage = memoryStorage();
+    storage.set(SESSION_TOKEN_KEY, 'old-logout-token');
+    let respond: ((response: TransportResponse) => void) | undefined;
+    const transport = vi.fn(
+      () =>
+        new Promise<TransportResponse>((resolve) => {
+          respond = resolve;
+        }),
+    );
+    const api = createApiClient({ baseUrl, transport, storage });
+
+    const pendingLogout = api.logout();
+    storage.set(SESSION_TOKEN_KEY, 'new-login-token');
+    respond?.({ statusCode: 204, data: '' });
+    await pendingLogout;
+
+    expect(storage.get(SESSION_TOKEN_KEY)).toBe('new-login-token');
   });
 });
