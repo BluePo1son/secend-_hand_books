@@ -150,10 +150,10 @@ export class ListingsService {
         message: '请输入书名关键词',
       });
     }
-    if (keywordLength > 40) {
+    if (keywordLength > 30) {
       throw new BadRequestException({
         code: 'SEARCH_QUERY_TOO_LONG',
-        message: '搜索关键词不能超过 40 个字符',
+        message: '搜索关键词不能超过 30 个字符',
       });
     }
     const limit = query.limit ?? 20;

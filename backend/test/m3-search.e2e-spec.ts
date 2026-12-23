@@ -141,6 +141,14 @@ describe('M3 title search (e2e)', () => {
       .expect(200);
     expect(underscore.body.data.items.map((item: { id: string }) => item.id)).toEqual([dot.id]);
 
+    const backslashBook = await publish('C\\C++ 路径处理');
+    const backslash = await request(app.getHttpServer())
+      .get('/api/v1/search')
+      .query({ q: '\\' })
+      .set('Authorization', `Bearer ${sellerToken}`)
+      .expect(200);
+    expect(backslash.body.data.items.map((item: { id: string }) => item.id)).toEqual([backslashBook.id]);
+
     const soldSearch = await request(app.getHttpServer())
       .get('/api/v1/search')
       .query({ q: '仅已售出的独特关键词' })
@@ -205,10 +213,24 @@ describe('M3 title search (e2e)', () => {
 
     const tooLong = await request(app.getHttpServer())
       .get('/api/v1/search')
-      .query({ q: 'a'.repeat(41) })
+      .query({ q: 'a'.repeat(31) })
       .set('Authorization', `Bearer ${sellerToken}`)
       .expect(400);
     expect(tooLong.body.error).toMatchObject({ code: 'SEARCH_QUERY_TOO_LONG' });
+
+    const maxLength = await request(app.getHttpServer())
+      .get('/api/v1/search')
+      .query({ q: 'a'.repeat(30) })
+      .set('Authorization', `Bearer ${sellerToken}`)
+      .expect(200);
+    expect(maxLength.body.data).toEqual({ items: [], nextCursor: null });
+
+    const paddedValid = await request(app.getHttpServer())
+      .get('/api/v1/search')
+      .query({ q: `${' '.repeat(240)}linear` })
+      .set('Authorization', `Bearer ${sellerToken}`)
+      .expect(200);
+    expect(paddedValid.body.data.items.length).toBeGreaterThan(0);
 
     const badLimit = await request(app.getHttpServer())
       .get('/api/v1/search')

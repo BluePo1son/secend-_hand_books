@@ -34,6 +34,7 @@ const SENDABLE_STATUSES: ReadonlySet<ListingStatus> = new Set([
 ]);
 
 const PREVIEW_CODE_POINTS = 80;
+const MAX_BIGINT = 9223372036854775807n;
 
 interface ConversationRow {
   id: string;
@@ -342,6 +343,9 @@ export class ConversationsService {
   }> {
     const conversation = await this.requireConversationView(conversationId, userId);
     const afterId = query.afterId ? BigInt(query.afterId) : 0n;
+    if (afterId > MAX_BIGINT) {
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'afterId 超出范围' });
+    }
     const limit = query.limit ?? 50;
     const rows = await this.prisma.conversationEntry.findMany({
       where: { conversationId, id: { gt: afterId } },
@@ -373,7 +377,8 @@ export class ConversationsService {
       });
     }
     const clientMessageId = dto.clientMessageId.trim();
-    if (clientMessageId.length < 1 || clientMessageId.length > 100) {
+    const clientMessageIdLength = Array.from(clientMessageId).length;
+    if (clientMessageIdLength < 1 || clientMessageIdLength > 100) {
       throw new BadRequestException({
         code: 'MESSAGE_LENGTH_INVALID',
         message: 'clientMessageId 长度须为 1–100 个字符',
@@ -443,6 +448,18 @@ export class ConversationsService {
       if (duplicate) {
         return toEntryView(duplicate);
       }
+      const timestampRows = await tx.$queryRaw<Array<{ entryAt: Date }>>`
+        SELECT date_trunc(
+          'milliseconds',
+          GREATEST(
+            clock_timestamp(),
+            COALESCE(c.last_entry_at + interval '1 millisecond', clock_timestamp())
+          )
+        ) AS "entryAt"
+        FROM conversations c
+        WHERE c.id = ${conversationId}::uuid
+      `;
+      const entryAt = timestampRows[0].entryAt;
       const entry = await tx.conversationEntry.create({
         data: {
           conversationId,
@@ -450,6 +467,7 @@ export class ConversationsService {
           actorUserId: actor.id,
           body: text,
           clientMessageId,
+          createdAt: entryAt,
         },
       });
       await tx.conversation.update({
@@ -461,11 +479,6 @@ export class ConversationsService {
           lastEntryPreview: previewText(text),
         },
       });
-      await tx.$executeRaw`
-        UPDATE conversation_participants
-        SET last_read_entry_id = GREATEST(last_read_entry_id, ${entry.id}::bigint)
-        WHERE conversation_id = ${conversationId}::uuid AND user_id = ${actor.id}::uuid
-      `;
       return toEntryView(entry);
     });
   }
@@ -483,6 +496,12 @@ export class ConversationsService {
       throw new NotFoundException({ code: 'CONVERSATION_NOT_FOUND', message: '会话不存在或不可查看' });
     }
     const target = BigInt(dto.lastReadEntryId);
+    if (target > MAX_BIGINT) {
+      throw new UnprocessableEntityException({
+        code: 'INVALID_READ_CURSOR',
+        message: '已读游标超出范围',
+      });
+    }
     if (target > 0n) {
       const entry = await this.prisma.conversationEntry.findFirst({
         where: { id: target, conversationId },

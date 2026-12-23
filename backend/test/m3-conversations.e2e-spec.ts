@@ -334,6 +334,14 @@ describe('M3 conversations, messaging and unread (e2e)', () => {
     expect(maxLength.status).toBe(201);
     expect(Array.from(maxLength.body.data.body as string)).toHaveLength(500);
 
+    const emojiClientId = '😀'.repeat(100);
+    const emojiIdAccepted = await sendMessage(conversationId, buyerToken, '长客户端消息标识', emojiClientId);
+    expect(emojiIdAccepted.status).toBe(201);
+    expect(emojiIdAccepted.body.data.clientMessageId).toBe(emojiClientId);
+    const tooLongClientId = await sendMessage(conversationId, buyerToken, '超长客户端标识', '😀'.repeat(101));
+    expect(tooLongClientId.status).toBe(400);
+    expect(tooLongClientId.body.error).toMatchObject({ code: 'MESSAGE_LENGTH_INVALID' });
+
     await prisma.listing.update({ where: { id: listingA }, data: { status: 'DELISTED' } });
     const readOnly = await sendMessage(conversationId, buyerToken, '下架后不应发送', 'after-delist');
     expect(readOnly.status).toBe(409);
@@ -398,6 +406,78 @@ describe('M3 conversations, messaging and unread (e2e)', () => {
       (item: { id: string }) => item.id === conversationId,
     ).unreadCount as number;
     expect(afterUnread).toBe(beforeUnread + 1);
+  });
+
+  it('does not clear received unread messages just because the recipient sends a reply', async () => {
+    const listingId = await createListingFixture('回复不自动已读测试书');
+    const draft = await openDraft(listingId);
+    expect(draft.status).toBe(200);
+    const replyConversationId = draft.body.data.id as string;
+    expect((await sendMessage(replyConversationId, sellerToken, '卖家第一条消息', 'seller-unread-1')).status).toBe(201);
+    expect((await sendMessage(replyConversationId, sellerToken, '卖家第二条消息', 'seller-unread-2')).status).toBe(201);
+    const beforeReply = await listFor(buyerToken);
+    expect(
+      beforeReply.body.data.items.find((item: { id: string }) => item.id === replyConversationId).unreadCount,
+    ).toBe(2);
+
+    expect(
+      (await sendMessage(replyConversationId, buyerToken, '买家先回复但未上报已读', 'buyer-reply-before-read')).status,
+    ).toBe(201);
+    const afterReply = await listFor(buyerToken);
+    expect(
+      afterReply.body.data.items.find((item: { id: string }) => item.id === replyConversationId).unreadCount,
+    ).toBe(2);
+  });
+
+  it('keeps entry IDs, entry timestamps and conversation lastEntryAt monotonic for concurrent different messages', async () => {
+    const listingId = await createListingFixture('并发时间戳单调测试书');
+    const draft = await openDraft(listingId);
+    expect(draft.status).toBe(200);
+    const timestampConversationId = draft.body.data.id as string;
+
+    const mutablePrisma = prisma as unknown as {
+      $transaction: (fn: (tx: unknown) => Promise<unknown>, options?: unknown) => Promise<unknown>;
+    };
+    const originalTransaction = mutablePrisma.$transaction.bind(prisma);
+    let transactionCall = 0;
+    mutablePrisma.$transaction = (fn, options) => {
+      transactionCall += 1;
+      if (transactionCall === 1) {
+        // The first database transaction starts first, but lets the second request acquire locks and commit first.
+        return originalTransaction(async (tx) => {
+          const rawTx = tx as { $queryRaw: (query: TemplateStringsArray) => Promise<unknown> };
+          await rawTx.$queryRaw`SELECT 1`;
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          return fn(tx);
+        }, options);
+      }
+      return originalTransaction(fn, options);
+    };
+    let delayed: request.Response;
+    let fast: request.Response;
+    try {
+      const firstRequest = sendMessage(timestampConversationId, buyerToken, '延迟落库的第一条', 'timestamp-delayed');
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const secondRequest = sendMessage(timestampConversationId, buyerToken, '先落库的第二条', 'timestamp-fast');
+      [delayed, fast] = await Promise.all([firstRequest, secondRequest]);
+    } finally {
+      mutablePrisma.$transaction = originalTransaction;
+    }
+    expect(delayed.status).toBe(201);
+    expect(fast.status).toBe(201);
+    const entries = await prisma.conversationEntry.findMany({
+      where: {
+        conversationId: timestampConversationId,
+        clientMessageId: { in: ['timestamp-delayed', 'timestamp-fast'] },
+      },
+      orderBy: { id: 'asc' },
+    });
+    expect(entries).toHaveLength(2);
+    expect(entries[1].id).toBeGreaterThan(entries[0].id);
+    expect(entries[1].createdAt.getTime()).toBeGreaterThan(entries[0].createdAt.getTime());
+    const stored = await prisma.conversation.findUniqueOrThrow({ where: { id: timestampConversationId } });
+    expect(stored.lastEntryId).toBe(entries[1].id);
+    expect(stored.lastEntryAt?.getTime()).toBe(entries[1].createdAt.getTime());
   });
 
   it('returns server-generated reservation card snapshots as read-only entries and counts them for the seller only', async () => {
@@ -513,6 +593,19 @@ describe('M3 conversations, messaging and unread (e2e)', () => {
       .set('Authorization', `Bearer ${otherToken}`)
       .expect(400);
     expect(badCursor.body.error).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    const futureButValidBigint = '1000000000000000000';
+    const largeAfterId = await request(app.getHttpServer())
+      .get(`/api/v1/conversations/${otherConversationId}/entries?afterId=${futureButValidBigint}`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(200);
+    expect(largeAfterId.body.data).toMatchObject({ items: [], nextAfterId: null, hasMore: false });
+    const largeReadCursor = await request(app.getHttpServer())
+      .post(`/api/v1/conversations/${otherConversationId}/read`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .send({ lastReadEntryId: futureButValidBigint })
+      .expect(422);
+    expect(largeReadCursor.body.error).toMatchObject({ code: 'INVALID_READ_CURSOR' });
   });
 
   it('uses exactly two aggregate SQL statements for total unread and each conversation page (T-14)', async () => {
@@ -573,14 +666,14 @@ describe('M3 conversations, messaging and unread (e2e)', () => {
         unreadCount: 1,
       });
       expect(small.body.data.items.every((item: { counterpart: { id: string } }) => item.counterpart.id === sellerId)).toBe(true);
-      const smallConversationQueries = captured.filter((sql) => sql.includes('conversation_participants')).length;
+      const smallConversationQueries = captured.filter((sql) => /conversation_(participants|entries)/.test(sql)).length;
 
       captured.length = 0;
       const large = await listFor(queryBuyerToken, '?limit=20');
       expect(large.status).toBe(200);
       expect(large.body.data.items).toHaveLength(20);
       expect(large.body.meta.totalUnread).toBe(23);
-      const largeConversationQueries = captured.filter((sql) => sql.includes('conversation_participants')).length;
+      const largeConversationQueries = captured.filter((sql) => /conversation_(participants|entries)/.test(sql)).length;
 
       expect(smallConversationQueries).toBe(2);
       expect(largeConversationQueries).toBe(2);

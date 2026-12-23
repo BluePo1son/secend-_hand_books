@@ -25,7 +25,8 @@ export function decodeTimeIdCursor(value: string): TimeIdCursor {
       throw new Error('shape');
     }
     const at = new Date(parsed.t);
-    if (Number.isNaN(at.getTime())) {
+    const year = at.getUTCFullYear();
+    if (Number.isNaN(at.getTime()) || year < 1970 || year > 9999) {
       throw new Error('date');
     }
     return { at, id: parsed.i };
@@ -33,4 +34,3 @@ export function decodeTimeIdCursor(value: string): TimeIdCursor {
     throw new Error('Invalid cursor');
   }
 }
-

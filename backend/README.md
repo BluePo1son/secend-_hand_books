@@ -91,7 +91,7 @@ pnpm start:dev
 | `pnpm prisma:migrate:deploy` | 应用既有迁移 |
 | `pnpm db:seed` | 导入/重置本地演示数据（幂等） |
 | `pnpm smoke:m2` | 对运行中 API 做 13 项 HTTP 连通性验证 |
-| `pnpm smoke:m3` | 对运行中 API 做 M3 只读连通性验证（搜索、演示会话、entries、增量结构） |
+| `pnpm smoke:m3` | 对运行中 API 做 M3 非破坏性业务数据连通性验证（会登录创建会话记录；不改写书目、消息或已读游标） |
 
 ## 已实现模块（M1/M2 + M3）
 
@@ -123,7 +123,7 @@ src/
 ### M3 搜索与沟通要点
 
 - 搜索只匹配在售书目的 `title_search`（NFKC/空白折叠/小写规范化，`% _ \` 字面转义），不搜作者/书况；搜索历史只在前端本地。
-- 会话唯一 `(listing_id,buyer_id)`；无 entry 为草稿，不进入列表/未读。发送文字按 `clientMessageId` 永久幂等，锁顺序先 `listings` 再 `conversations`。
+- 会话唯一 `(listing_id,buyer_id)`；无 entry 为草稿，不进入列表/未读。发送文字按 `clientMessageId` 永久幂等，锁顺序先 `listings` 再 `conversations`；取得锁后用数据库时钟生成 entry 时间并保持会话 `lastEntryAt` 单调，发送回复不会自动清未读。
 - 消息同步内容安全 fail-closed：适配器失败返回可重试 503，不写 entry/摘要；当前仍是 fake，真实适配 M5。
 - 未读数由 entry 游标实时计算；`GET /conversations` 固定 2 条参数化聚合 SQL，不逐会话 COUNT；T-14 在真实 PostgreSQL 上验证 `limit=5/20` 查询数不增长。
 - `BIGSERIAL` entry id 对外统一十进制字符串；已读 `GREATEST` 单调推进；已下架/售出/强制下架/移除后历史只读，发送返回 `CONVERSATION_READ_ONLY`。

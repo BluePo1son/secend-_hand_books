@@ -6,7 +6,7 @@ const emptyToUndefined = ({ value }: { value: unknown }) => (value === '' ? unde
 export class ListEntriesDto {
   @Transform(emptyToUndefined)
   @IsOptional()
-  @Matches(/^\d{1,18}$/)
+  @Matches(/^\d{1,19}$/)
   afterId?: string;
 
   @Transform(emptyToUndefined)

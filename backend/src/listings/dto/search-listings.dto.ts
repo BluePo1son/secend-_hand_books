@@ -3,7 +3,6 @@ import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validato
 
 export class SearchListingsDto {
   @IsString()
-  @MaxLength(200)
   q!: string;
 
   @IsOptional()

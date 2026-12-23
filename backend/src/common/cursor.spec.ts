@@ -10,11 +10,16 @@ describe('time/id cursor', () => {
     expect(decodeTimeIdCursor(encoded)).toEqual({ at, id });
   });
 
-  it.each(['not-a-cursor', Buffer.from('{}').toString('base64url'), Buffer.from(JSON.stringify({ t: 'bad', id })).toString('base64url')])(
+  it.each([
+    'not-a-cursor',
+    Buffer.from('{}').toString('base64url'),
+    Buffer.from(JSON.stringify({ t: 'bad', i: id })).toString('base64url'),
+    Buffer.from(JSON.stringify({ t: '+275760-09-13T00:00:00.000Z', i: id })).toString('base64url'),
+    Buffer.from(JSON.stringify({ t: '-271821-04-20T00:00:00.000Z', i: id })).toString('base64url'),
+  ])(
     'rejects malformed cursor %s',
     (bad) => {
       expect(() => decodeTimeIdCursor(bad)).toThrow(/cursor/i);
     },
   );
 });
-
