@@ -79,6 +79,10 @@
       请在校内公共地点当面验书；确认书况无误后再付款。平台不收取任何费用，请勿提前转账或支付定金。
     </view>
 
+    <view class="booking-availability-note" wx:if="{{bookingNotice}}">
+      预约交易：{{bookingNotice}}
+    </view>
+
     <view class="feedback feedback-error action-feedback" wx:if="{{actionFeedback}}">
       {{actionFeedback}}
     </view>
@@ -95,9 +99,9 @@
           <view class="future-action-title">{{openingChat ? '正在打开…' : '留言咨询'}}</view>
           <view class="future-action-tag">文字沟通 · 查看消息</view>
         </view>
-        <view class="future-action future-action-primary" data-feature="booking" bindtap="onFutureActionTap">
+        <view class="future-action future-action-booking" bindtap="onBookingTap">
           <view class="future-action-title">预约交易</view>
-          <view class="future-action-tag">后续开放 · M4</view>
+          <view class="future-action-tag">选时段 · 当面验书</view>
         </view>
       </block>
       <view class="readonly-action" wx:elif="{{readOnly}}">只读模式 · 不可操作</view>

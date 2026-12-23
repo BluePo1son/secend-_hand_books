@@ -295,6 +295,20 @@
   color: #d6ece3;
 }
 
+.future-action-booking {
+  background: #f8ead4;
+  border-style: solid;
+  border-color: rgba(154, 90, 36, 0.38);
+}
+
+.future-action-booking .future-action-title {
+  color: #6f4217;
+}
+
+.future-action-booking .future-action-tag {
+  color: #8f6537;
+}
+
 .future-action-title {
   font-size: 28rpx;
   font-weight: 700;
@@ -317,6 +331,16 @@
 
 .action-feedback {
   margin-top: 22rpx;
+}
+
+.booking-availability-note {
+  margin-top: 20rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 18rpx;
+  background: #f4f1e8;
+  color: #745e40;
+  font-size: 24rpx;
+  line-height: 1.65;
 }
 
 .loading-cover {

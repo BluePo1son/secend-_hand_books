@@ -204,13 +204,29 @@ describe('session routing and verified-page guard', () => {
       storage: adapter,
       generateKey: () => 'key-a',
     });
+    const { createReservationIntentManager, reservationIntentStorageKey } = await import(
+      '../miniprogram/services/reservation-idempotency'
+    );
+    const reservationManagerA = createReservationIntentManager({
+      ownerId: verifiedUser.id,
+      storage: adapter,
+      generateKey: () => 'reservation-key-a',
+    });
     setSessionUser(verifiedUser);
     managerA.prepare(payload);
+    reservationManagerA.prepare({
+      listingId: 'listing-1',
+      slotStart: '2026-12-24T11:00:00.000Z',
+      locationId: 'loc-1',
+      note: '',
+    });
     expect(storage.has(publishIntentStorageKey(verifiedUser.id))).toBe(true);
+    expect(storage.has(reservationIntentStorageKey(verifiedUser.id))).toBe(true);
 
     setSessionUser(userB);
     expect(storage.has(publishIntentStorageKey(verifiedUser.id))).toBe(false);
     expect(storage.has(publishIntentStorageKey(userB.id))).toBe(false);
+    expect(storage.has(reservationIntentStorageKey(verifiedUser.id))).toBe(false);
   });
 
   it('clears the current pending publish intent and auth return target on logout', async () => {

@@ -1,4 +1,13 @@
-import { guardVerifiedPage, signOutAndGoLogin } from '../../state/session';
+import { ApiError } from '../../services/api-client';
+import { api } from '../../services/runtime';
+import {
+  clearSessionState,
+  currentSessionGuard,
+  guardVerifiedPage,
+  isSessionGuardCurrent,
+  LOGIN_ROUTE,
+  signOutAndGoLogin,
+} from '../../state/session';
 import { formatApiError } from '../../utils/errors';
 import { getAvatarAsset, getVerificationLabel } from '../../utils/format';
 
@@ -15,15 +24,29 @@ interface ProfileData {
   loading: boolean;
   error: string;
   loggingOut: boolean;
+  pendingReservationCount: number;
 }
 
 interface ProfileMethods {
   onShow(): Promise<void>;
   onRetryTap(): Promise<void>;
+  onHide(): void;
+  onUnload(): void;
   onLogoutTap(): Promise<void>;
   onMyListingsTap(): void;
   onReservationsTap(): void;
   onAppealsTap(): void;
+}
+
+const runtimes = new WeakMap<object, { generation: number }>();
+
+function runtimeFor(page: object): { generation: number } {
+  let runtime = runtimes.get(page);
+  if (!runtime) {
+    runtime = { generation: 0 };
+    runtimes.set(page, runtime);
+  }
+  return runtime;
 }
 
 Page<ProfileData, ProfileMethods>({
@@ -33,13 +56,18 @@ Page<ProfileData, ProfileMethods>({
     loading: true,
     error: '',
     loggingOut: false,
+    pendingReservationCount: 0,
   },
 
   async onShow() {
+    const runtime = runtimeFor(this);
+    runtime.generation += 1;
+    const generation = runtime.generation;
+    const startGuard = currentSessionGuard();
     this.setData({ loading: true, error: '' });
     try {
       const user = await guardVerifiedPage();
-      if (!user) {
+      if (!user || runtime.generation !== generation) {
         this.setData({ loading: false });
         return;
       }
@@ -53,13 +81,45 @@ Page<ProfileData, ProfileMethods>({
           accountLabel: user.status === 'ACTIVE' ? '正常' : '已封禁',
         },
       });
+      const requestGuard = currentSessionGuard();
+      try {
+        const sellerPage = await api.listMyReservations('seller', undefined, 1);
+        if (
+          runtime.generation === generation &&
+          isSessionGuardCurrent(requestGuard)
+        ) {
+          this.setData({ pendingReservationCount: sellerPage.pendingCount });
+        }
+      } catch (countError) {
+        if (runtime.generation !== generation) {
+          return;
+        }
+        if (countError instanceof ApiError && countError.status === 401) {
+          if (countError.tokenInvalidated || isSessionGuardCurrent(requestGuard)) {
+            clearSessionState(true);
+            wx.reLaunch({ url: LOGIN_ROUTE });
+          }
+        }
+        // Pending-count failure is non-blocking; the reservation page still has full state.
+      }
     } catch (error) {
+      if (runtime.generation !== generation || !isSessionGuardCurrent(startGuard)) {
+        return;
+      }
       this.setData({
         loading: false,
         userView: null,
         error: formatApiError(error, '个人信息加载失败，请稍后重试'),
       });
     }
+  },
+
+  onHide() {
+    runtimeFor(this).generation += 1;
+  },
+
+  onUnload() {
+    runtimeFor(this).generation += 1;
   },
 
   async onRetryTap() {
@@ -84,7 +144,7 @@ Page<ProfileData, ProfileMethods>({
   },
 
   onReservationsTap() {
-    wx.navigateTo({ url: '/pages/placeholder/index?feature=reservations' });
+    wx.navigateTo({ url: '/pages/reservations/index' });
   },
 
   onAppealsTap() {

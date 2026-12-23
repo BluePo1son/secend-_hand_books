@@ -1,0 +1,147 @@
+<view class="page-shell booking-shell">
+  <view class="booking-head">
+    <view class="booking-back" bindtap="onViewListingTap">‹ 返回详情</view>
+    <view class="booking-title">预约交易</view>
+    <view class="booking-back booking-back-space"></view>
+  </view>
+
+  <view wx:if="{{loading}}" class="booking-state">
+    <view class="booking-state-title">正在获取可约时段与地点…</view>
+    <view class="booking-state-copy">只使用服务端当前生成的可约时段。</view>
+  </view>
+
+  <view wx:elif="{{loadError}}" class="booking-state">
+    <view class="booking-state-symbol">!</view>
+    <view class="booking-state-title">预约信息没有加载成功</view>
+    <view class="booking-state-copy">{{loadError}}</view>
+    <button class="primary-button" bindtap="onRetryTap">重新加载</button>
+  </view>
+
+  <block wx:else>
+    <view class="booking-card listing-summary">
+      <view class="summary-title">{{listingTitle}}</view>
+      <view class="summary-author">{{listingAuthor}}</view>
+      <view class="summary-meta">
+        <text class="summary-price">{{listingPriceText}}</text>
+        <text class="summary-status">{{listingStatusLabel}}</text>
+      </view>
+      <view class="unavailable-note" wx:if="{{!listingAvailable}}">{{unavailableNotice}}</view>
+    </view>
+
+    <view class="booking-card rules-card">
+      <view class="rules-title">可约规则</view>
+      <view class="rules-copy">{{ruleText}}</view>
+      <view class="rules-copy">时段为服务端只读候选，不是锁位；最终以提交时服务端校验为准。</view>
+    </view>
+
+    <view class="booking-banner {{feedbackKind === 'error' ? 'booking-banner-error' : feedbackKind === 'warning' ? 'booking-banner-warning' : 'booking-banner-success'}}" wx:if="{{feedback}}">
+      {{feedback}}
+    </view>
+
+    <view class="booking-state" wx:if="{{foreignPending}}">
+      <view class="booking-state-title">有另一本书的预约待确认</view>
+      <view class="booking-state-copy">请先到「我的预约」核对上次提交结果，再回来预约本书。</view>
+      <button class="primary-button" bindtap="onViewReservationsTap">去我的预约</button>
+    </view>
+
+    <block wx:else>
+      <view class="booking-state" wx:if="{{slotCount === 0 && !hasPending}}">
+        <view class="booking-state-symbol soft">空</view>
+        <view class="booking-state-title">当前暂无可约时段</view>
+        <view class="booking-state-copy">可能是今日可约时间已结束或运营调整。可稍后刷新，不会为你自行生成时段。</view>
+        <button class="secondary-button" bindtap="onRetryTap">刷新可约时段</button>
+      </view>
+
+      <view class="booking-state" wx:elif="{{locations.length === 0 && !hasPending}}">
+        <view class="booking-state-symbol soft">空</view>
+        <view class="booking-state-title">当前暂无可预约地点</view>
+        <view class="booking-state-copy">运营尚未配置启用地点，请稍后刷新。</view>
+        <button class="secondary-button" bindtap="onRetryTap">重新加载</button>
+      </view>
+
+      <view wx:else>
+        <view class="booking-card">
+          <view class="field-head">
+            <view class="field-label">预约时段</view>
+            <view class="field-required">必选 · 仅提交服务端 slotStart</view>
+          </view>
+          <scroll-view class="date-scroll" scroll-x wx:if="{{dates.length > 0}}">
+            <view class="date-row">
+              <view
+                wx:for="{{dates}}"
+                wx:key="dateKey"
+                class="date-chip {{activeDate === item.dateKey ? 'date-chip-active' : ''}}"
+                data-date="{{item.dateKey}}"
+                bindtap="onDateTap"
+              >
+                <view class="date-chip-day">{{item.dateLabel}}</view>
+                <view class="date-chip-week">{{item.weekdayLabel}}</view>
+              </view>
+            </view>
+          </scroll-view>
+          <view class="slot-grid" wx:if="{{activeSlots.length > 0}}">
+            <view
+              wx:for="{{activeSlots}}"
+              wx:key="start"
+              class="slot-chip {{selectedSlotStart === item.start ? 'slot-chip-active' : ''}}"
+              data-start="{{item.start}}"
+              bindtap="onSlotTap"
+            >{{item.rangeText}}</view>
+          </view>
+          <view class="empty-inline" wx:else>当前没有可展示的时段，请刷新或保留重试上次时段。</view>
+          <view class="selected-summary" wx:if="{{selectedSlotText}}">已选时段：{{selectedSlotText}}</view>
+          <view class="field-error" wx:if="{{fieldError && !selectedSlotStart}}">{{fieldError}}</view>
+        </view>
+
+        <view class="booking-card">
+          <view class="field-head">
+            <view class="field-label">交易地点</view>
+            <view class="field-required">必选 · 仅展示启用地点</view>
+          </view>
+          <view class="location-list" wx:if="{{locations.length > 0}}">
+            <view
+              wx:for="{{locations}}"
+              wx:key="id"
+              class="location-chip {{selectedLocationId === item.id ? 'location-chip-active' : ''}}"
+              data-id="{{item.id}}"
+              bindtap="onLocationTap"
+            >{{item.name}}</view>
+          </view>
+          <view class="empty-inline" wx:else>当前没有启用的校内公共地点。</view>
+          <view class="selected-summary" wx:if="{{selectedLocationName}}">已选地点：{{selectedLocationName}}</view>
+        </view>
+
+        <view class="booking-card">
+          <view class="field-head">
+            <view class="field-label">备注</view>
+            <view class="field-required">可选 · 0–100 字 · {{noteLength}}/100</view>
+          </view>
+          <textarea
+            class="note-input"
+            value="{{note}}"
+            maxlength="-1"
+            disabled="{{submitting || hasPending || foreignPending}}"
+            placeholder="例如：请带上上册（请勿填写手机号等敏感信息）"
+            bindinput="onNoteInput"
+          ></textarea>
+          <view class="field-error" wx:if="{{noteError}}">{{noteError}}</view>
+        </view>
+
+        <view class="safety-note booking-safety">{{safetyNotice}}</view>
+
+        <button
+          class="primary-button booking-submit"
+          loading="{{submitting}}"
+          disabled="{{!canSubmit || submitting}}"
+          bindtap="onSubmitTap"
+        >{{submitting ? '正在提交…' : hasPending ? '重试提交（沿用同一提交标识）' : '提交预约'}}</button>
+        <button
+          wx:if="{{hasPending && !submitting}}"
+          class="secondary-button booking-discard"
+          bindtap="onDiscardPendingTap"
+        >放弃待确认并重新填写</button>
+        <view class="booking-footnote">提交后会生成待卖家确认的预约、真实预约卡片与唯一会话；请勿重复点击。</view>
+      </view>
+    </block>
+  </block>
+</view>

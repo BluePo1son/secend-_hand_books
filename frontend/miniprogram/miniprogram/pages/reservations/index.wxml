@@ -1,0 +1,117 @@
+<view class="page-shell reservations-shell">
+  <view class="reservations-head">
+    <view class="reservations-title">我的预约</view>
+    <view class="reservations-subtitle">以服务端状态为准 · 线下当面验书交易</view>
+  </view>
+
+  <view class="role-tabs">
+    <view class="role-tab {{role === 'buyer' ? 'role-tab-active' : ''}}" data-role="buyer" bindtap="onRoleTap">
+      我发起的
+    </view>
+    <view class="role-tab {{role === 'seller' ? 'role-tab-active' : ''}}" data-role="seller" bindtap="onRoleTap">
+      <text>我收到的</text>
+      <text class="role-count" wx:if="{{pendingCount > 0}}">{{pendingCount}}</text>
+    </view>
+  </view>
+
+  <view class="pending-summary" wx:if="{{role === 'seller'}}">
+    <text wx:if="{{pendingCount > 0}}">待处理 {{pendingCount}} 条 · 待确认申请已置顶，请及时接受或拒绝。</text>
+    <text wx:else>当前没有待处理的预约申请。</text>
+  </view>
+
+  <view class="readonly-banner" wx:if="{{readOnly}}">
+    账号已被封禁，仅可只读查看预约记录，不能接受、拒绝、取消或完成预约。
+  </view>
+
+  <view class="action-banner {{actionFeedbackKind === 'error' ? 'action-banner-error' : 'action-banner-success'}}" wx:if="{{actionFeedback}}">
+    {{actionFeedback}}
+  </view>
+
+  <view class="reservations-state" wx:if="{{loading}}">
+    <view class="reservations-state-symbol soft">约</view>
+    <view class="reservations-state-title">正在整理预约记录…</view>
+    <view class="reservations-state-copy">加载中，请稍候。</view>
+  </view>
+
+  <view class="reservations-state" wx:elif="{{error}}">
+    <view class="reservations-state-symbol">!</view>
+    <view class="reservations-state-title">预约记录没有加载成功</view>
+    <view class="reservations-state-copy">{{error}}</view>
+    <button class="primary-button" bindtap="onRetryTap">重新加载</button>
+  </view>
+
+  <view class="reservations-state" wx:elif="{{empty}}">
+    <view class="reservations-state-symbol soft">约</view>
+    <view class="reservations-state-title">{{role === 'buyer' ? '还没有发起预约' : '还没有收到预约申请'}}</view>
+    <view class="reservations-state-copy" wx:if="{{role === 'buyer'}}">在在售书目详情点击“预约交易”，选择服务端可约时段和校内地点即可发起。</view>
+    <view class="reservations-state-copy" wx:else>当买家预约你的在售书目时，待确认申请会置顶显示在这里。</view>
+  </view>
+
+  <block wx:else>
+    <view class="reservation-list">
+      <view
+        wx:for="{{items}}"
+        wx:key="id"
+        class="reservation-card {{item.isPending ? 'reservation-card-pending' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="onItemTap"
+      >
+        <view class="reservation-top">
+          <view class="status-group">
+            <text class="reservation-status status-{{item.status}}">{{item.statusLabel}}</text>
+            <text class="pending-chip" wx:if="{{item.isPending && role === 'seller'}}">待你处理</text>
+            <text class="overdue-chip" wx:if="{{item.isOverdue}}">已逾期</text>
+          </view>
+          <text class="reservation-arrow">查看详情 ›</text>
+        </view>
+
+        <view class="overdue-alert" wx:if="{{item.isOverdue}}">{{item.overdueText}}</view>
+
+        <view class="reservation-listing">
+          <image class="reservation-cover" src="{{item.listingCover}}" mode="aspectFill" />
+          <view class="reservation-listing-main">
+            <view class="reservation-book-title">{{item.listingTitle}}</view>
+            <view class="reservation-book-author">{{item.listingAuthor}}</view>
+            <view class="reservation-book-meta">
+              <text class="reservation-price">{{item.listingPriceText}}</text>
+              <text class="reservation-book-status">{{item.listingStatusLabel}}</text>
+            </view>
+          </view>
+          <view class="link-button" wx:if="{{item.canOpenListing}}" data-id="{{item.id}}" catchtap="onOpenListingTap">书目</view>
+        </view>
+
+        <view class="counterpart-row">
+          <image class="counterpart-avatar" src="{{item.counterpartAvatar}}" mode="aspectFill" />
+          <text class="counterpart-label">{{role === 'buyer' ? '卖家' : '买家'}}</text>
+          <text class="counterpart-name">{{item.counterpartName}}</text>
+        </view>
+
+        <view class="reservation-info-grid">
+          <view class="info-line"><text class="info-label">预约时段</text><text class="info-value info-strong">{{item.slotRangeText}}</text></view>
+          <view class="info-line"><text class="info-label">交易地点</text><text class="info-value">{{item.locationName}}</text></view>
+          <view class="info-line"><text class="info-label">备注</text><text class="info-value">{{item.noteText}}</text></view>
+          <view class="info-line" wx:if="{{item.status === 'PENDING_CONFIRMATION'}}"><text class="info-label">确认截止</text><text class="info-value">{{item.confirmationDeadlineText}}</text></view>
+          <view class="info-line" wx:if="{{item.hasReason}}"><text class="info-label">{{item.reasonLabel}}</text><text class="info-value info-reason">{{item.reasonText}}</text></view>
+          <view class="info-line"><text class="info-label">状态更新</text><text class="info-value">{{item.updatedAtText}}</text></view>
+        </view>
+
+        <view class="status-hint">{{item.statusHint}}</view>
+
+        <view class="reservation-actions" wx:if="{{!actingId}}">
+          <view class="mini-button mini-button-primary" wx:if="{{item.canAccept && !readOnly}}" data-id="{{item.id}}" data-action="accept" catchtap="onActionTap">接受预约</view>
+          <view class="mini-button mini-button-danger" wx:if="{{item.canReject && !readOnly}}" data-id="{{item.id}}" data-action="reject" catchtap="onActionTap">拒绝</view>
+          <view class="mini-button mini-button-primary" wx:if="{{item.canComplete && !readOnly}}" data-id="{{item.id}}" data-action="complete" catchtap="onActionTap">确认完成</view>
+          <view class="mini-button mini-button-danger" wx:if="{{item.canCancel && !readOnly}}" data-id="{{item.id}}" data-action="cancel" catchtap="onActionTap">{{item.status === 'PENDING_CONFIRMATION' ? '取消申请' : '取消预约'}}</view>
+          <view class="mini-button mini-button-plain" wx:if="{{item.canEnterConversation}}" data-id="{{item.id}}" catchtap="onEnterConversationTap">进入会话</view>
+        </view>
+        <view class="reservation-actions" wx:else>
+          <view class="acting-text">正在处理 {{actingAction === 'accept' ? '接受' : actingAction === 'reject' ? '拒绝' : actingAction === 'cancel' ? '取消' : '完成'}}…</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="list-footer" wx:if="{{loadingMore}}">正在加载更多…</view>
+    <view class="list-footer list-footer-error" wx:elif="{{loadMoreError}}" bindtap="onLoadMoreRetryTap">{{loadMoreError}} · 点击重试</view>
+    <view class="list-footer" wx:elif="{{!hasMore}}">已展示全部预约记录</view>
+  </block>
+</view>

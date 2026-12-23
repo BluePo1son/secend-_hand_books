@@ -1,0 +1,84 @@
+<view class="page-shell rd-shell">
+  <view class="rd-head">
+    <view class="rd-title">预约详情</view>
+    <view class="rd-link" bindtap="onViewReservationsTap">全部预约 ›</view>
+  </view>
+
+  <view class="rd-state" wx:if="{{loading}}">
+    <view class="rd-state-title">正在加载预约详情…</view>
+  </view>
+
+  <view class="rd-state" wx:elif="{{error}}">
+    <view class="rd-state-symbol">!</view>
+    <view class="rd-state-title">预约详情没有加载成功</view>
+    <view class="rd-state-copy">{{error}}</view>
+    <button class="primary-button" bindtap="onRetryTap">重新加载</button>
+    <button class="secondary-button rd-second-button" bindtap="onViewReservationsTap">返回我的预约</button>
+  </view>
+
+  <block wx:elif="{{item}}">
+    <view class="rd-banner rd-banner-error" wx:if="{{readOnly}}">账号已被封禁，仅可查看预约记录，不能执行预约操作。</view>
+    <view class="rd-banner {{feedbackKind === 'error' ? 'rd-banner-error' : 'rd-banner-success'}}" wx:if="{{feedback}}">{{feedback}}</view>
+    <view class="rd-banner rd-banner-overdue" wx:if="{{item.isOverdue}}">{{item.overdueText}}</view>
+
+    <view class="rd-card rd-status-card">
+      <view class="rd-status-row">
+        <text class="rd-status status-{{item.status}}">{{item.statusLabel}}</text>
+        <text class="rd-pending" wx:if="{{item.isPending}}">待卖家处理</text>
+      </view>
+      <view class="rd-hint">{{item.statusHint}}</view>
+      <view class="rd-tip" wx:if="{{item.isOverdue}}">待交易预约不会自动回售或失效，只有卖家确认完成或买卖任一方取消才改变状态。</view>
+    </view>
+
+    <view class="rd-card">
+      <view class="rd-listing">
+        <image class="rd-cover" src="{{item.listingCover}}" mode="aspectFill" />
+        <view class="rd-listing-main">
+          <view class="rd-book-title">{{item.listingTitle}}</view>
+          <view class="rd-book-author">{{item.listingAuthor}}</view>
+          <view class="rd-book-meta">
+            <text class="rd-price">{{item.listingPriceText}}</text>
+            <text class="rd-book-status">{{item.listingStatusLabel}}</text>
+          </view>
+        </view>
+        <view class="rd-link" wx:if="{{item.canOpenListing}}" bindtap="onOpenListingTap">查看书目</view>
+      </view>
+      <view class="rd-counterpart">
+        <image class="rd-avatar" src="{{item.counterpartAvatar}}" mode="aspectFill" />
+        <text>对方：{{item.counterpartName}}</text>
+      </view>
+    </view>
+
+    <view class="rd-card">
+      <view class="rd-row"><text class="rd-label">预约时段</text><text class="rd-value rd-strong">{{item.slotRangeText}}</text></view>
+      <view class="rd-row"><text class="rd-label">交易地点</text><text class="rd-value">{{item.locationName}}</text></view>
+      <view class="rd-row"><text class="rd-label">备注</text><text class="rd-value">{{item.noteText}}</text></view>
+      <view class="rd-row"><text class="rd-label">提交时间</text><text class="rd-value">{{item.createdAtText}}</text></view>
+      <view class="rd-row" wx:if="{{item.status === 'PENDING_CONFIRMATION'}}"><text class="rd-label">确认截止</text><text class="rd-value">{{item.confirmationDeadlineText}}</text></view>
+      <view class="rd-row"><text class="rd-label">状态更新</text><text class="rd-value">{{item.updatedAtText}}</text></view>
+    </view>
+
+    <view class="rd-card" wx:if="{{item.hasReason || item.status === 'COMPLETED' || item.status === 'CANCELLED'}}">
+      <view class="rd-section-title">处理记录</view>
+      <view class="rd-row" wx:if="{{item.respondedAtText !== '—'}}"><text class="rd-label">卖家处理</text><text class="rd-value">{{item.respondedAtText}}</text></view>
+      <view class="rd-row" wx:if="{{item.hasReason}}"><text class="rd-label">{{item.reasonLabel}}</text><text class="rd-value rd-reason">{{item.reasonText}}</text></view>
+      <view class="rd-row" wx:if="{{item.completedAtText !== '—'}}"><text class="rd-label">完成时间</text><text class="rd-value">{{item.completedAtText}}</text></view>
+      <view class="rd-row" wx:if="{{item.cancelledAtText !== '—'}}"><text class="rd-label">取消方 / 时间</text><text class="rd-value">{{item.cancelledByLabel}} · {{item.cancelledAtText}}</text></view>
+    </view>
+
+    <view class="rd-card rd-actions-card">
+      <view class="rd-section-title">可执行操作</view>
+      <view class="rd-actions" wx:if="{{!actingAction}}">
+        <view class="rd-action rd-action-primary" wx:if="{{item.canAccept && !readOnly}}" data-action="accept" bindtap="onActionTap">接受预约</view>
+        <view class="rd-action rd-action-danger" wx:if="{{item.canReject && !readOnly}}" data-action="reject" bindtap="onActionTap">拒绝预约</view>
+        <view class="rd-action rd-action-primary" wx:if="{{item.canComplete && !readOnly}}" data-action="complete" bindtap="onActionTap">确认完成交易</view>
+        <view class="rd-action rd-action-danger" wx:if="{{item.canCancel && !readOnly}}" data-action="cancel" bindtap="onActionTap">{{item.status === 'PENDING_CONFIRMATION' ? '取消申请' : '取消预约'}}</view>
+        <view class="rd-action rd-action-plain" wx:if="{{item.canEnterConversation}}" bindtap="onEnterConversationTap">进入会话</view>
+      </view>
+      <view class="rd-acting" wx:else>正在处理预约操作…</view>
+      <view class="rd-no-action" wx:if="{{!item.canEnterConversation && !item.canAccept && !item.canReject && !item.canCancel && !item.canComplete}}">当前服务端未授予可执行操作，仅可回看记录。</view>
+    </view>
+
+    <view class="rd-safety">请在校内公共地点当面验书；确认书况无误后再付款。平台不收取任何费用，请勿提前转账或支付定金。</view>
+  </block>
+</view>

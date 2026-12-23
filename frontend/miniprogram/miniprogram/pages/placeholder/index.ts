@@ -8,20 +8,6 @@ interface PlaceholderFeature {
 }
 
 const FEATURES: Record<string, PlaceholderFeature> = {
-  booking: {
-    title: '预约交易',
-    milestone: '预约与时段 · M4 后续开放',
-    description:
-      '预约创建、可选时段、地点选择与双方确认将在 M4 接入。当前不会读取可约时段或提交预约。',
-    notes: ['仅在线下校内公共地点当面验书交易', '平台不代收货款、不收定金', '不提供配送或在线支付'],
-  },
-  reservations: {
-    title: '我的预约',
-    milestone: '预约记录与处理 · M4 后续开放',
-    description:
-      '我发起的预约、我收到的预约及接受、拒绝、取消、完成等操作将在 M4 接入。当前不会请求预约数据。',
-    notes: ['预约状态以服务端为准', '待交易不会自动回售', '历史记录用于回看与对账'],
-  },
   report: {
     title: '举报与反馈',
     milestone: '举报与处置 · M4 后续开放',

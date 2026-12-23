@@ -147,6 +147,22 @@
   line-height: 1;
 }
 
+.menu-right {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.reservation-pending-badge {
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: #f3d8b3;
+  color: #7a4611;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+
 .future-badge {
   flex-shrink: 0;
   padding: 6rpx 14rpx;

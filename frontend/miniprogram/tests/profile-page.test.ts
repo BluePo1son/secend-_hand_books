@@ -80,8 +80,18 @@ beforeEach(async () => {
 
 describe('profile / verification summary page', () => {
   it('loads the current user through /me and exposes management/placeholder entries', async () => {
-    reply = (request) =>
-      request.success({ statusCode: 200, data: { data: buyer } });
+    reply = (request) => {
+      if (request.url.endsWith('/me')) {
+        request.success({ statusCode: 200, data: { data: buyer } });
+      } else if (request.url.includes('/me/reservations?role=seller&limit=1')) {
+        request.success({
+          statusCode: 200,
+          data: { data: { items: [], nextCursor: null }, meta: { role: 'seller', pendingCount: 2 } },
+        });
+      } else {
+        throw new Error(`Unexpected ${request.url}`);
+      }
+    };
     const page = createPage();
 
     await page.onShow();
@@ -94,6 +104,7 @@ describe('profile / verification summary page', () => {
       loading: false,
       error: '',
       banned: false,
+      pendingReservationCount: 2,
       userView: {
         nickname: '陈同学',
         avatar: '/assets/avatars/avatar_sun.png',
@@ -105,7 +116,7 @@ describe('profile / verification summary page', () => {
     page.onReservationsTap();
     expect(navigation).toEqual([
       'navigate:/pages/my-listings/index',
-      'navigate:/pages/placeholder/index?feature=reservations',
+      'navigate:/pages/reservations/index',
     ]);
   });
 

@@ -17,6 +17,8 @@ interface DetailData {
   canEdit: boolean;
   canManage: boolean;
   showFutureActions: boolean;
+  canBook: boolean;
+  bookingNotice: string;
   readOnly: boolean;
   statusNotice: string;
   actionFeedback: string;
@@ -33,7 +35,7 @@ interface DetailPageInstance {
   onManageEditTap(): void;
   onMyListingsTap(): void;
   onMessageTap(): Promise<void>;
-  onFutureActionTap(event: { currentTarget: { dataset: { feature?: string } } }): void;
+  onBookingTap(): void;
   onBackHomeTap(): void;
 }
 
@@ -129,7 +131,7 @@ function serveMe(user: PublicUser = buyer) {
 }
 
 describe('listing detail page', () => {
-  it('loads a real listing and shows labelled M3/M4 placeholders instead of fake buyer actions', async () => {
+  it('loads a real listing and exposes live message and booking actions for an eligible buyer', async () => {
     reply = (request) => {
       if (serveMe()(request)) return;
       expect(request.url).toBe('http://127.0.0.1:3000/api/v1/listings/listing-uuid-1');
@@ -147,6 +149,8 @@ describe('listing detail page', () => {
       canEdit: false,
       canManage: false,
       showFutureActions: true,
+      canBook: true,
+      bookingNotice: '',
       readOnly: false,
     });
     expect(page.data.listing).toMatchObject({
@@ -157,8 +161,8 @@ describe('listing detail page', () => {
       completedDeals: 0,
     });
 
-    page.onFutureActionTap({ currentTarget: { dataset: { feature: 'booking' } } });
-    expect(navigation).toEqual(['navigate:/pages/placeholder/index?feature=booking']);
+    page.onBookingTap();
+    expect(navigation).toEqual(['navigate:/pages/booking/index?id=listing-uuid-1']);
   });
 
   it('shows management entry points on the seller’s own listing', async () => {
@@ -179,6 +183,8 @@ describe('listing detail page', () => {
       canEdit: true,
       canManage: true,
       showFutureActions: false,
+      canBook: false,
+      bookingNotice: '这是你发布的书目，不能预约自己的书。',
     });
     page.onManageEditTap();
     page.onMyListingsTap();

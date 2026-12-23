@@ -27,6 +27,8 @@ interface DetailData {
   canEdit: boolean;
   canManage: boolean;
   showFutureActions: boolean;
+  canBook: boolean;
+  bookingNotice: string;
   readOnly: boolean;
   statusNotice: string;
   loadToken: number;
@@ -43,7 +45,7 @@ interface DetailMethods {
   onManageEditTap(): void;
   onMyListingsTap(): void;
   onMessageTap(): Promise<void>;
-  onFutureActionTap(event: { currentTarget: { dataset: { feature?: string } } }): void;
+  onBookingTap(): void;
   onBackHomeTap(): void;
 }
 
@@ -73,6 +75,8 @@ Page<DetailData, DetailMethods>({
     canEdit: false,
     canManage: false,
     showFutureActions: false,
+    canBook: false,
+    bookingNotice: '',
     readOnly: false,
     statusNotice: '',
     loadToken: 0,
@@ -134,6 +138,19 @@ Page<DetailData, DetailMethods>({
         isOwner && active && (listing.status === 'ON_SALE' || listing.status === 'DELISTED');
       const canManage = isOwner && active;
       const view = toListingDetailView(listing);
+      let bookingNotice = '';
+      if (user?.status === 'BANNED') {
+        bookingNotice = '账号已被封禁，无法预约交易。';
+      } else if (isOwner) {
+        bookingNotice = '这是你发布的书目，不能预约自己的书。';
+      } else if (listing.status === 'RESERVATION_PENDING') {
+        bookingNotice = '当前书目为预约中，已有待确认预约，暂不可再次预约。';
+      } else if (listing.status === 'RESERVED') {
+        bookingNotice = '当前书目为已预约（待交易），暂不可再次预约。';
+      } else if (listing.status !== 'ON_SALE') {
+        bookingNotice = `当前书目为「${view.statusLabel}」，暂不可预约。`;
+      }
+      const canBook = !isOwner && active && listing.status === 'ON_SALE';
       this.setData({
         listing: view,
         loading: false,
@@ -141,7 +158,9 @@ Page<DetailData, DetailMethods>({
         isOwner,
         canEdit,
         canManage,
-        showFutureActions: !isOwner && active && listing.status === 'ON_SALE',
+        showFutureActions: canBook,
+        canBook,
+        bookingNotice,
         readOnly: user?.status === 'BANNED',
         statusNotice: listing.status === 'ON_SALE' ? '' : `当前书目状态：${view.statusLabel}`,
       });
@@ -166,6 +185,8 @@ Page<DetailData, DetailMethods>({
         canEdit: false,
         canManage: false,
         showFutureActions: false,
+        canBook: false,
+        bookingNotice: '',
         error: formatApiError(error, '书目详情加载失败，请稍后重试'),
       });
     }
@@ -262,12 +283,14 @@ Page<DetailData, DetailMethods>({
     }
   },
 
-  onFutureActionTap(event) {
-    const feature = event.currentTarget.dataset.feature;
-    if (!feature) {
+  onBookingTap() {
+    if (!this.data.canBook || !this.data.listingId) {
+      this.setData({
+        actionFeedback: this.data.bookingNotice || '当前书目或账号暂不可预约交易。',
+      });
       return;
     }
-    wx.navigateTo({ url: `/pages/placeholder/index?feature=${encodeURIComponent(feature)}` });
+    wx.navigateTo({ url: `/pages/booking/index?id=${encodeURIComponent(this.data.listingId)}` });
   },
 
   onBackHomeTap() {

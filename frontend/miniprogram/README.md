@@ -1,4 +1,4 @@
-# 学生端 · 原生微信小程序（M3 前端演示）
+# 学生端 · 原生微信小程序（M4A 预约交易闭环）
 
 当前为可联调的真实后端演示：fake 登录、本机会话恢复、认证拦截/邀请码兑换、四分类真实书目、详情、发布幂等、我的发布（编辑/下架/重新上架）、个人与认证状态、登录/认证后的安全深链回跳；M3 已接入真实书名搜索与本地搜索历史、详情留言入口、会话列表/总未读 Tab 角标、聊天增量轮询、文字消息幂等发送、已读游标与只读预约卡片展示。M4 预约创建/处置/申诉等仍只做明确标注的静态占位，不请求不存在的业务接口；直达这些页面仍会先经过登录/认证守卫。真实 `wx.login`、真实内容安全、订阅消息/长连接与真机域名不在 M3 范围，本工程不会伪造这些能力。
 
@@ -58,7 +58,10 @@ pnpm test
 | `pages/profile/index` | 个人摘要、认证标识、只读封禁态、退出 | `GET /me`、`POST /auth/logout` |
 | `pages/messages/index` | 真实会话列表、对方/书目摘要/未读、分页、下拉与返回刷新、消息 Tab 总未读角标 | `GET /conversations?cursor=&limit=20`（使用 `meta.totalUnread`） |
 | `pages/chat/index` | 历史消息补齐、前台增量轮询、文字发送/重试、已读上报、只读/封禁态、只读预约卡片 | `GET /conversations/:id/entries`、`POST /conversations/:id/messages`、`POST /conversations/:id/read` |
-| `pages/placeholder/index` | 预约/处置/申诉等 M4 静态占位 | **不发业务请求**；`onShow` 先经认证守卫（可能需要 `GET /me`） |
+| `pages/booking/index` | 真实预约表单：服务端时段/启用地点、校验、持久化幂等提交 | `GET /config/booking`、`GET /locations`、`POST /listings/:id/reservations` |
+| `pages/reservations/index` | 我的预约双视图、待确认置顶与待处理数、操作与逾期/原因 | `GET /me/reservations?role=buyer\|seller`、`POST /reservations/:id/{accept,reject,cancel,complete}` |
+| `pages/reservation-detail/index` | 预约详情、按服务端权限操作、同一会话入口 | `GET /reservations/:id`、`POST /reservations/:id/{accept,cancel,reject,complete}` |
+| `pages/placeholder/index` | M4B 举报/处置/申诉占位（预约与我的预约已真实接入） | **不发业务请求**；`onShow` 先经认证守卫（可能需要 `GET /me`） |
 
 ### 发布幂等约定
 
@@ -80,7 +83,17 @@ pnpm test
 - **旧 token 的 401**：API client 仅在响应为 `AUTH_INVALID_SESSION/AUTH_REQUIRED` 且存储中的当前 token 仍等于该请求实际携带的 token 时才清除登录态并标记本次请求使会话失效；旧账号/旧代次的 401 不会清掉新登录 token，也不会让页面误跳登录。迟到的旧 logout 同样不会移除新 token。当前活跃代次的 401 仍会清会话、角标与缓存并回登录页。
 - **只读预约卡片**：`RESERVATION_CARD` 仅以居中只读卡片展示服务端 `cardSnapshot`（时间、地点、备注、状态）；缺失/非法快照显示只读占位，不提供编辑、删除或发送卡片入口。脚注固定为通用说明“本卡片为提交时快照，当前状态以顶部书目状态与我的预约为准，不可编辑或删除”，M4 真实卡片出现后仍适用。M3 后端不产生真实预约卡片，前端用对接说明固定契约夹具测试，真实卡片写入等待 M4。
 
+### M4A 预约交易闭环约定
+
+- **真实入口**：详情“预约交易”仅对已认证、未封禁、非卖家且在售可点；卖家/封禁/下架/预约中/已预约/已售等显示禁用原因。未认证沿用详情安全深链，认证后回目标详情，不自动提交。预约页只使用 `GET /config/booking` 的 `slots[].start/end` 与 `GET /locations` 的启用地点，只提交 `{slotStart, locationId, note?}`，不提交/派生 `slotEnd` 或时长；备注 trim 后 0–100 Unicode 字，固定显示合同安全提示；空时段/空地点/错误均有独立状态与重试。
+- **预约幂等**：新意图生成 UUID 放 `Idempotency-Key`，按用户持久化在 `shuxiang.reservation.pending.<userId>`；超时/网络/5xx（含内容安全 503）保留原填写与同一 key，重开页面/重建 manager 后原样重试复用同 key；明确 2xx/4xx 清理；切换账号/退出清旧用户待确认。`409 RESERVATION_CONFLICT` 显示“手慢了，该书已被预约”并刷新详情/时段；时段、地点、幂等冲突等按 error.code 展示并保留 requestId。
+- **我的预约**：`pages/reservations` 提供“我发起的/我收到的”；卖家家视图用服务端排序（待确认置顶）及 `meta.pendingCount` 显示待处理数量；“我的”入口也显示卖家待确认数。每项展示书目、对方公开摘要、时段/地点/备注、状态更新时间、原因、服务端 `isOverdue` 文案。接受/拒绝/取消/完成只按服务端 `actions` 显示并在控制器二次校验；拒绝/取消可选 0–100 字原因并二次确认，完成不可逆二次确认；`409 INVALID_STATE_TRANSITION` 刷新最新记录，封禁/401/429/503 按码处理。`isOverdue` 只依服务端，不按本机时间推导、不自动回售；完成后不可取消或再次操作。
+- **会话与真实卡片**：预约成功原子生成/复用唯一 `conversationId` 与真实 `RESERVATION_CARD`；列表/详情“进入会话”直接使用返回的同一 ID，不新建会话。聊天沿用 M3 轮询/只读组件/顶部书目实时状态/只读输入区；卡片仍为提交时快照，不可编辑/删除/发卡。金额整数分只经 `formatPrice`；时间 ISO 转 Asia/Shanghai；所有预约页面校验 token/用户/页面代次，忽略旧账号或隐藏卸载后的迟到响应，当前有效 401 仍清会话回登录。
+- **范围**：M4B 举报/处置/申诉/运营治理仍未实现，对应占位继续保留并明确标注。M4A 预约真实联调运行 `LIVE_M4=1 pnpm exec vitest run tests/live-m4.test.ts`：创建两个一次性认证学生、两条 `M4A联调预约 ...` 测试书，走直接预约/唯一会话与卡片/幂等重放与冲突/接受/完成/完成后拒绝取消/另一本拒绝恢复在售；主流程书目最终 SOLD，拒绝分支恢复 ON_SALE 并保留在本地开发库，不直接改库。
+
 ## 手动验收步骤（微信开发者工具）
+
+**M4A 增补手动验收**：① 买家在非本人 ON_SALE 详情进入预约页，确认只显示服务端返回日期/时段与启用地点；不选时段/地点或备注 101 字时按钮禁用并提示；提交 Network 为 POST `/listings/:id/reservations`，头有 UUID `Idempotency-Key`，body 只有 `slotStart/locationId/note`，无 `slotEnd/durationMinutes`。② 断网/阻断提交后保留表单与待确认提示，重开页面恢复原选择，重试头仍是同一 key；换账号不应恢复上一用户待确认。③ 成功后跳预约详情，书目从首页/搜索消失；卖家“我的”显示待确认数量、消息列表出现同一会话与真实只读预约卡片且未读增加；进入会话应复用同一 conversationId，卖家可发首条文字。④ 卖家“我的预约→我收到的”待确认置顶并显示待处理数；接受→待交易、拒绝/买家或卖家取消→已取消并恢复在售、仅卖家可确认完成→已完成/已售出且按钮全部消失；拒绝/取消有二次确认与可选原因，完成后不可再取消。⑤ 对同一在售书被抢先后提交应显示“手慢了，该书已被预约”并刷新不可预约；逾期提示只信服务端 isOverdue；M4B 占位不得请求举报/审计。默认 fake 内容安全无法真实触发违规 503、后台到期任务也无法用本机时钟直接验证，均由自动化/真实后端测试覆盖，不为此改库。**旧 M3 章节中“预约交易/我的预约/真实卡片待 M4”的说明不再适用，以本节为准。**
 
 自动化只能证明 TS 逻辑与 mock `wx` 行为；以下原生渲染/交互需要你手动确认：
 

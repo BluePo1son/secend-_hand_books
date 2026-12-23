@@ -9,6 +9,9 @@
     "pages/messages/index",
     "pages/profile/index",
     "pages/detail/index",
+    "pages/booking/index",
+    "pages/reservations/index",
+    "pages/reservation-detail/index",
     "pages/listing-edit/index",
     "pages/my-listings/index",
     "pages/placeholder/index"

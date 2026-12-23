@@ -202,4 +202,70 @@ describe('miniprogram domain API service', () => {
       data: { lastReadEntryId: bigId },
     });
   });
+
+  it('calls M4A booking/location/reservation endpoints with server slotStart only and Idempotency-Key', async () => {
+    const { api, transport } = setup();
+    const listSetup = setup({
+      data: { items: [], nextCursor: 'next-res' },
+      meta: { role: 'seller', pendingCount: 3 },
+    });
+    const locationsSetup = setup({
+      data: {
+        items: [
+          { id: 'loc-1', name: '图书馆门口', enabled: true, sortOrder: 1 },
+          { id: 'loc-2', name: '已停用地点', enabled: false, sortOrder: 2 },
+        ],
+      },
+    });
+
+    await api.getBookingConfig();
+    expect(transport.mock.calls[0][0]).toMatchObject({
+      method: 'GET',
+      url: `${baseUrl}/config/booking`,
+      headers: { Authorization: 'Bearer bearer-test' },
+    });
+    await expect(locationsSetup.api.listBookingLocations()).resolves.toHaveLength(1);
+    expect(locationsSetup.transport.mock.calls[0][0].url).toBe(`${baseUrl}/locations`);
+
+    await api.createReservation(
+      'listing-1',
+      { slotStart: '2026-12-24T11:00:00.000Z', locationId: 'loc-1', note: '  请带上册  ' },
+      'reservation-uuid-key',
+    );
+    expect(transport.mock.calls[1][0]).toMatchObject({
+      method: 'POST',
+      url: `${baseUrl}/listings/listing-1/reservations`,
+      headers: { Authorization: 'Bearer bearer-test', 'Idempotency-Key': 'reservation-uuid-key' },
+      data: { slotStart: '2026-12-24T11:00:00.000Z', locationId: 'loc-1', note: '请带上册' },
+    });
+    expect(transport.mock.calls[1][0].data).not.toHaveProperty('slotEnd');
+    expect(transport.mock.calls[1][0].data).not.toHaveProperty('durationMinutes');
+
+    await expect(listSetup.api.listMyReservations('seller', 'cursor+/==', 20)).resolves.toMatchObject({
+      nextCursor: 'next-res',
+      role: 'seller',
+      pendingCount: 3,
+    });
+    expect(listSetup.transport.mock.calls[0][0].url).toBe(
+      `${baseUrl}/me/reservations?role=seller&cursor=cursor%2B%2F%3D%3D&limit=20`,
+    );
+    await api.getReservation('reservation-1');
+    await api.acceptReservation('reservation-1');
+    await api.rejectReservation('reservation-1', '  时间不合适  ');
+    await api.cancelReservation('reservation-1', '   ');
+    await api.completeReservation('reservation-1');
+    const writes = transport.mock.calls.slice(2).map((call) => call[0]);
+    expect(writes.map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET ${baseUrl}/reservations/reservation-1`,
+      `POST ${baseUrl}/reservations/reservation-1/accept`,
+      `POST ${baseUrl}/reservations/reservation-1/reject`,
+      `POST ${baseUrl}/reservations/reservation-1/cancel`,
+      `POST ${baseUrl}/reservations/reservation-1/complete`,
+    ]);
+    expect(writes[1]).not.toHaveProperty('data');
+    expect(writes[2].data).toEqual({ reason: '时间不合适' });
+    expect(writes[3]).not.toHaveProperty('data');
+    expect(writes[4]).not.toHaveProperty('data');
+    expect(writes.every((call) => (call.method as string) !== 'PATCH')).toBe(true);
+  });
 });

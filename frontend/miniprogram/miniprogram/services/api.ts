@@ -98,6 +98,105 @@ export interface MarkReadResult {
   unreadCount: number;
 }
 
+export interface BookingSlot {
+  start: string;
+  end: string;
+}
+
+export interface BookingConfig {
+  bookingDays: number;
+  slotMinutes: number;
+  dayStart: string;
+  dayEnd: string;
+  pendingTtlHours: number;
+  timezone: string;
+  generatedAt: string;
+  slots: BookingSlot[];
+}
+
+export interface BookingLocation {
+  id: string;
+  name: string;
+  enabled: boolean;
+  sortOrder: number;
+}
+
+export type ReservationStatus =
+  | 'PENDING_CONFIRMATION'
+  | 'CONFIRMED'
+  | 'COMPLETED'
+  | 'REJECTED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export type ReservationRole = 'buyer' | 'seller';
+export type ReservationCancelActor = 'BUYER' | 'SELLER' | 'PLATFORM';
+
+export interface ReservationActions {
+  canAccept: boolean;
+  canReject: boolean;
+  canCancel: boolean;
+  canComplete: boolean;
+}
+
+export interface ReservationView {
+  id: string;
+  listingId: string;
+  buyerId: string;
+  sellerId: string;
+  status: ReservationStatus;
+  slotStart: string;
+  slotEnd: string;
+  locationId: string;
+  locationNameSnapshot: string;
+  note: string;
+  confirmationDeadline: string;
+  respondedAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  cancelledBy: ReservationCancelActor | null;
+  cancelReason: string | null;
+  rejectReason: string | null;
+  isOverdue: boolean;
+  createdAt: string;
+  updatedAt: string;
+  listing: {
+    id: string;
+    title: string;
+    author: string;
+    priceCents: number;
+    status: ListingStatus;
+    coverPlaceholder: string;
+  };
+  counterpart: {
+    id: string;
+    nickname: string;
+    avatarKey: string;
+  };
+  conversationId: string | null;
+  canEnterConversation: boolean;
+  actions: ReservationActions;
+}
+
+export interface CreateReservationInput {
+  slotStart: string;
+  locationId: string;
+  note?: string;
+}
+
+export interface CreateReservationResult {
+  reservation: ReservationView;
+  conversationId: string;
+  cardEntryId: string;
+}
+
+export interface MyReservationsResult {
+  items: ReservationView[];
+  nextCursor: string | null;
+  role: ReservationRole;
+  pendingCount: number;
+}
+
 export type VerificationDriver = 'invite' | 'manual' | 'fake' | string;
 export type VerificationMethod = 'INVITE' | 'MANUAL' | 'FAKE';
 
@@ -189,6 +288,15 @@ function listingPath(id: string): string {
 
 function conversationPath(id: string): string {
   return `/conversations/${encodeURIComponent(id)}`;
+}
+
+function reservationPath(id: string): string {
+  return `/reservations/${encodeURIComponent(id)}`;
+}
+
+function optionalReason(reason?: string): { reason: string } | undefined {
+  const trimmed = reason?.trim();
+  return trimmed ? { reason: trimmed } : undefined;
 }
 
 export function createApiService(client: ApiClient) {
@@ -324,6 +432,86 @@ export function createApiService(client: ApiClient) {
         auth: true,
         data: { lastReadEntryId },
       });
+    },
+
+    getBookingConfig(): Promise<BookingConfig> {
+      return request<BookingConfig>('GET', '/config/booking', { auth: true });
+    },
+
+    async listBookingLocations(): Promise<BookingLocation[]> {
+      const result = await request<{ items: BookingLocation[] }>('GET', '/locations', { auth: true });
+      return result.items.filter((location) => location.enabled === true);
+    },
+
+    createReservation(
+      listingId: string,
+      input: CreateReservationInput,
+      idempotencyKey: string,
+    ): Promise<CreateReservationResult> {
+      const data: { slotStart: string; locationId: string; note?: string } = {
+        slotStart: input.slotStart,
+        locationId: input.locationId,
+      };
+      const trimmedNote = input.note?.trim();
+      if (trimmedNote) {
+        data.note = trimmedNote;
+      }
+      return request<CreateReservationResult>(
+        'POST',
+        `${listingPath(listingId)}/reservations`,
+        {
+          auth: true,
+          data,
+          headers: { 'Idempotency-Key': idempotencyKey },
+        },
+      );
+    },
+
+    async listMyReservations(
+      role: ReservationRole,
+      cursor?: string,
+      limit = 20,
+    ): Promise<MyReservationsResult> {
+      const path = pagePath('/me/reservations', { role, cursor, limit });
+      const result = await client.requestWithMeta<
+        PageResult<ReservationView>,
+        { role?: ReservationRole; pendingCount?: number } | undefined
+      >('GET', path, { auth: true });
+      return {
+        items: result.data.items,
+        nextCursor: result.data.nextCursor,
+        role: result.meta?.role === 'seller' ? 'seller' : 'buyer',
+        pendingCount:
+          typeof result.meta?.pendingCount === 'number' ? result.meta.pendingCount : 0,
+      };
+    },
+
+    getReservation(id: string): Promise<ReservationView> {
+      return request<ReservationView>('GET', reservationPath(id), { auth: true });
+    },
+
+    acceptReservation(id: string): Promise<ReservationView> {
+      return request<ReservationView>('POST', `${reservationPath(id)}/accept`, { auth: true });
+    },
+
+    rejectReservation(id: string, reason?: string): Promise<ReservationView> {
+      const data = optionalReason(reason);
+      return request<ReservationView>('POST', `${reservationPath(id)}/reject`, {
+        auth: true,
+        ...(data ? { data } : {}),
+      });
+    },
+
+    cancelReservation(id: string, reason?: string): Promise<ReservationView> {
+      const data = optionalReason(reason);
+      return request<ReservationView>('POST', `${reservationPath(id)}/cancel`, {
+        auth: true,
+        ...(data ? { data } : {}),
+      });
+    },
+
+    completeReservation(id: string): Promise<ReservationView> {
+      return request<ReservationView>('POST', `${reservationPath(id)}/complete`, { auth: true });
     },
   };
 }

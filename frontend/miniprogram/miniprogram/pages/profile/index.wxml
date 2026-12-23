@@ -39,9 +39,12 @@
       <view class="menu-row" bindtap="onReservationsTap">
         <view>
           <view class="menu-title">我的预约</view>
-          <view class="menu-subtitle">预约记录与处理将在 M4 接入</view>
+          <view class="menu-subtitle">我发起的 / 我收到的预约与处理</view>
         </view>
-        <text class="future-badge">后续开放 · M4</text>
+        <view class="menu-right">
+          <text class="reservation-pending-badge" wx:if="{{pendingReservationCount > 0}}">{{pendingReservationCount}} 个预约待确认</text>
+          <text class="menu-arrow">›</text>
+        </view>
       </view>
       <view class="menu-row" bindtap="onAppealsTap">
         <view>
