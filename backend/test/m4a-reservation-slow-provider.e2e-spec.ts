@@ -21,6 +21,7 @@ describe('M4A reservation creation with a single DB connection and a slow conten
   let buyerId = '';
   let sellerToken = '';
   let buyerToken = '';
+  let locationId = '';
 
   beforeAll(async () => {
     previousDatabaseUrl = process.env.DATABASE_URL;
@@ -56,6 +57,12 @@ describe('M4A reservation creation with a single DB connection and a slow conten
       where: { id: { in: [sellerId, buyerId] } },
       data: { campusVerificationStatus: 'VERIFIED', verifiedAt: new Date() },
     });
+    // Fresh CI databases run migrations only (no seed), so create an isolated enabled location fixture.
+    const location = await prisma.location.create({
+      data: { name: `M4A慢检测地点 ${suffix}`, enabled: true, sortOrder: 9999 },
+      select: { id: true },
+    });
+    locationId = location.id;
     const listing = await prisma.listing.create({
       data: {
         sellerId,
@@ -96,6 +103,7 @@ describe('M4A reservation creation with a single DB connection and a slow conten
     await prisma.auditLog.deleteMany({ where: { targetType: 'RESERVATION', targetId: { in: reservations.map((item) => item.id) } } });
     await prisma.userSession.deleteMany({ where: { userId: { in: [buyerId, sellerId] } } });
     await prisma.user.deleteMany({ where: { id: { in: [buyerId, sellerId] } } });
+    await prisma.location.deleteMany({ where: { id: locationId } });
     await app.close();
     process.env.DATABASE_URL = previousDatabaseUrl;
   });
@@ -106,11 +114,6 @@ describe('M4A reservation creation with a single DB connection and a slow conten
       .set('Authorization', `Bearer ${buyerToken}`)
       .expect(200);
     const slot = config.body.data.slots[0] as { start: string; end: string };
-    const locations = await request(app.getHttpServer())
-      .get('/api/v1/locations')
-      .set('Authorization', `Bearer ${buyerToken}`)
-      .expect(200);
-    const locationId = locations.body.data.items[0].id as string;
     const listingId = listingIds[0];
     const key = randomUUID();
     const payload = { slotStart: slot.start, locationId, note: '慢内容检测下仍应成功且只落一笔。' };
