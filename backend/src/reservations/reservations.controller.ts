@@ -18,6 +18,7 @@ import { VerifiedGuard } from '../common/guards/verified.guard';
 import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
 import { RateLimit } from '../common/rate-limit/rate-limit.types';
 import { CreateReservationDto } from './dto/create-reservation.dto';
+import { EmptyActionDto } from './dto/empty-action.dto';
 import { ListMyReservationsDto } from './dto/list-my-reservations.dto';
 import { ReservationReasonDto } from './dto/reservation-reason.dto';
 import { ReservationsService } from './reservations.service';
@@ -63,6 +64,7 @@ export class ReservationsController {
   async accept(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Req() request: AuthenticatedRequest,
+    @Body() _body?: EmptyActionDto,
   ) {
     return this.reservations.accept(id, request.user);
   }
@@ -98,6 +100,7 @@ export class ReservationsController {
   async complete(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Req() request: AuthenticatedRequest,
+    @Body() _body?: EmptyActionDto,
   ) {
     return this.reservations.complete(id, request.user);
   }

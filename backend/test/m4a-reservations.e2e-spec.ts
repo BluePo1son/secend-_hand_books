@@ -574,6 +574,52 @@ describe('M4A reservations (real PostgreSQL e2e)', () => {
     expect(replayAfterAccept.body.data.reservation.status).toBe('PENDING_CONFIRMATION');
   });
 
+  it('A3/T-04 concurrent same-key same-payload requests both replay 201 without a false conflict or 503', async () => {
+    const listingId = await createListing('同键同载荷并发');
+    const slot = await pickSlot();
+    const key = randomUUID();
+    const body = { slotStart: slot.start, locationId: enabledLocationId, note: '并发同键必须等待并重放' };
+    const callsBefore = contentProvider.checkText.mock.calls.length;
+    let providerStarted!: () => void;
+    let releaseProvider!: () => void;
+    const started = new Promise<void>((resolve) => {
+      providerStarted = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseProvider = resolve;
+    });
+    contentProvider.checkText
+      .mockImplementationOnce(async () => {
+        providerStarted();
+        await gate;
+      })
+      .mockImplementationOnce(async () => {
+        throw new Error('second provider call must not happen after first request commits');
+      });
+    try {
+      const firstPromise = postReservation(listingId, buyerA.token, body, key).then((response) => response);
+      await started;
+      const secondPromise = postReservation(listingId, buyerA.token, body, key).then((response) => response);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      releaseProvider();
+      const [first, second] = await Promise.all([firstPromise, secondPromise]);
+      expect(first.status).toBe(201);
+      expect(second.status).toBe(201);
+      expect(second.body).toEqual(first.body);
+      expect(await prisma.reservation.count({ where: { listingId } })).toBe(1);
+      expect(await prisma.conversationEntry.count({ where: { kind: 'RESERVATION_CARD', reservationId: first.body.data.reservation.id } })).toBe(1);
+      expect(contentProvider.checkText.mock.calls.length - callsBefore).toBe(1);
+    } finally {
+      releaseProvider();
+      contentProvider.checkText.mockReset();
+      contentProvider.checkText.mockImplementation(async () => {
+        if (failContent) {
+          throw new Error('injected content provider outage');
+        }
+      });
+    }
+  });
+
   it('A3/A5 idempotency expiry is treated as new and batched cleanup deletes only expired rows', async () => {
     const listingId = await createListing('幂等过期重提');
     const first = await createReservation(listingId, buyerA);
@@ -638,6 +684,14 @@ describe('M4A reservations (real PostgreSQL e2e)', () => {
     const created = await createReservation(listingId, buyerA);
     expect(created.response.status).toBe(201);
     const id = created.reservationId;
+
+    const forgedAccept = await request(app.getHttpServer())
+      .post(`/api/v1/reservations/${id}/accept`)
+      .set('Authorization', `Bearer ${seller.token}`)
+      .send({ status: 'CONFIRMED', sellerId: seller.id })
+      .expect(400);
+    expect(forgedAccept.body.error).toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect((await expectedReservation(id)).status).toBe('PENDING_CONFIRMATION');
 
     const buyerAccept = await request(app.getHttpServer())
       .post(`/api/v1/reservations/${id}/accept`)
@@ -1019,6 +1073,35 @@ describe('M4A reservations (real PostgreSQL e2e)', () => {
       });
       expect(audits).toBe(1);
     }
+  });
+
+  it('A4 seller list puts live pending first and effective EXPIRED after it, with pendingCount excluding due stored-pending', async () => {
+    const liveListing = await createListing('卖家列表待确认置顶');
+    const dueListing = await createListing('卖家列表已到期未清理');
+    const live = await createReservation(liveListing, buyerA);
+    const due = await createReservation(dueListing, buyerB);
+    expect(live.response.status).toBe(201);
+    expect(due.response.status).toBe(201);
+    await prisma.reservation.update({
+      where: { id: due.reservationId },
+      data: { confirmationDeadline: new Date(Date.now() - 1_000) },
+    });
+    const list = await request(app.getHttpServer())
+      .get('/api/v1/me/reservations?role=seller&limit=50')
+      .set('Authorization', `Bearer ${seller.token}`)
+      .expect(200);
+    const items = list.body.data.items as Array<{ id: string; status: string }>;
+    const liveIndex = items.findIndex((item) => item.id === live.reservationId);
+    const dueIndex = items.findIndex((item) => item.id === due.reservationId);
+    expect(liveIndex).toBeGreaterThanOrEqual(0);
+    expect(dueIndex).toBeGreaterThanOrEqual(0);
+    expect(liveIndex).toBeLessThan(dueIndex);
+    expect(items.find((item) => item.id === due.reservationId)?.status).toBe('EXPIRED');
+    const expectedPending = await prisma.reservation.count({
+      where: { sellerId: seller.id, status: 'PENDING_CONFIRMATION', confirmationDeadline: { gt: new Date() } },
+    });
+    expect(list.body.meta).toMatchObject({ role: 'seller', pendingCount: expectedPending });
+    expect((await expectedReservation(due.reservationId)).status).toBe('PENDING_CONFIRMATION');
   });
 
   it('A5 scheduler advisory lock excludes overlap and a single candidate failure does not block the batch', async () => {

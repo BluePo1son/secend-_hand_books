@@ -318,7 +318,7 @@ export class ReservationsService {
     const ownerColumn = query.role === 'buyer' ? Prisma.sql`r.buyer_id` : Prisma.sql`r.seller_id`;
     const bucketSql =
       query.role === 'seller'
-        ? Prisma.sql`CASE WHEN r.status = 'PENDING_CONFIRMATION' THEN 0 ELSE 1 END`
+        ? Prisma.sql`CASE WHEN r.status = 'PENDING_CONFIRMATION' AND r.confirmation_deadline > ${now} THEN 0 ELSE 1 END`
         : Prisma.sql`(SELECT 0)`;
     const cursorFilter = cursor
       ? Prisma.sql`AND (
@@ -549,24 +549,11 @@ export class ReservationsService {
     if (quickReplay) {
       return quickReplay;
     }
-    // Business validation happens before external content safety; invalid requests never call the provider.
-    await this.validateCreateInput(actor, listingId, parsed, new Date(), this.prisma);
-    if (parsed.note) {
-      try {
-        await this.contentSecurity.checkText({
-          scene: 'reservation_note',
-          openid: actor.openid,
-          text: parsed.note,
-        });
-      } catch {
-        throw new ServiceUnavailableException({
-          code: 'CONTENT_SECURITY_UNAVAILABLE',
-          message: '内容安全服务暂时不可用，请稍后重试',
-        });
-      }
-    }
     const ttlHours = this.config.get<number>('IDEMPOTENCY_TTL_HOURS') ?? 24;
     return this.prisma.$transaction(async (tx) => {
+      // Serialize all work for the same user+key before any fail-fast validation or content call.
+      // A concurrent retry therefore waits, then replays the committed 201 instead of observing
+      // the winner's intermediate state or a provider outage.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${actor.id}:${RESERVATION_CREATE_SCOPE}:${idempotencyKey}`}))`;
       const lockNow = new Date();
       const replay = await this.existingIdempotency(tx, actor.id, idempotencyKey, requestHash, lockNow);
@@ -580,13 +567,33 @@ export class ReservationsService {
       if (expired && expired.expiresAt.getTime() <= lockNow.getTime()) {
         await tx.idempotencyRecord.delete({ where: { id: expired.id } });
       }
+      const settings = await this.catalog.getBookingSettingsWith(tx);
+      const preRows = await tx.$queryRaw<Array<{ now: Date }>>`
+        SELECT date_trunc('milliseconds', clock_timestamp()) AS now
+      `;
+      // Validate before external detection so invalid/read-only requests never call the provider.
+      await this.validateCreateInput(actor, listingId, parsed, preRows[0].now, tx, settings);
+      if (parsed.note) {
+        try {
+          await this.contentSecurity.checkText({
+            scene: 'reservation_note',
+            openid: actor.openid,
+            text: parsed.note,
+          });
+        } catch {
+          throw new ServiceUnavailableException({
+            code: 'CONTENT_SECURITY_UNAVAILABLE',
+            message: '内容安全服务暂时不可用，请稍后重试',
+          });
+        }
+      }
       await tx.$queryRaw`SELECT id FROM listings WHERE id = ${listingId}::uuid FOR UPDATE`;
       const nowRows = await tx.$queryRaw<Array<{ now: Date }>>`
         SELECT date_trunc('milliseconds', clock_timestamp()) AS now
       `;
       const dbNow = nowRows[0].now;
-      const settings = await this.catalog.getBookingSettingsWith(tx);
-      const valid = await this.validateCreateInput(actor, listingId, parsed, dbNow, tx, settings);
+      const lockedSettings = await this.catalog.getBookingSettingsWith(tx);
+      const valid = await this.validateCreateInput(actor, listingId, parsed, dbNow, tx, lockedSettings);
       const reservation = await tx.reservation.create({
         data: {
           listingId,
@@ -734,10 +741,7 @@ export class ReservationsService {
     if (!this.canActOnStored(action, preRole, preflight.status)) {
       await this.conflictWithLatest(id, actor.id, '当前预约状态不允许此操作');
     }
-    const duePendingWillExpire =
-      preflight.status === 'PENDING_CONFIRMATION' &&
-      preflight.confirmationDeadline.getTime() <= Date.now();
-    if (reason && !duePendingWillExpire) {
+    if (reason) {
       try {
         await this.contentSecurity.checkText({
           scene: 'reservation_reason',
@@ -965,38 +969,34 @@ export class ReservationsService {
     return this.prisma.$transaction(
       async (lockTx) => {
         const locks = await lockTx.$queryRaw<Array<{ acquired: boolean }>>`
-          SELECT pg_try_advisory_lock(${EXPIRY_LOCK_KEY}::bigint) AS acquired
+          SELECT pg_try_advisory_xact_lock(${EXPIRY_LOCK_KEY}::bigint) AS acquired
         `;
         if (!locks[0]?.acquired) {
           return { acquired: false, candidates: 0, expired: 0, failed: 0 };
         }
-        try {
-          const candidates = await lockTx.$queryRaw<Array<{ id: string; listingId: string }>>`
-            SELECT id, listing_id AS "listingId"
-            FROM reservations
-            WHERE status = 'PENDING_CONFIRMATION'
-              AND confirmation_deadline <= ${now}
-            ORDER BY confirmation_deadline ASC, id ASC
-            LIMIT ${batchSize}
-          `;
-          let expired = 0;
-          let failed = 0;
-          for (const candidate of candidates) {
-            try {
-              if (await this.expireOne(candidate.id, candidate.listingId, now)) {
-                expired += 1;
-              }
-            } catch (error) {
-              failed += 1;
-              this.logger.error(
-                `Failed to expire reservation ${candidate.id}: ${error instanceof Error ? error.message : String(error)}`,
-              );
+        const candidates = await lockTx.$queryRaw<Array<{ id: string; listingId: string }>>`
+          SELECT id, listing_id AS "listingId"
+          FROM reservations
+          WHERE status = 'PENDING_CONFIRMATION'
+            AND confirmation_deadline <= ${now}
+          ORDER BY confirmation_deadline ASC, id ASC
+          LIMIT ${batchSize}
+        `;
+        let expired = 0;
+        let failed = 0;
+        for (const candidate of candidates) {
+          try {
+            if (await this.expireOne(candidate.id, candidate.listingId, now)) {
+              expired += 1;
             }
+          } catch (error) {
+            failed += 1;
+            this.logger.error(
+              `Failed to expire reservation ${candidate.id}: ${error instanceof Error ? error.message : String(error)}`,
+            );
           }
-          return { acquired: true, candidates: candidates.length, expired, failed };
-        } finally {
-          await lockTx.$executeRaw`SELECT pg_advisory_unlock(${EXPIRY_LOCK_KEY}::bigint)`;
         }
+        return { acquired: true, candidates: candidates.length, expired, failed };
       },
       { maxWait: 10_000, timeout: 120_000 },
     );
