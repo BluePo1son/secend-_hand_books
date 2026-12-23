@@ -1,5 +1,11 @@
 import type {
+  AdminAppealItem,
+  AdminEnforcementCase,
+  AdminPage,
+  AdminReportItem,
   AdminUser,
+  AuditLogItem,
+  BanUserResult,
   BookingSettings,
   CreateInviteCodeInput,
   CreateLocationInput,
@@ -7,7 +13,12 @@ import type {
   InviteCodeItem,
   LocationItem,
   LoginResult,
+  EnforcementFieldsInput,
+  GovAppealStatus,
+  GovReportStatus,
+  GovScanStatus,
   UpdateLocationInput,
+  UnbanUserResult,
   VerificationItem,
   VerificationReviewResult,
   VerificationStatus,
@@ -49,18 +60,20 @@ interface ErrorEnvelope {
 
 interface SuccessEnvelope<T> {
   data?: T;
+  meta?: unknown;
 }
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH';
   body?: unknown;
+  idempotencyKey?: string;
 }
 
 export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLike } = {}) {
   const baseUrl = (options.baseUrl ?? '').replace(/\/+$/, '');
   const fetchImpl = options.fetchImpl ?? fetch;
 
-  async function request<T>(path: string, requestOptions: RequestOptions = {}): Promise<T> {
+  async function requestEnvelope<T>(path: string, requestOptions: RequestOptions = {}): Promise<{ data: T; meta: Record<string, unknown> }> {
     const method = requestOptions.method ?? 'GET';
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (requestOptions.body !== undefined) {
@@ -68,6 +81,9 @@ export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLik
     }
     if (method !== 'GET') {
       headers[ADMIN_CSRF_HEADER] = ADMIN_CSRF_VALUE;
+    }
+    if (requestOptions.idempotencyKey) {
+      headers['Idempotency-Key'] = requestOptions.idempotencyKey;
     }
     const init: RequestInit = { method, headers, credentials: 'include' };
     if (requestOptions.body !== undefined) {
@@ -112,12 +128,16 @@ export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLik
       );
     }
     if (!text || response.status === 204) {
-      return undefined as T;
+      return { data: undefined as T, meta: {} };
     }
     if (!payload || typeof payload !== 'object' || !('data' in payload)) {
       throw new ApiError('服务返回了无法解析的响应', response.status, 'INVALID_RESPONSE');
     }
-    return payload.data as T;
+    return { data: payload.data as T, meta: (payload.meta as Record<string, unknown> | undefined) ?? {} };
+  }
+
+  async function request<T>(path: string, requestOptions: RequestOptions = {}): Promise<T> {
+    return (await requestEnvelope<T>(path, requestOptions)).data;
   }
 
   return {
@@ -205,7 +225,57 @@ export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLik
         body: input,
       });
     },
+
+    listReports(params: { status?: GovReportStatus; scanStatus?: GovScanStatus; cursor?: string; limit?: number } = {}): Promise<AdminPage<AdminReportItem>> {
+      return requestPage(`${ADMIN_AUTH_PATH}/reports`, params);
+    },
+
+    resolveReport(id: string, input: { status: 'RESOLVED' | 'DISMISSED'; resolutionNote: string }): Promise<AdminReportItem> {
+      return request<AdminReportItem>(`${ADMIN_AUTH_PATH}/reports/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: input });
+    },
+
+    enforceListing(id: string, action: 'force-delist' | 'permanently-remove', input: EnforcementFieldsInput, idempotencyKey: string): Promise<AdminEnforcementCase> {
+      return request<AdminEnforcementCase>(`${ADMIN_AUTH_PATH}/listings/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: input, idempotencyKey });
+    },
+
+    listAppeals(params: { status?: GovAppealStatus; scanStatus?: GovScanStatus; cursor?: string; limit?: number } = {}): Promise<AdminPage<AdminAppealItem>> {
+      return requestPage(`${ADMIN_AUTH_PATH}/appeals`, params);
+    },
+
+    decideAppeal(id: string, input: { decision: 'ACCEPTED' | 'REJECTED'; decisionNote: string; restorationStatus?: 'ON_SALE' | 'FORCE_DELISTED' }): Promise<AdminAppealItem> {
+      return request<AdminAppealItem>(`${ADMIN_AUTH_PATH}/appeals/${encodeURIComponent(id)}/decide`, { method: 'POST', body: input });
+    },
+
+    banUser(id: string, input: EnforcementFieldsInput): Promise<BanUserResult> {
+      return request<BanUserResult>(`${ADMIN_AUTH_PATH}/users/${encodeURIComponent(id)}/ban`, { method: 'POST', body: input });
+    },
+
+    unbanUser(id: string): Promise<UnbanUserResult> {
+      return request<UnbanUserResult>(`${ADMIN_AUTH_PATH}/users/${encodeURIComponent(id)}/unban`, { method: 'POST', body: {} });
+    },
+
+    async listAuditLogs(params: { targetType?: string; cursor?: string; limit?: number } = {}): Promise<AdminPage<AuditLogItem>> {
+      const data = await request<{ items: AuditLogItem[]; nextCursor: string | null }>(`${ADMIN_AUTH_PATH}/audit-logs${buildQuery(params)}`);
+      return { items: data.items, nextCursor: data.nextCursor, total: data.items.length };
+    },
   };
+
+  function buildQuery(params: Record<string, string | number | undefined>): string {
+    const query = Object.entries(params)
+      .filter(([, value]) => value !== undefined && value !== '')
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+      .join('&');
+    return query ? `?${query}` : '';
+  }
+
+  async function requestPage<T>(path: string, params: Record<string, string | number | undefined>): Promise<AdminPage<T>> {
+    const payload = await requestEnvelope<{ items: T[]; nextCursor: string | null }>(`${path}${buildQuery(params)}`);
+    return {
+      items: payload.data.items,
+      nextCursor: payload.data.nextCursor,
+      total: typeof payload.meta.total === 'number' ? payload.meta.total : payload.data.items.length,
+    };
+  }
 }
 
 export type AdminApi = ReturnType<typeof createAdminApi>;

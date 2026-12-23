@@ -190,6 +190,7 @@ export interface ListingCardView extends PriceView {
 }
 
 export interface ListingDetailView extends ListingCardView {
+  sellerId: string;
   author: string;
   categoryLabel: string;
   conditionDescription: string;
@@ -221,6 +222,7 @@ export function toListingDetailView(listing: Listing): ListingDetailView {
   const condition = getConditionMeta(listing.conditionLevel);
   return {
     ...toListingCardView(listing),
+    sellerId: listing.seller.id,
     author: listing.author,
     categoryLabel: category.label,
     conditionDescription: condition.description,

@@ -46,6 +46,7 @@ export interface ConversationItemView {
 export interface ConversationHeaderView {
   id: string;
   listingId: string;
+  counterpartId: string;
   counterpartName: string;
   counterpartAvatar: string;
   listingTitle: string;
@@ -107,6 +108,7 @@ export function toConversationHeaderView(conversation: ConversationView): Conver
   return {
     id: conversation.id,
     listingId: conversation.listingId,
+    counterpartId: conversation.counterpart.id,
     counterpartName: conversation.counterpart.nickname,
     counterpartAvatar: getAvatarAsset(conversation.counterpart.avatarKey),
     listingTitle: conversation.listing.title,

@@ -231,6 +231,21 @@
   color: #84928b;
 }
 
+.report-entry-row {
+  display: flex;
+  gap: 28rpx;
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 2rpx solid #f0f1eb;
+}
+
+.report-entry-link {
+  padding: 6rpx 0;
+  color: #8f6a42;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
 .safety-note {
   margin-top: 24rpx;
   padding: 22rpx 26rpx;

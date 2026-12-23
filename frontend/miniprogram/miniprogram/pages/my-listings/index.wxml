@@ -76,9 +76,12 @@
             catchtap="onRelistTap"
           >{{actionId === item.id ? '处理中…' : '重新上架'}}</view>
         </view>
+        <view class="mine-actions readonly-row" wx:elif="{{item.status === 'REMOVED' || item.status === 'FORCE_DELISTED'}}">
+          <text>平台处置记录长期保留且只读，不能编辑、重新上架或删除</text>
+          <view class="row-action row-action-primary" data-id="{{item.id}}" catchtap="onEnforcementTap">查看处置与申诉</view>
+        </view>
         <view class="mine-actions readonly-row" wx:else>
-          <text wx:if="{{item.status === 'REMOVED' || item.status === 'FORCE_DELISTED'}}">平台处置记录仅只读展示；详情与申诉将在 M4 完善</text>
-          <text wx:elif="{{item.status === 'SOLD'}}">已售出，不可编辑或重新上架</text>
+          <text wx:if="{{item.status === 'SOLD'}}">已售出，不可编辑或重新上架</text>
           <text wx:elif="{{item.status === 'RESERVATION_PENDING' || item.status === 'RESERVED'}}">预约处理将在 M4 开放，当前状态不可编辑或下架</text>
           <text wx:else>当前状态不可编辑或上下架</text>
         </view>

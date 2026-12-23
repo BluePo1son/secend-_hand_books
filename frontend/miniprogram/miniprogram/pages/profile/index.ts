@@ -35,6 +35,7 @@ interface ProfileMethods {
   onLogoutTap(): Promise<void>;
   onMyListingsTap(): void;
   onReservationsTap(): void;
+  onMyReportsTap(): void;
   onAppealsTap(): void;
 }
 
@@ -151,6 +152,10 @@ Page<ProfileData, ProfileMethods>({
   },
 
   onAppealsTap() {
-    wx.navigateTo({ url: '/pages/placeholder/index?feature=appeals' });
+    wx.navigateTo({ url: '/pages/enforcement/index' });
+  },
+
+  onMyReportsTap() {
+    wx.navigateTo({ url: '/pages/my-reports/index' });
   },
 });

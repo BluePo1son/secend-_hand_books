@@ -16,14 +16,23 @@ describe('admin hash routing and role visibility', () => {
     expect(ADMIN_ROUTES).toContain('/audit');
   });
 
-  it('exposes invite code navigation and access only to SUPER_ADMIN', () => {
+  it('exposes invite codes and account governance only to SUPER_ADMIN while enabling M4B pages', () => {
     expect(canAccessRoute('/invite-codes', 'SUPER_ADMIN')).toBe(true);
     expect(canAccessRoute('/invite-codes', 'OPERATOR')).toBe(false);
     expect(canAccessRoute('/locations', 'OPERATOR')).toBe(true);
     expect(canAccessRoute('/audit', 'OPERATOR')).toBe(true);
+    expect(canAccessRoute('/enforcement', 'OPERATOR')).toBe(false);
+    expect(canAccessRoute('/enforcement', 'SUPER_ADMIN')).toBe(true);
+    expect(canAccessRoute('/reports', 'OPERATOR')).toBe(true);
+    expect(canAccessRoute('/appeals', 'OPERATOR')).toBe(true);
     expect(NAV_ITEMS.filter((item) => item.role === 'SUPER_ADMIN').map((item) => item.route)).toEqual([
       '/invite-codes',
+      '/enforcement',
     ]);
-    expect(NAV_ITEMS.some((item) => item.route === '/audit' && item.milestone === 'M4')).toBe(true);
+    for (const route of ['/reports', '/appeals', '/enforcement', '/audit']) {
+      const item = NAV_ITEMS.find((entry) => entry.route === route);
+      expect(item?.milestone).toBeUndefined();
+      expect(item?.description).not.toContain('将在 M4');
+    }
   });
 });

@@ -1,0 +1,39 @@
+<view class="page-shell reports-shell">
+  <view class="reports-head">
+    <view>
+      <view class="reports-title">我的举报</view>
+      <view class="reports-subtitle">只展示你本人提交的举报受理与处理状态，不展示其他用户或举报原文证据。</view>
+    </view>
+    <view class="reports-total" wx:if="{{total > 0}}">共 {{total}} 条</view>
+  </view>
+  <view class="readonly-banner" wx:if="{{readOnly}}">账号已被封禁，仅可只读查看本人举报进度；不能提交新举报，仍可查看本人处置记录并申诉。</view>
+  <view class="reports-state" wx:if="{{loading}}"><view class="reports-state-title">正在加载举报进度…</view></view>
+  <view class="reports-state" wx:elif="{{error}}">
+    <view class="reports-state-title">举报进度没有加载成功</view><view class="reports-state-copy">{{error}}</view>
+    <button class="primary-button" bindtap="onRetryTap">重新加载</button>
+  </view>
+  <view class="reports-state" wx:elif="{{empty}}">
+    <view class="reports-state-title">还没有提交过举报</view>
+    <view class="reports-state-copy">在书目详情、聊天对方资料或相关消息位置可以提交举报。</view>
+    <button class="primary-button" bindtap="onGoHomeTap">去首页看看书</button>
+  </view>
+  <block wx:else>
+    <view class="report-item" wx:for="{{items}}" wx:key="id">
+      <view class="report-item-top">
+        <text class="report-status report-status-{{item.status}}">{{item.statusLabel}}</text>
+        <text class="report-scan">{{item.scanLabel}}</text>
+      </view>
+      <view class="report-item-target">{{item.targetTypeLabel}} · {{item.targetId}}</view>
+      <view class="report-item-reason">举报原因：{{item.reasonLabel}}</view>
+      <view class="report-item-detail-label">补充说明（纯文本）</view>
+      <view class="report-item-detail">{{item.detailText}}</view>
+      <view class="report-item-hint">{{item.scanHint}}。最终结果以运营处理为准，不自动处罚。</view>
+      <view class="report-item-meta">受理编号：{{item.id}}</view>
+      <view class="report-item-meta">提交时间：{{item.createdAtText}} · 处理时间：{{item.handledAtText}}</view>
+      <view class="report-item-resolution"><text class="resolution-label">处理结论</text>{{item.resolutionNote}}</view>
+    </view>
+    <view class="list-footer" wx:if="{{loadingMore}}">正在加载更多…</view>
+    <view class="list-footer list-footer-error" wx:elif="{{loadMoreError}}" bindtap="onLoadMoreRetryTap">{{loadMoreError}} · 点击重试</view>
+    <view class="list-footer" wx:elif="{{!hasMore}}">已展示全部举报记录</view>
+  </block>
+</view>

@@ -1,6 +1,6 @@
-# 运营后台 · M2 前端演示
+# 运营后台 · M2 管理 + M4B 治理工作台
 
-仅限本校授权运营人员使用的内部 Web。当前已通过 Vite 同源代理真实联调 M2 管理员登录/登出/会话恢复、认证审核、邀请码管理、预约地点与预约设置；M4 举报/申诉/处置/审计只做明确标注的静态占位，不请求不存在的端点。
+仅限本校授权运营人员使用的内部 Web。M2 管理员登录/登出/会话恢复、认证审核、邀请码管理、预约地点与预约设置保持；M4B 已接入真实举报队列/详情与纯文本原文、处置（强制下架/永久移除按角色）、申诉复核（OPERATOR 驳回；SUPER_ADMIN 接受并恢复在售/强制下架）、账号封禁/解封（仅 SUPER_ADMIN）与只读审计日志。M4B 菜单不再有静态占位。
 
 ## 本地运行
 
@@ -37,7 +37,10 @@ pnpm dev
 | `#/invite-codes` | 邀请码创建/列表/启停（仅 SUPER_ADMIN） | `GET/POST /api/v1/admin/invite-codes`、`PATCH …/:id` |
 | `#/locations` | 地点列表、新建、编辑、启停、排序 | `GET/POST /api/v1/admin/locations`、`PATCH …/:id` |
 | `#/booking` | 预约参数读取/校验/保存 | `GET/PATCH /api/v1/admin/settings/booking` |
-| `#/reports`、`#/appeals`、`#/enforcement`、`#/audit` | M4 静态占位 | **不发请求** |
+| `#/reports` | 举报队列/详情：状态与 scanStatus 筛选、FLAGGED 优先标记、纯文本原文/目标公开摘要、处理结论、按角色强制下架/永久移除并归档 | `GET /api/v1/admin/reports`、`POST …/reports/:id/resolve`、`POST …/listings/:id/force-delist\|permanently-remove`（UUID `Idempotency-Key`） |
+| `#/appeals` | 申诉列表/详情与处置依据/证据文本；OPERATOR 驳回，SUPER_ADMIN 接受并恢复；FLAGGED 仅优先复核 | `GET /api/v1/admin/appeals`、`POST …/appeals/:id/decide` |
+| `#/enforcement` | 账号治理（仅 SUPER_ADMIN；OPERATOR 直达 403 不发请求）：从举报目标/申诉人摘要或手动 UUID 进入，封禁必填原因/依据/引用，解封二次确认且不恢复书目 | `POST /api/v1/admin/users/:id/ban`、`POST …/users/:id/unban` |
+| `#/audit` | 只读审计：targetType/游标分页，显示时间、actor/action、target、requestId、metadata 纯文本摘要；无编辑/删除/导出 | `GET /api/v1/admin/audit-logs?targetType=&cursor=&limit=` |
 
 ## 检查与测试
 
@@ -50,10 +53,13 @@ pnpm build
 ```
 
 - Vitest 覆盖同源 API 客户端的 URL/credentials/CSRF/204/错误映射、后台表单校验、路由归一化与角色菜单可见性。普通 `pnpm test` 会跳过可选真实联调用例。
-- **真实代理联调（可选）**：保持后端与 `pnpm dev` 运行，在当前 PowerShell 设置 `LIVE_ADMIN=1`、`LIVE_ADMIN_PASSWORD`、`LIVE_OPERATOR_PASSWORD` 三个环境变量（口令不写入仓库），运行 `pnpm exec vitest run src/services/live-proxy.test.ts`。它会经真实 Vite 代理验证 Cookie 登录/恢复/登出、认证列表、邀请码创建/一次性明文/停用、地点创建/编辑/启停与恢复、预约设置保存/恢复、OPERATOR 的 403 RBAC。测试会在本地库留下一个已停用临时邀请码、临时地点与若干审计记录；无删除接口，测试结束不会删除这些历史记录。
+- **M4B 真实代理全流程（可选）**：保持当前 M4B 后端与 `pnpm dev --host 127.0.0.1 --port 5173` 运行，在当前 PowerShell 设置 `LIVE_M4B=1`、`LIVE_ADMIN_PASSWORD`、`LIVE_OPERATOR_PASSWORD`（仅本地 seed 演示口令，不写入仓库；可用 `LIVE_INVITE_CODE` 覆盖默认邀请码），运行 `pnpm exec vitest run src/services/live-m4b-proxy.test.ts`。实际经 Vite 同源 `/api` 代理与 HttpOnly Cookie 验证：学生真实举报（`Idempotency-Key` 重放/冲突/未决防重/HTML+链接按纯文本）→ 角色权限 → OPERATOR 强制下架但不能永久移除/封禁/解封/接受恢复 → SUPER 永久移除并归档 → 学生只读记录/跨用户404/提交申诉（重复409、申诉期间仍隐藏）→ OPERATOR 驳回且处置维持 → 再次申诉 → SUPER 接受恢复在售 → SUPER 封禁级联下架/幂等/封禁用户可读且可申诉但不能新举报 → 解封不恢复书目/幂等 → 审计 targetType/requestId/非法游标400 → 退出。**残留数据**：每次创建一次性认证学生、两条 `M4B联调 ...` 测试书目、举报/申诉/处置/封禁解封审计；无删除接口，主书目最后被强制下架、第二条运营强制下架，均不在公开列表，留在本地开发库；失败重试可能额外留下一次性用户/测试书。
+- **M2 真实代理回归（可选）**：设置 `LIVE_ADMIN=1` 与两个管理员口令后运行 `pnpm exec vitest run src/services/live-proxy.test.ts`，经同一 Vite 代理验证 Cookie、认证列表、邀请码、地点、预约设置恢复与 OPERATOR RBAC；会留下临时停用邀请码/地点/审计记录，无删除接口。
 - **审核通过/驳回真实成功路径**：默认 Compose 是 `CAMPUS_VERIFIER_DRIVER=invite`，无法创建 `PENDING` 人工申请。验收时按用户授权短暂用同一后端镜像、`CAMPUS_VERIFIER_DRIVER=manual` 环境变量启动临时实例，由 `src/services/live-manual.test.ts` 经真实 Vite 代理提交两条文字认证并验证通过/驳回及学生侧状态；结束后移除临时实例并恢复默认主 API。该可选用例仅设置 `LIVE_MANUAL=1`、`LIVE_ADMIN_PASSWORD` 时运行，不属于普通单测。
 
 ## 手动验收步骤
+
+**M4B 治理增补**：① `admin` 登录后逐个打开“举报与处置 / 申诉复核 / 账号治理 / 审计日志”，无“后续开放”占位；`operator` 登录应看不到“账号治理”，直达 `#/enforcement` 只显示 403 且 Network 无 ban/unban 请求。② 学生举报书目/用户/消息后，后台“举报与处置”按待处理/FLAGGED 筛选找到记录，核对公开摘要、举报人昵称/ID、原因说明与消息原文为纯文本（含 `<script>`/链接字样不执行、不可点，无附件上传/富文本），显示举报ID/时间；FLAGGED 只提示优先复核。③ `operator` 处理 LISTING 举报只见“强制下架”，不显示永久移除；填写结论 1–500 字、原因类别、具体原因 1–1000 字、规则依据 1–500 字、可选逐行文本引用，二次确认后执行；成功刷新权威队列，学生“我的发布”只读可见类型/原因/依据/时间/引用/申诉入口，公开页不可见、既有预约变“已取消（平台处置）”、聊天只读。直调永久移除应 403 `FORBIDDEN`。④ `admin` 永久移除/归档；卖家只读记录提交申诉，反馈受理编号/异步扫描/处置继续生效；重复提交提示已有未决，书目仍不可见。⑤ `operator` 在“申诉复核”查看申诉、处置原因/依据/证据与扫描标记，填写 1–500 字说明驳回；只有“驳回”，直调接受应 403。学生原记录显示“已驳回”及说明，仍生效且可再次申诉。⑥ `admin` 接受新申诉，在确认弹窗选择恢复 `ON_SALE` 或 `FORCE_DELISTED` 并填写说明；422/503（内容安全/卖家封禁等）保留错误码/requestId 并刷新权威状态；成功后处置单已撤销/恢复结果、学生记录/公开书目按结果更新并留审计。⑦ 从举报目标/申诉人摘要进入“账号治理”带入当前状态；`admin` 封禁必填原因/依据/引用并确认，响应后状态 BANNED，关联书目 FORCE_DELISTED、预约取消、会话只读；重复封禁幂等；被封学生仍可只读与提交本人申诉，但发布/留言/预约/处理预约/新举报被拒；解封确认后 ACTIVE，书目不自动恢复；429/503/401 按码处理，Cookie 过期回登录清内存态。⑧ “审计日志”只读分页/加载更多与 targetType 筛选，显示 requestId、actor/action/target/metadata 纯文本摘要，无编辑删除；错误保留 requestId。⑨ 回归认证审核/邀请码/地点/预约设置与 M4A/M3 学生预约/搜索/聊天。**合同限制**：无管理员用户搜索/查询接口，封禁/解封响应不含 `bannedAt`；账号治理从举报目标/申诉人摘要或已知 UUID 进入，状态取自来源摘要/操作响应，封禁时间到审计日志看 `USER_BANNED.createdAt`，未自造接口或伪造状态时间。
 
 1. 启动默认后端与 `pnpm dev`，打开 `http://localhost:5173/admin/`。登录页应显示 M1 连通性检查为“API 与数据库已连通”。账号口令从对接说明读取；不要向聊天或截图外泄。
 2. 用 `admin` 登录，浏览器 Network 查看登录请求带 `x-requested-with`、响应 `Set-Cookie` 含 `HttpOnly; SameSite=Strict; Path=/api/v1/admin`；Application/DevTools 中 localStorage/sessionStorage 不应出现管理员 token。刷新页面仍留在后台（`/auth/me` 200）。
@@ -61,7 +67,7 @@ pnpm build
 4. “邀请码管理”：SUPER_ADMIN 可见并创建（北京时间过期时间转换 ISO UTC）；创建成功弹窗显示一次性明文，可复制；关闭后列表不再有明文；停用/重新启用生效。退出后用 `operator` 登录：菜单无邀请码，直接访问 `#/invite-codes` 显示 403 占位且 Network 无请求。
 5. “预约地点”：新建/编辑/启停/排序保存后刷新仍生效；重名提示来自 `LOCATION_NAME_TAKEN`。无删除接口，不要期待删除按钮。
 6. “预约设置”：输入越界或开始时间不晚于结束时间等应报错；合法保存后重新读取一致。测试后建议恢复原 seed 配置；M4 预约页仍为静态占位。
-7. 逐个打开 M4 菜单占位，确认页面明确“后续开放 · M4”且 Network 无举报/申诉/处置/审计接口请求。
+7. 逐个打开 M4B 治理菜单，确认已是真实页面；学生端造数后验证队列/处置/申诉/封禁/审计流程（详见上方 M4B 增补与 `LIVE_M4B=1`）。
 8. 点“退出登录”：请求带 CSRF 头、204，回到登录页；刷新或后退不能恢复后台界面。
 
 ## 已知限制
@@ -69,4 +75,4 @@ pnpm build
 - 真实管理端页面登录后的浏览器人工点击未由自动化工具有密码输入权限；本项目以真实 Vite 代理 + 真实后端服务层联调覆盖 HTTP 行为，浏览器视觉/交互仍需你按上面手动步骤确认。
 - 认证审核列表/邀请码/地点/设置无分页（后端最多返回 200 条/全量）；错误、空态、加载态分别呈现。
 - Vite 构建当前约 1.05 MB JS（gzip 约 336 KB），超过项目在 `vite.config.ts` 配置的 800 KB chunk 提示阈值但不影响构建成功；未为内部后台强行拆包。
-- 不提供举报/申诉/处置/封禁/审计查询、真实图片、消息/预约等 M4/M3 能力。
+- 合同未提供管理员用户搜索/查询或管理员处置单独立列表接口：账号治理从举报目标/申诉人摘要或已知 UUID 进入，处置单详情通过申诉关联 case 与操作响应展示；封禁时间需看审计 `USER_BANNED.createdAt`。审计只支持 targetType+游标，无操作者/动作/时间筛选、全文搜索、导出或编辑删除；不做附件上传/外部链接抓取/大屏报表。真实浏览器人工点击/视觉仍需按上面步骤验收（自动化经真实 Vite 代理+后端服务层覆盖）。

@@ -181,6 +181,63 @@ input {
   margin-bottom: 16px;
 }
 
+.pagination-footer {
+  display: flex;
+  justify-content: center;
+  padding: 18px;
+  border-top: 1px solid #edf1ee;
+}
+
+.detail-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid #e3ebe6;
+  background: #f8faf8;
+  min-width: 0;
+}
+
+.detail-block .ant-typography {
+  margin-bottom: 0;
+}
+
+.evidence-line {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e7ede9;
+}
+
+.governance-form {
+  padding: 14px 16px;
+  margin-top: 14px;
+  border-radius: 12px;
+  border: 1px solid #f0decf;
+  background: #fffaf5;
+}
+
+.governance-form-error {
+  margin-top: 12px;
+}
+
+.governance-contract-note {
+  margin-top: 16px;
+}
+
+.governance-inline-error {
+  margin-top: 8px;
+  color: #b43724;
+  font-size: 13px;
+}
+
+.audit-metadata {
+  font-family: Menlo, Consolas, monospace;
+  font-size: 12px;
+  max-width: 440px;
+}
+
 /* Login */
 .login-page {
   min-height: 100vh;

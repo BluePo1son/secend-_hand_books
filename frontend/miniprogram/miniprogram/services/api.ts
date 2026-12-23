@@ -197,6 +197,85 @@ export interface MyReservationsResult {
   pendingCount: number;
 }
 
+export type ReasonCodeValue = 'FALSE_INFO' | 'PROHIBITED_BOOK' | 'FRAUD' | 'HARASSMENT' | 'OTHER';
+export type ReportTargetType = 'LISTING' | 'USER' | 'MESSAGE';
+export type ReportStatusValue = 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'DISMISSED';
+export type ScanStatusValue = 'PENDING' | 'PASSED' | 'FLAGGED';
+export type AppealStatusValue = 'SUBMITTED' | 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED';
+export type EnforcementCaseStatusValue = 'ACTIVE' | 'REVOKED';
+export type EnforcementCaseTypeValue = 'FORCE_DELIST' | 'PERMANENT_REMOVE';
+export type RestorationStatusValue = 'ON_SALE' | 'FORCE_DELISTED';
+
+export interface ReportView {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reasonCode: ReasonCodeValue;
+  detail: string;
+  status: ReportStatusValue;
+  scanStatus: ScanStatusValue;
+  resolutionNote: string | null;
+  createdAt: string;
+  handledAt: string | null;
+}
+
+export interface ReportListResult {
+  items: ReportView[];
+  nextCursor: string | null;
+  total: number;
+}
+
+export interface AppealView {
+  id: string;
+  caseId: string;
+  appellantUserId: string;
+  statement: string;
+  evidenceRefs: string[];
+  status: AppealStatusValue;
+  scanStatus: ScanStatusValue;
+  decisionNote: string | null;
+  resultingStatus: RestorationStatusValue | null;
+  createdAt: string;
+  decidedAt: string | null;
+  case: {
+    id: string;
+    caseType: EnforcementCaseTypeValue;
+    status: EnforcementCaseStatusValue;
+    reasonCode: ReasonCodeValue;
+    listingId: string;
+  };
+  listing: {
+    id: string;
+    title: string;
+    status: ListingStatus;
+    priceCents: number;
+    coverPlaceholder: string;
+  };
+}
+
+export interface EnforcementCaseView {
+  id: string;
+  listingId: string;
+  caseType: EnforcementCaseTypeValue;
+  status: EnforcementCaseStatusValue;
+  reasonCode: ReasonCodeValue;
+  reasonDetail: string;
+  ruleBasis: string;
+  evidenceRefs: string[];
+  previousListingStatus: ListingStatus;
+  createdAt: string;
+  revokedAt: string | null;
+  restorationStatus: RestorationStatusValue | null;
+  listing: {
+    id: string;
+    title: string;
+    priceCents: number;
+    status: ListingStatus;
+    coverPlaceholder: string;
+  };
+  latestAppeal: AppealView | null;
+}
+
 export type VerificationDriver = 'invite' | 'manual' | 'fake' | string;
 export type VerificationMethod = 'INVITE' | 'MANUAL' | 'FAKE';
 
@@ -512,6 +591,79 @@ export function createApiService(client: ApiClient) {
 
     completeReservation(id: string): Promise<ReservationView> {
       return request<ReservationView>('POST', `${reservationPath(id)}/complete`, { auth: true });
+    },
+
+    createReport(
+      input: { targetType: ReportTargetType; targetId: string; reasonCode: ReasonCodeValue; detail: string },
+      idempotencyKey: string,
+    ): Promise<ReportView> {
+      return request<ReportView>('POST', '/reports', {
+        auth: true,
+        data: {
+          targetType: input.targetType,
+          targetId: input.targetId.trim(),
+          reasonCode: input.reasonCode,
+          detail: input.detail.trim(),
+        },
+        headers: { 'Idempotency-Key': idempotencyKey },
+      });
+    },
+
+    async listMyReports(cursor?: string, limit = 20): Promise<ReportListResult> {
+      const path = pagePath('/me/reports', { cursor, limit });
+      const result = await client.requestWithMeta<
+        { items: ReportView[]; nextCursor: string | null },
+        { total?: number } | undefined
+      >('GET', path, { auth: true });
+      return {
+        items: result.data.items,
+        nextCursor: result.data.nextCursor,
+        total: typeof result.meta?.total === 'number' ? result.meta.total : result.data.items.length,
+      };
+    },
+
+    listMyEnforcementCases(
+      cursor?: string,
+      limit = 20,
+      status?: EnforcementCaseStatusValue,
+    ): Promise<PageResult<EnforcementCaseView>> {
+      return request<PageResult<EnforcementCaseView>>(
+        'GET',
+        pagePath('/me/enforcement-cases', { cursor, limit, status }),
+        { auth: true },
+      );
+    },
+
+    getMyEnforcementCase(id: string): Promise<EnforcementCaseView> {
+      return request<EnforcementCaseView>(
+        'GET',
+        `/me/enforcement-cases/${encodeURIComponent(id)}`,
+        { auth: true },
+      );
+    },
+
+    createAppeal(
+      caseId: string,
+      input: { statement: string; evidenceRefs: string[] },
+    ): Promise<AppealView> {
+      const statement = input.statement.trim();
+      const data: { statement: string; evidenceRefs?: string[] } = { statement };
+      if (input.evidenceRefs.length > 0) {
+        data.evidenceRefs = input.evidenceRefs;
+      }
+      return request<AppealView>(
+        'POST',
+        `/enforcement-cases/${encodeURIComponent(caseId)}/appeals`,
+        { auth: true, data },
+      );
+    },
+
+    listMyAppeals(cursor?: string, limit = 20): Promise<PageResult<AppealView>> {
+      return request<PageResult<AppealView>>(
+        'GET',
+        pagePath('/me/appeals', { cursor, limit }),
+        { auth: true },
+      );
     },
   };
 }

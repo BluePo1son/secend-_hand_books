@@ -52,6 +52,7 @@ interface MyListingsMethods {
   loadMore(): Promise<void>;
   onPullDownRefresh(): Promise<void>;
   onCardTap(event: { currentTarget: { dataset: { id?: string } } }): void;
+  onEnforcementTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onEditTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onDelistTap(event: { currentTarget: { dataset: { id?: string } } }): Promise<void>;
   onRelistTap(event: { currentTarget: { dataset: { id?: string } } }): Promise<void>;
@@ -261,6 +262,15 @@ Page<MyListingsData, MyListingsMethods>({
       return;
     }
     wx.navigateTo({ url: `/pages/listing-edit/index?id=${encodeURIComponent(id)}` });
+  },
+
+  onEnforcementTap(event) {
+    const id = event.currentTarget.dataset.id;
+    if (id) {
+      wx.navigateTo({
+        url: `/pages/enforcement/index?listingId=${encodeURIComponent(id)}`,
+      });
+    }
   },
 
   async onDelistTap(event) {

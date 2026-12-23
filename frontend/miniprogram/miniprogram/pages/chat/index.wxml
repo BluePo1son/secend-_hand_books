@@ -28,6 +28,10 @@
           </view>
         </view>
       </view>
+      <view class="chat-report-row" wx:if="{{conversation && !readOnly}}">
+        <text class="chat-report-link" bindtap="onReportUserTap">举报对方</text>
+        <text class="chat-report-hint">举报仅提交给授权运营，不通知对方，原文仅你与运营可见</text>
+      </view>
 
       <view class="chat-banner chat-poll-banner" wx:if="{{pollError}}">
         <text class="chat-banner-text">{{pollError}}</text>
@@ -83,6 +87,7 @@
                   <view class="message-body">{{item.body}}</view>
                 </view>
                 <view class="message-time">{{item.timeText}}</view>
+                <view class="message-report" wx:if="{{item.kind === 'TEXT' && !item.isMine && !readOnly}}" data-id="{{item.id}}" catchtap="onReportMessageTap">举报此消息</view>
               </view>
               <image wx:if="{{item.isMine}}" class="message-avatar message-avatar-mine" src="{{item.avatar}}" mode="aspectFill" />
             </view>

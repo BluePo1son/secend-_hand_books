@@ -46,6 +46,8 @@ interface DetailMethods {
   onMyListingsTap(): void;
   onMessageTap(): Promise<void>;
   onBookingTap(): void;
+  onReportListingTap(): void;
+  onReportSellerTap(): void;
   onBackHomeTap(): void;
 }
 
@@ -291,6 +293,28 @@ Page<DetailData, DetailMethods>({
       return;
     }
     wx.navigateTo({ url: `/pages/booking/index?id=${encodeURIComponent(this.data.listingId)}` });
+  },
+
+  onReportListingTap() {
+    if (!this.data.listingId || this.data.readOnly) {
+      return;
+    }
+    wx.navigateTo({
+      url: `/pages/report/index?targetType=LISTING&targetId=${encodeURIComponent(this.data.listingId)}`,
+    });
+  },
+
+  onReportSellerTap() {
+    if (this.data.readOnly || this.data.isOwner) {
+      return;
+    }
+    const sellerId = this.data.listing?.sellerId;
+    if (!sellerId) {
+      return;
+    }
+    wx.navigateTo({
+      url: `/pages/report/index?targetType=USER&targetId=${encodeURIComponent(sellerId)}`,
+    });
   },
 
   onBackHomeTap() {

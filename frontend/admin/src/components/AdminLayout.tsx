@@ -19,7 +19,7 @@ function buildMenuItems(role: AdminRole) {
     {
       type: 'group' as const,
       key: 'm2-group',
-      label: 'M2 已接入真实接口',
+      label: 'M2 运营管理',
       children: visible
         .filter((item) => item.group === 'm2')
         .map((item) => ({ key: item.route, label: menuLabel(item) })),
@@ -27,7 +27,7 @@ function buildMenuItems(role: AdminRole) {
     {
       type: 'group' as const,
       key: 'm4-group',
-      label: '后续开放 · 静态占位',
+      label: 'M4B 举报 · 处置 · 审计',
       children: visible
         .filter((item) => item.group === 'm4')
         .map((item) => ({ key: item.route, label: menuLabel(item) })),
@@ -76,7 +76,7 @@ export function AdminLayout({
           </div>
         </Space>
         <Space size="middle" wrap className="header-account">
-          <Tag color="gold">M2 演示环境</Tag>
+          <Tag color="gold">M4B 本地联调</Tag>
           <Text strong>{admin.username}</Text>
           <Tag color={admin.role === 'SUPER_ADMIN' ? 'green' : 'blue'}>
             {adminRoleLabel(admin.role)}

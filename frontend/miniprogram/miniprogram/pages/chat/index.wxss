@@ -129,6 +129,27 @@
   line-height: 1.55;
 }
 
+.chat-report-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 12rpx;
+  padding: 0 8rpx;
+}
+
+.chat-report-link {
+  padding: 4rpx 0;
+  color: #8f6a42;
+  font-size: 23rpx;
+  font-weight: 700;
+}
+
+.chat-report-hint {
+  color: #899890;
+  font-size: 21rpx;
+}
+
 .chat-poll-banner {
   background: #fff2df;
   color: #8a4c12;
@@ -277,6 +298,13 @@
 
 .message-row-mine .message-time {
   text-align: right;
+}
+
+.message-report {
+  margin-top: 4rpx;
+  padding: 4rpx 6rpx;
+  color: #907654;
+  font-size: 21rpx;
 }
 
 .reservation-entry {

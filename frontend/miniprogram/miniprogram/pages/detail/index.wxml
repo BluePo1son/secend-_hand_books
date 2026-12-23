@@ -73,6 +73,10 @@
         </view>
       </view>
       <view class="privacy-note">公开页仅展示昵称、预设头像与认证标识，不展示联系方式或学号。</view>
+      <view class="report-entry-row" wx:if="{{!isOwner && !readOnly}}">
+        <text class="report-entry-link" bindtap="onReportListingTap">举报该书</text>
+        <text class="report-entry-link" bindtap="onReportSellerTap">举报卖家</text>
+      </view>
     </view>
 
     <view class="safety-note">

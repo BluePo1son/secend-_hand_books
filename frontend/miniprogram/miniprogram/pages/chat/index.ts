@@ -143,6 +143,8 @@ interface ChatMethods {
   onDraftInput(event: { detail: { value: string } }): void;
   onSendTap(): Promise<void>;
   onListingTap(): void;
+  onReportUserTap(): void;
+  onReportMessageTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onMessageScroll(event: {
     detail: { scrollTop?: number; scrollHeight?: number; clientHeight?: number };
   }): void;
@@ -811,6 +813,26 @@ Page<ChatData, ChatMethods>({
     }
     wx.navigateTo({
       url: `/pages/detail/index?id=${encodeURIComponent(conversation.listingId)}`,
+    });
+  },
+
+  onReportUserTap() {
+    const counterpartId = this.data.conversation?.counterpartId;
+    if (this.data.readOnly || !counterpartId) {
+      return;
+    }
+    wx.navigateTo({
+      url: `/pages/report/index?targetType=USER&targetId=${encodeURIComponent(counterpartId)}`,
+    });
+  },
+
+  onReportMessageTap(event) {
+    const id = event.currentTarget.dataset.id;
+    if (this.data.readOnly || !id) {
+      return;
+    }
+    wx.navigateTo({
+      url: `/pages/report/index?targetType=MESSAGE&targetId=${encodeURIComponent(id)}`,
     });
   },
 

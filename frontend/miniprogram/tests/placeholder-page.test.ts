@@ -49,29 +49,31 @@ beforeEach(async () => {
   await import('../miniprogram/pages/placeholder/index');
 });
 
-describe('static M4 placeholder page', () => {
-  it('keeps an M4B feature as a clearly labelled static placeholder without network requests', () => {
+describe('static unknown-feature placeholder page', () => {
+  it('treats implemented governance feature names as safe unknown fallback without network requests', () => {
     const page = createPage();
     page.onLoad({ feature: 'report' });
-    expect(page.data.title).toContain('举报');
-    expect(page.data.milestone).toContain('M4');
-    expect(page.data.description).toContain('不会提交举报');
+    expect(page.data.title).toBe('功能建设中');
+    expect(page.data.milestone).toBe('后续开放');
+    expect(page.data.description).toContain('不会请求后端');
     expect(request).not.toHaveBeenCalled();
     page.onGoHomeTap();
     expect(switchedTabs).toEqual(['/pages/home/index']);
   });
 
-  it('labels M4B governance features as placeholders while booking/reservations are no longer placeholders', () => {
+  it('no longer exposes implemented report/appeal/enforcement placeholders', () => {
     const page = createPage();
     page.onLoad({ feature: 'booking' });
     expect(page.data.milestone).toBe('后续开放');
     page.onLoad({ feature: 'reservations' });
     expect(page.data.milestone).toBe('后续开放');
     page.onLoad({ feature: 'report' });
-    expect(page.data.title).toContain('举报');
+    expect(page.data.title).toBe('功能建设中');
     page.onLoad({ feature: 'appeals' });
-    expect(page.data.title).toContain('申诉');
-    expect(page.data.milestone).toContain('M4');
+    expect(page.data.title).toBe('功能建设中');
+    page.onLoad({ feature: 'enforcement' });
+    expect(page.data.title).toBe('功能建设中');
+    expect(page.data.milestone).toBe('后续开放');
     page.onLoad({ feature: 'unknown' });
     expect(page.data.description).toContain('尚未开放');
     expect(request).not.toHaveBeenCalled();

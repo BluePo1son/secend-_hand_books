@@ -12,6 +12,9 @@
     "pages/booking/index",
     "pages/reservations/index",
     "pages/reservation-detail/index",
+    "pages/report/index",
+    "pages/my-reports/index",
+    "pages/enforcement/index",
     "pages/listing-edit/index",
     "pages/my-listings/index",
     "pages/placeholder/index"

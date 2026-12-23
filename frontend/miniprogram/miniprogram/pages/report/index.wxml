@@ -1,0 +1,31 @@
+<view class="page-shell report-shell">
+  <view class="report-title">提交举报</view>
+  <view class="report-subtitle">仅用于校内违规线索反馈，举报原文仅本人与授权运营可见，不通知被举报方。</view>
+  <view class="report-card">
+    <view class="report-label">举报目标</view>
+    <view class="report-target">{{targetLabel}}</view>
+    <view class="report-note">支持书目、用户、会话消息三类目标；不存在的目标会被服务端拒绝，不会生成举报。</view>
+    <view class="report-note">举报文本按纯文本保存展示，链接不会自动打开；请勿提交与举报无关的敏感信息。</view>
+  </view>
+  <view class="report-banner report-banner-error" wx:if="{{readOnly}}">账号已被封禁，不能提交新举报；仍可查看本人举报进度与处置申诉。</view>
+  <view class="report-banner {{feedbackKind === 'error' ? 'report-banner-error' : feedbackKind === 'warning' ? 'report-banner-warning' : 'report-banner-success'}}" wx:if="{{feedback}}">{{feedback}}</view>
+  <view class="report-card" wx:if="{{!foreignPending}}">
+    <view class="report-label">举报原因（单选）</view>
+    <view class="reason-grid">
+      <view wx:for="{{reasons}}" wx:key="value" class="reason-chip {{reasonCode === item.value ? 'reason-chip-active' : ''}}" data-code="{{item.value}}" bindtap="onReasonTap">{{item.label}}</view>
+    </view>
+    <view class="report-label report-detail-label">补充说明 <text class="report-count">{{detailLength}}/500</text></view>
+    <textarea class="report-detail" value="{{detail}}" maxlength="-1" disabled="{{submitting || hasPending || readOnly}}" placeholder="可填写时间、情形等具体说明（0–500 字），不要填写手机号等敏感信息" bindinput="onDetailInput"></textarea>
+    <view class="report-field-error" wx:if="{{detailError || fieldError}}">{{detailError || fieldError}}</view>
+    <view class="report-buttons">
+      <button class="primary-button" loading="{{submitting}}" disabled="{{!canSubmit || submitting}}" bindtap="onSubmitTap">{{submitting ? '正在提交…' : hasPending ? '重试提交（沿用同一标识）' : '提交举报'}}</button>
+      <button wx:if="{{hasPending && !submitting}}" class="secondary-button" bindtap="onDiscardPendingTap">放弃待确认并重新填写</button>
+      <button class="secondary-button" bindtap="onViewProgressTap">查看我的举报进度</button>
+    </view>
+  </view>
+  <view class="report-card" wx:else>
+    <view class="report-note">请先到“我的举报”核对另一目标的待确认提交，或返回原目标重试。</view>
+    <button class="primary-button" bindtap="onViewProgressTap">去我的举报</button>
+  </view>
+  <view class="report-footnote">同一用户对同一目标只允许一条未决举报；重复提交不会生成第二笔，受理与扫描不代表最终处罚结论。</view>
+</view>

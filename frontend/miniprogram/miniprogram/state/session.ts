@@ -2,6 +2,7 @@ import type { PublicUser } from '../services/api-client';
 import { ApiError } from '../services/api-client';
 import { clearPublishIntentForUser } from '../services/idempotency';
 import { clearReservationIntentForUser } from '../services/reservation-idempotency';
+import { clearReportIntentForUser } from '../services/report-idempotency';
 import { api, runtimeStorage } from '../services/runtime';
 import { clearMessagesTabBadge } from '../utils/tab-badge';
 import { clearAuthReturnTarget, consumeAuthReturnTarget } from './auth-return';
@@ -66,6 +67,7 @@ export function setSessionUser(user: PublicUser): void {
   if (previousUserId && previousUserId !== user.id) {
     clearPublishIntentForUser(runtimeStorage, previousUserId);
     clearReservationIntentForUser(runtimeStorage, previousUserId);
+    clearReportIntentForUser(runtimeStorage, previousUserId);
     clearAuthReturnTarget();
   }
   sessionState.user = user;
@@ -176,6 +178,7 @@ export async function signOutAndGoLogin(): Promise<void> {
   clearAuthReturnTarget();
   clearPublishIntentForUser(runtimeStorage, userId);
   clearReservationIntentForUser(runtimeStorage, userId);
+  clearReportIntentForUser(runtimeStorage, userId);
   clearConversationCache();
   clearMessagesTabBadge();
   try {

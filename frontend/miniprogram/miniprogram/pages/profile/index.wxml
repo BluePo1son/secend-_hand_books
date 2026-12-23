@@ -25,7 +25,7 @@
     </view>
 
     <view class="banned-notice" wx:if="{{banned}}">
-      账号已被封禁，当前仅可只读浏览书目；无法发布、编辑、下架或重新上架。
+      账号已被封禁，当前可只读浏览、查看本人预约/举报进度与处置记录并提交本人申诉；不能发布、编辑、下架、上架、留言、预约、处理预约或提交新举报。是否解封由运营人工决定，申诉不会自动解封或恢复书目。
     </view>
 
     <view class="profile-card menu-card">
@@ -49,9 +49,16 @@
       <view class="menu-row" bindtap="onAppealsTap">
         <view>
           <view class="menu-title">处置记录与申诉</view>
-          <view class="menu-subtitle">强制下架、移除与申诉将在 M4 接入</view>
+          <view class="menu-subtitle">查看强制下架/永久移除原因、证据与申诉进度</view>
         </view>
-        <text class="future-badge">后续开放 · M4</text>
+        <text class="menu-arrow">›</text>
+      </view>
+      <view class="menu-row" bindtap="onMyReportsTap">
+        <view>
+          <view class="menu-title">我的举报</view>
+          <view class="menu-subtitle">查看本人举报的受理、扫描标记与处理结果</view>
+        </view>
+        <text class="menu-arrow">›</text>
       </view>
     </view>
 

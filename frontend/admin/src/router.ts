@@ -63,29 +63,26 @@ export const NAV_ITEMS: readonly NavItem[] = [
     route: '/reports',
     label: '举报与处置',
     group: 'm4',
-    milestone: 'M4',
-    description: '举报受理、核实、强制下架与永久移除将在 M4 接入',
+    description: '举报队列、原文摘要与安全处置（强制下架/永久移除按角色）',
   },
   {
     route: '/appeals',
     label: '申诉复核',
     group: 'm4',
-    milestone: 'M4',
-    description: '卖家申诉、运营复核与结果通知将在 M4 接入',
+    description: '查看申诉与处置依据；OPERATOR 驳回，SUPER_ADMIN 接受并恢复',
   },
   {
     route: '/enforcement',
-    label: '处置记录与封禁',
+    label: '账号治理',
     group: 'm4',
-    milestone: 'M4',
-    description: '账号封禁、解封与卖家处置记录将在 M4 接入',
+    role: 'SUPER_ADMIN',
+    description: '从举报目标/申诉人摘要或用户 UUID 进入，封禁/解封仅超级管理员可操作',
   },
   {
     route: '/audit',
     label: '审计日志',
     group: 'm4',
-    milestone: 'M4',
-    description: '管理员审计查询接口尚未开放，将在 M4 接入',
+    description: '只读分页查询管理员/用户治理操作留痕，不支持编辑删除或导出',
   },
 ];
 
@@ -98,7 +95,7 @@ export function normalizeHash(hash: string): AdminRoute {
 }
 
 export function canAccessRoute(route: AdminRoute, role: AdminRole): boolean {
-  if (route === '/invite-codes') {
+  if (route === '/invite-codes' || route === '/enforcement') {
     return role === 'SUPER_ADMIN';
   }
   return true;

@@ -1,0 +1,94 @@
+<view class="page-shell enforce-shell">
+  <view class="enforce-head">
+    <view>
+      <view class="enforce-title">{{id ? '处置与申诉详情' : '处置记录与申诉'}}</view>
+      <view class="enforce-subtitle">处置记录只读展示；申诉期间处置继续生效，不恢复展示，结果只以运营人工复核为准。</view>
+    </view>
+  </view>
+  <view class="enforce-banner enforce-banner-warn" wx:if="{{banned}}">账号已被封禁：仍可只读查看本人处置记录并提交本人申诉；是否解封由运营人工决定，申诉不自动解封或恢复书目。</view>
+  <view class="enforce-state" wx:if="{{loading}}"><view class="enforce-state-title">正在加载处置记录…</view></view>
+  <view class="enforce-state" wx:elif="{{error}}">
+    <view class="enforce-state-title">处置记录没有加载成功</view><view class="enforce-state-copy">{{error}}</view>
+    <button class="primary-button" bindtap="onRetryTap">重新加载</button>
+  </view>
+  <block wx:elif="{{item}}">
+    <view class="enforce-banner {{feedbackKind === 'error' ? 'enforce-banner-error' : feedbackKind === 'warning' ? 'enforce-banner-warn' : 'enforce-banner-ok'}}" wx:if="{{feedback}}">{{feedback}}</view>
+    <view class="enforce-card">
+      <view class="enforce-card-top">
+        <text class="enforce-case-type">{{item.caseTypeLabel}}</text>
+        <text class="enforce-case-status">{{item.caseStatusLabel}}</text>
+      </view>
+      <view class="enforce-book-title">{{item.listingTitle}}</view>
+      <view class="enforce-book-meta">{{item.listingPriceText}} · 书目当前状态：{{item.listingStatusLabel}}</view>
+      <view class="enforce-kv"><text class="enforce-k">处置原因类别</text><text>{{item.reasonLabel}}</text></view>
+      <view class="enforce-kv"><text class="enforce-k">具体原因</text><text class="enforce-v">{{item.reasonDetail}}</text></view>
+      <view class="enforce-kv"><text class="enforce-k">规则依据</text><text class="enforce-v">{{item.ruleBasis}}</text></view>
+      <view class="enforce-kv"><text class="enforce-k">处置时间</text><text>{{item.createdAtText}}</text></view>
+      <view class="enforce-kv" wx:if="{{item.evidenceRefs.length > 0}}">
+        <text class="enforce-k">证据文本引用</text>
+        <view class="enforce-evidence"><view wx:for="{{item.evidenceRefs}}" wx:key="*this">{{item}}</view></view>
+      </view>
+      <view class="enforce-kv" wx:if="{{item.caseStatusLabel === '已撤销'}}"><text class="enforce-k">撤销时间 / 恢复结果</text><text>{{item.revokedAtText}} · {{item.restorationLabel}}</text></view>
+      <view class="enforce-note">证据仅支持只读文本引用，不上传附件；链接与标记按纯文本显示，不自动打开。卖家不能自行编辑、重新上架或删除被处置书目。</view>
+    </view>
+    <view class="enforce-card">
+      <view class="enforce-section">最新申诉</view>
+      <block wx:if="{{item.latestAppeal}}">
+        <view class="enforce-kv"><text class="enforce-k">申诉状态</text><text class="enforce-appeal-status">{{item.latestAppeal.statusLabel}}</text></view>
+        <view class="enforce-kv"><text class="enforce-k">受理编号</text><text class="enforce-break">{{item.latestAppeal.id}}</text></view>
+        <view class="enforce-kv"><text class="enforce-k">提交时间</text><text>{{item.latestAppeal.createdAtText}}</text></view>
+        <view class="enforce-kv"><text class="enforce-k">内容扫描标记</text><text>{{item.latestAppeal.scanLabel}}（{{item.latestAppeal.scanHint}}）</text></view>
+        <view class="enforce-kv"><text class="enforce-k">申诉说明</text><text class="enforce-v">{{item.latestAppeal.statement}}</text></view>
+        <view class="enforce-kv" wx:if="{{item.latestAppeal.evidenceRefs.length > 0}}">
+          <text class="enforce-k">申诉文本引用</text><view class="enforce-evidence"><view wx:for="{{item.latestAppeal.evidenceRefs}}" wx:key="*this">{{item}}</view></view>
+        </view>
+        <view class="enforce-kv"><text class="enforce-k">复核状态 / 说明</text><text class="enforce-v">{{item.latestAppeal.decidedAtText}} · {{item.latestAppeal.decisionNote}}</text></view>
+        <view class="enforce-kv" wx:if="{{item.latestAppeal.resultingStatusLabel !== '—'}}"><text class="enforce-k">恢复结果</text><text>{{item.latestAppeal.resultingStatusLabel}}</text></view>
+      </block>
+      <view class="enforce-empty-soft" wx:else>尚未提交申诉。</view>
+    </view>
+    <view class="enforce-card" wx:if="{{item.canAppeal}}">
+      <view class="enforce-section">提交申诉</view>
+      <view class="enforce-note">说明需为 1–2000 字，提交即先受理；内容安全异步扫描不阻塞受理，FLAGGED 只提示运营优先复核、不自动处罚或恢复。同一处置单存在未决申诉时不能重复提交。</view>
+      <view class="enforce-label">申诉说明 <text class="enforce-count">{{statementLength}}/2000</text></view>
+      <textarea class="enforce-textarea" value="{{appealStatement}}" maxlength="-1" disabled="{{submittingAppeal}}" placeholder="请具体说明申诉理由与事实（纯文本）" bindinput="onStatementInput"></textarea>
+      <view class="enforce-field-error" wx:if="{{statementError}}">{{statementError}}</view>
+      <view class="enforce-label">文本证据引用（可选，每行一条，最多 10 条，每条最多 500 字）</view>
+      <textarea class="enforce-textarea enforce-textarea-small" value="{{evidenceText}}" maxlength="-1" disabled="{{submittingAppeal}}" placeholder="例如：聊天记录截图编号或书目版本信息；不上传附件" bindinput="onEvidenceInput"></textarea>
+      <view class="enforce-field-error" wx:if="{{evidenceError}}">{{evidenceError}}</view>
+      <view class="enforce-note">{{evidenceNote}}</view>
+      <button class="primary-button enforce-submit" loading="{{submittingAppeal}}" disabled="{{submittingAppeal}}" bindtap="onSubmitAppeal">{{submittingAppeal ? '正在提交…' : '提交申诉（处置继续生效）'}}</button>
+    </view>
+    <view class="enforce-card" wx:elif="{{item.appealBlockedReason}}">
+      <view class="enforce-empty-soft">{{item.appealBlockedReason}}</view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="enforce-banner {{feedbackKind === 'error' ? 'enforce-banner-error' : 'enforce-banner-ok'}}" wx:if="{{feedback}}">{{feedback}}</view>
+    <view class="enforce-state" wx:if="{{empty}}">
+      <view class="enforce-state-title">暂无处置记录</view>
+      <view class="enforce-state-copy">若书目被强制下架或永久移除，记录会长期保留在此并可提交申诉。</view>
+    </view>
+    <block wx:else>
+      <view class="enforce-list">
+        <view class="enforce-list-item" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" bindtap="onCardTap">
+          <view class="enforce-card-top">
+            <text class="enforce-case-type">{{item.caseTypeLabel}}</text>
+            <text class="enforce-case-status">{{item.caseStatusLabel}}</text>
+          </view>
+          <view class="enforce-book-title">{{item.listingTitle}}</view>
+          <view class="enforce-book-meta">{{item.createdAtText}} · 处置原因：{{item.reasonLabel}}</view>
+          <view class="enforce-reason-preview">{{item.reasonDetail}}</view>
+          <view class="enforce-list-foot">
+            <text wx:if="{{item.latestAppeal}}">最新申诉：{{item.latestAppeal.statusLabel}}</text>
+            <text wx:else>尚未申诉</text>
+            <text class="enforce-more">查看记录与申诉 ›</text>
+          </view>
+        </view>
+      </view>
+      <view class="list-footer" wx:if="{{loadingMore}}">正在加载更多…</view>
+      <view class="list-footer list-footer-error" wx:elif="{{loadMoreError}}" bindtap="onLoadMoreRetryTap">{{loadMoreError}} · 点击重试</view>
+      <view class="list-footer" wx:elif="{{!hasMore}}">已展示全部处置记录</view>
+    </block>
+  </block>
+</view>
