@@ -114,4 +114,29 @@
     <view class="list-footer list-footer-error" wx:elif="{{loadMoreError}}" bindtap="onLoadMoreRetryTap">{{loadMoreError}} · 点击重试</view>
     <view class="list-footer" wx:elif="{{!hasMore}}">已展示全部预约记录</view>
   </block>
+
+  <view class="reason-dialog-mask" wx:if="{{dialogVisible}}" catchtouchmove="noop">
+    <view class="reason-dialog" role="dialog" aria-label="{{dialogTitle}}">
+      <view class="reason-dialog-title">{{dialogTitle}}</view>
+      <view class="reason-dialog-message">{{dialogMessage}}</view>
+      <view class="reason-dialog-field">
+        <textarea
+          class="reason-dialog-input"
+          value="{{dialogReason}}"
+          maxlength="300"
+          auto-height
+          placeholder="可选原因，最多 100 个字符"
+          bindinput="onDialogReasonInput"
+        ></textarea>
+        <view class="reason-dialog-meta">
+          <text class="reason-dialog-error" wx:if="{{dialogReasonError}}">{{dialogReasonError}}</text>
+          <text class="reason-dialog-count">{{dialogReason.length}} / 100</text>
+        </view>
+      </view>
+      <view class="reason-dialog-actions">
+        <view class="reason-dialog-btn reason-dialog-cancel" bindtap="onDialogCancelTap">再想想</view>
+        <view class="reason-dialog-btn reason-dialog-submit" bindtap="onDialogConfirmTap">{{dialogConfirmText}}</view>
+      </view>
+    </view>
+  </view>
 </view>

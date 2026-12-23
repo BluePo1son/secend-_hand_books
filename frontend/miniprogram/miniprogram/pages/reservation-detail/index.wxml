@@ -81,4 +81,29 @@
 
     <view class="rd-safety">请在校内公共地点当面验书；确认书况无误后再付款。平台不收取任何费用，请勿提前转账或支付定金。</view>
   </block>
+
+  <view class="reason-dialog-mask" wx:if="{{dialogVisible}}" catchtouchmove="noop">
+    <view class="reason-dialog" role="dialog" aria-label="{{dialogTitle}}">
+      <view class="reason-dialog-title">{{dialogTitle}}</view>
+      <view class="reason-dialog-message">{{dialogMessage}}</view>
+      <view class="reason-dialog-field">
+        <textarea
+          class="reason-dialog-input"
+          value="{{dialogReason}}"
+          maxlength="300"
+          auto-height
+          placeholder="可选原因，最多 100 个字符"
+          bindinput="onDialogReasonInput"
+        ></textarea>
+        <view class="reason-dialog-meta">
+          <text class="reason-dialog-error" wx:if="{{dialogReasonError}}">{{dialogReasonError}}</text>
+          <text class="reason-dialog-count">{{dialogReason.length}} / 100</text>
+        </view>
+      </view>
+      <view class="reason-dialog-actions">
+        <view class="reason-dialog-btn reason-dialog-cancel" bindtap="onDialogCancelTap">再想想</view>
+        <view class="reason-dialog-btn reason-dialog-submit" bindtap="onDialogConfirmTap">{{dialogConfirmText}}</view>
+      </view>
+    </view>
+  </view>
 </view>

@@ -39,6 +39,14 @@ interface ReservationsData {
   actingAction: ReservationActionKind | '';
   actionFeedback: string;
   actionFeedbackKind: 'error' | 'success' | '';
+  dialogVisible: boolean;
+  dialogAction: ReservationActionKind | '';
+  dialogReservationId: string;
+  dialogTitle: string;
+  dialogMessage: string;
+  dialogConfirmText: string;
+  dialogReason: string;
+  dialogReasonError: string;
 }
 
 interface ReservationsMethods {
@@ -56,6 +64,12 @@ interface ReservationsMethods {
   onOpenListingTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onEnterConversationTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onActionTap(event: { currentTarget: { dataset: { id?: string; action?: string } } }): Promise<void>;
+  onDialogReasonInput(event: { detail: { value: string } }): void;
+  onDialogCancelTap(): void;
+  onDialogConfirmTap(): Promise<void>;
+  submitAction(action: ReservationActionKind, id: string, reason: string): Promise<void>;
+  closeDialog(): void;
+  noop(): void;
   handleAuthError(error: unknown, guard: SessionGuard): boolean;
 }
 
@@ -125,6 +139,14 @@ Page<ReservationsData, ReservationsMethods>({
     actingAction: '',
     actionFeedback: '',
     actionFeedbackKind: '',
+    dialogVisible: false,
+    dialogAction: '',
+    dialogReservationId: '',
+    dialogTitle: '',
+    dialogMessage: '',
+    dialogConfirmText: '',
+    dialogReason: '',
+    dialogReasonError: '',
   },
 
   async onShow() {
@@ -152,6 +174,11 @@ Page<ReservationsData, ReservationsMethods>({
           actingAction: '',
           actionFeedback: '',
           actionFeedbackKind: '',
+          dialogVisible: false,
+          dialogAction: '',
+          dialogReservationId: '',
+          dialogReason: '',
+          dialogReasonError: '',
         });
       }
       this.setData({ readOnly: user.status === 'BANNED' });
@@ -171,7 +198,17 @@ Page<ReservationsData, ReservationsMethods>({
 
   onHide() {
     runtimeFor(this).generation += 1;
-    this.setData({ loading: false, loadingMore: false, actingId: '', actingAction: '' });
+    this.setData({
+      loading: false,
+      loadingMore: false,
+      actingId: '',
+      actingAction: '',
+      dialogVisible: false,
+      dialogAction: '',
+      dialogReservationId: '',
+      dialogReason: '',
+      dialogReasonError: '',
+    });
   },
 
   onUnload() {
@@ -212,6 +249,11 @@ Page<ReservationsData, ReservationsMethods>({
       actingAction: '',
       actionFeedback: '',
       actionFeedbackKind: '',
+      dialogVisible: false,
+      dialogAction: '',
+      dialogReservationId: '',
+      dialogReason: '',
+      dialogReasonError: '',
     });
     await this.loadPage(true);
   },
@@ -440,29 +482,79 @@ Page<ReservationsData, ReservationsMethods>({
       cancel: '取消后预约结束，书目按服务端状态恢复在售。可填写取消原因（0–100 字）。',
       complete: '确认后预约标记为已完成、书目变为已售出，成交数增加且不可再取消或恢复。确认完成吗？',
     };
-    const confirmed = await new Promise<{ confirm: boolean; content: string }>((resolve) => {
+    if (needsReason) {
+      this.setData({
+        dialogVisible: true,
+        dialogAction: action,
+        dialogReservationId: id,
+        dialogTitle: titles[action],
+        dialogMessage: contents[action],
+        dialogConfirmText: action === 'reject' ? '拒绝' : '确认取消',
+        dialogReason: '',
+        dialogReasonError: '',
+      });
+      return;
+    }
+    // Non-editable native confirmation renders regular wrapped content; only the editable
+    // native modal is replaced by the in-page dialog above.
+    const confirmed = await new Promise<{ confirm: boolean }>((resolve) => {
       wx.showModal({
         title: titles[action],
         content: contents[action],
-        confirmText: action === 'complete' ? '确认完成' : action === 'accept' ? '接受' : action === 'reject' ? '拒绝' : '确认取消',
+        confirmText: action === 'complete' ? '确认完成' : '接受',
         cancelText: '再想想',
-        ...(needsReason
-          ? { editable: true, placeholderText: '可选原因，最多 100 个字符' }
-          : {}),
-        success: (result) => resolve({ confirm: Boolean(result.confirm), content: result.content ?? '' }),
-        fail: () => resolve({ confirm: false, content: '' }),
+        success: (result) => resolve({ confirm: Boolean(result.confirm) }),
+        fail: () => resolve({ confirm: false }),
       });
     });
     if (!confirmed.confirm) {
       return;
     }
-    const reasonCheck = needsReason
-      ? validateReservationReason(confirmed.content)
-      : { ok: true, reason: '', message: '' };
-    if (!reasonCheck.ok) {
-      this.setData({ actionFeedback: reasonCheck.message, actionFeedbackKind: 'error' });
+    await this.submitAction(action, id, '');
+  },
+
+  onDialogReasonInput(event) {
+    const value = event.detail.value ?? '';
+    const check = validateReservationReason(value);
+    this.setData({
+      dialogReason: value,
+      dialogReasonError: check.ok ? '' : check.message,
+    });
+  },
+
+  closeDialog() {
+    this.setData({
+      dialogVisible: false,
+      dialogAction: '',
+      dialogReservationId: '',
+      dialogReason: '',
+      dialogReasonError: '',
+    });
+  },
+
+  onDialogCancelTap() {
+    if (this.data.actingId) {
       return;
     }
+    this.closeDialog();
+  },
+
+  async onDialogConfirmTap() {
+    if (this.data.actingId || !this.data.dialogAction || !this.data.dialogReservationId) {
+      return;
+    }
+    const check = validateReservationReason(this.data.dialogReason);
+    if (!check.ok) {
+      this.setData({ dialogReasonError: check.message });
+      return;
+    }
+    const action = this.data.dialogAction;
+    const id = this.data.dialogReservationId;
+    this.closeDialog();
+    await this.submitAction(action, id, check.reason);
+  },
+
+  async submitAction(action, id, reason) {
     const runtime = runtimeFor(this);
     const generation = runtime.generation;
     const requestGuard = currentSessionGuard();
@@ -473,8 +565,8 @@ Page<ReservationsData, ReservationsMethods>({
       const updated =
         action === 'accept' ? await api.acceptReservation(id)
         : action === 'complete' ? await api.completeReservation(id)
-        : action === 'reject' ? await api.rejectReservation(id, reasonCheck.reason)
-        : await api.cancelReservation(id, reasonCheck.reason);
+        : action === 'reject' ? await api.rejectReservation(id, reason)
+        : await api.cancelReservation(id, reason);
       if (
         !isRequestLocal(this, runtime, generation, loadToken, role) ||
         !isSessionGuardCurrent(requestGuard)
@@ -527,5 +619,9 @@ Page<ReservationsData, ReservationsMethods>({
         this.setData({ actionFeedback: message, actionFeedbackKind: 'error' });
       }
     }
+  },
+
+  noop() {
+    // Prevent background scrolling while the custom reason dialog is visible.
   },
 });

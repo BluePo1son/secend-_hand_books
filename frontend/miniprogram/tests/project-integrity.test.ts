@@ -130,4 +130,22 @@ describe('native miniprogram project integrity', () => {
     );
     expect(wxss).toContain('.history-empty');
   });
+
+  it('renders reject/cancel explanations in a fully wrapped in-page dialog instead of editable native showModal', () => {
+    for (const page of ['reservations', 'reservation-detail']) {
+      const wxml = readFileSync(join(root, 'pages', page, 'index.wxml'), 'utf8');
+      const wxss = readFileSync(join(root, 'pages', page, 'index.wxss'), 'utf8');
+      const source = readFileSync(join(root, 'pages', page, 'index.ts'), 'utf8');
+      expect(wxml).toContain('class="reason-dialog-mask"');
+      expect(wxml).toContain('class="reason-dialog-message">{{dialogMessage}}</view>');
+      expect(wxml).toContain('class="reason-dialog-input"');
+      expect(wxml).toContain('bindinput="onDialogReasonInput"');
+      expect(wxml).toContain('bindtap="onDialogConfirmTap"');
+      expect(wxml).toContain('bindtap="onDialogCancelTap"');
+      expect(wxss).toContain('.reason-dialog-message');
+      expect(wxss).toMatch(/\.reason-dialog-message\s*\{[^}]*white-space:\s*normal/s);
+      expect(wxss).toMatch(/\.reason-dialog-message\s*\{[^}]*overflow:\s*visible/s);
+      expect(source).not.toContain('editable: true');
+    }
+  });
 });

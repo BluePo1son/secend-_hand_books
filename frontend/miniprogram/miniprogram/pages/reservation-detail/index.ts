@@ -28,6 +28,13 @@ interface ReservationDetailData {
   actingAction: DetailActionKind | '';
   feedback: string;
   feedbackKind: 'error' | 'success' | '';
+  dialogVisible: boolean;
+  dialogAction: DetailActionKind | '';
+  dialogTitle: string;
+  dialogMessage: string;
+  dialogConfirmText: string;
+  dialogReason: string;
+  dialogReasonError: string;
 }
 
 interface ReservationDetailMethods {
@@ -38,6 +45,12 @@ interface ReservationDetailMethods {
   loadDetail(): Promise<void>;
   onRetryTap(): Promise<void>;
   onActionTap(event: { currentTarget: { dataset: { action?: string } } }): Promise<void>;
+  onDialogReasonInput(event: { detail: { value: string } }): void;
+  onDialogCancelTap(): void;
+  onDialogConfirmTap(): Promise<void>;
+  submitAction(action: DetailActionKind, reason: string): Promise<void>;
+  closeDialog(): void;
+  noop(): void;
   onEnterConversationTap(): void;
   onOpenListingTap(): void;
   onViewReservationsTap(): void;
@@ -87,6 +100,13 @@ Page<ReservationDetailData, ReservationDetailMethods>({
     actingAction: '',
     feedback: '',
     feedbackKind: '',
+    dialogVisible: false,
+    dialogAction: '',
+    dialogTitle: '',
+    dialogMessage: '',
+    dialogConfirmText: '',
+    dialogReason: '',
+    dialogReasonError: '',
   },
 
   onLoad(options) {
@@ -106,7 +126,16 @@ Page<ReservationDetailData, ReservationDetailMethods>({
       const identityKey = `${user.id}:${api.getToken() ?? ''}`;
       if (runtime.identityKey !== identityKey) {
         runtime.identityKey = identityKey;
-        this.setData({ item: null, feedback: '', feedbackKind: '', actingAction: '' });
+        this.setData({
+          item: null,
+          feedback: '',
+          feedbackKind: '',
+          actingAction: '',
+          dialogVisible: false,
+          dialogAction: '',
+          dialogReason: '',
+          dialogReasonError: '',
+        });
       }
       this.setData({ readOnly: user.status === 'BANNED' });
       await this.loadDetail();
@@ -124,9 +153,18 @@ Page<ReservationDetailData, ReservationDetailMethods>({
 
   onHide() {
     runtimeFor(this).generation += 1;
-    if (this.data.actingAction) {
+    if (
+      this.data.actingAction ||
+      this.data.dialogVisible
+    ) {
       // The in-flight response can no longer update this hidden page; onShow reloads authoritative state.
-      this.setData({ actingAction: '' });
+      this.setData({
+        actingAction: '',
+        dialogVisible: false,
+        dialogAction: '',
+        dialogReason: '',
+        dialogReasonError: '',
+      });
     }
   },
 
@@ -234,27 +272,74 @@ Page<ReservationDetailData, ReservationDetailMethods>({
       cancel: '取消后预约结束，书目按服务端状态恢复在售。可填写取消原因（0–100 字）。',
       complete: '确认后预约标记为已完成、书目变为已售出，成交数增加且不可再取消或恢复。确认完成吗？',
     };
-    const confirmed = await new Promise<{ confirm: boolean; content: string }>((resolve) => {
+    if (needsReason) {
+      this.setData({
+        dialogVisible: true,
+        dialogAction: action,
+        dialogTitle: titles[action],
+        dialogMessage: contents[action],
+        dialogConfirmText: action === 'reject' ? '拒绝' : '确认取消',
+        dialogReason: '',
+        dialogReasonError: '',
+      });
+      return;
+    }
+    const confirmed = await new Promise<{ confirm: boolean }>((resolve) => {
       wx.showModal({
         title: titles[action],
         content: contents[action],
-        confirmText: action === 'complete' ? '确认完成' : action === 'accept' ? '接受' : action === 'reject' ? '拒绝' : '确认取消',
+        confirmText: action === 'complete' ? '确认完成' : '接受',
         cancelText: '再想想',
-        ...(needsReason ? { editable: true, placeholderText: '可选原因，最多 100 个字符' } : {}),
-        success: (result) => resolve({ confirm: Boolean(result.confirm), content: result.content ?? '' }),
-        fail: () => resolve({ confirm: false, content: '' }),
+        success: (result) => resolve({ confirm: Boolean(result.confirm) }),
+        fail: () => resolve({ confirm: false }),
       });
     });
     if (!confirmed.confirm) {
       return;
     }
-    const reasonCheck = needsReason
-      ? validateReservationReason(confirmed.content)
-      : { ok: true, reason: '', message: '' };
-    if (!reasonCheck.ok) {
-      this.setData({ feedback: reasonCheck.message, feedbackKind: 'error' });
+    await this.submitAction(action, '');
+  },
+
+  onDialogReasonInput(event) {
+    const value = event.detail.value ?? '';
+    const check = validateReservationReason(value);
+    this.setData({
+      dialogReason: value,
+      dialogReasonError: check.ok ? '' : check.message,
+    });
+  },
+
+  closeDialog() {
+    this.setData({
+      dialogVisible: false,
+      dialogAction: '',
+      dialogReason: '',
+      dialogReasonError: '',
+    });
+  },
+
+  onDialogCancelTap() {
+    if (this.data.actingAction) {
       return;
     }
+    this.closeDialog();
+  },
+
+  async onDialogConfirmTap() {
+    if (this.data.actingAction || !this.data.dialogAction) {
+      return;
+    }
+    const check = validateReservationReason(this.data.dialogReason);
+    if (!check.ok) {
+      this.setData({ dialogReasonError: check.message });
+      return;
+    }
+    const action = this.data.dialogAction;
+    this.closeDialog();
+    await this.submitAction(action, check.reason);
+  },
+
+  async submitAction(action, reason) {
     const runtime = runtimeFor(this);
     const generation = runtime.generation;
     const requestGuard = currentSessionGuard();
@@ -264,8 +349,8 @@ Page<ReservationDetailData, ReservationDetailMethods>({
       const updated: ReservationView =
         action === 'accept' ? await api.acceptReservation(id)
         : action === 'complete' ? await api.completeReservation(id)
-        : action === 'reject' ? await api.rejectReservation(id, reasonCheck.reason)
-        : await api.cancelReservation(id, reasonCheck.reason);
+        : action === 'reject' ? await api.rejectReservation(id, reason)
+        : await api.cancelReservation(id, reason);
       if (runtime.generation !== generation || !isSessionGuardCurrent(requestGuard)) {
         return;
       }
@@ -327,5 +412,9 @@ Page<ReservationDetailData, ReservationDetailMethods>({
 
   onViewReservationsTap() {
     wx.redirectTo({ url: '/pages/reservations/index' });
+  },
+
+  noop() {
+    // Prevent background scrolling while the custom reason dialog is visible.
   },
 });

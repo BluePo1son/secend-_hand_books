@@ -11,13 +11,17 @@ interface Item {
 interface ReservationsPageInstance {
   data: { role: 'buyer' | 'seller'; items: Item[]; loading: boolean; loadingMore: boolean; error: string;
     empty: boolean; pendingCount: number; readOnly: boolean; loadToken: number; actingId: string;
-    actingAction: string; actionFeedback: string; actionFeedbackKind: string; nextCursor: string | null; hasMore: boolean };
+    actingAction: string; actionFeedback: string; actionFeedbackKind: string; nextCursor: string | null; hasMore: boolean;
+    dialogVisible: boolean; dialogAction: string; dialogReservationId: string; dialogTitle: string; dialogMessage: string;
+    dialogConfirmText: string; dialogReason: string; dialogReasonError: string };
   setData(patch: Record<string, unknown>): void;
   onShow(): Promise<void>; onHide(): void;
   onPullDownRefresh(): Promise<void>;
   onRoleTap(event: { currentTarget: { dataset: { role?: string } } }): Promise<void>;
   onEnterConversationTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onActionTap(event: { currentTarget: { dataset: { id?: string; action?: string } } }): Promise<void>;
+  onDialogReasonInput(event: { detail: { value: string } }): void;
+  onDialogConfirmTap(): Promise<void>;
 }
 type RequestOptions = { url: string; method: string; header: Record<string, string>; data?: Record<string, unknown>; success(response: { statusCode: number; data: unknown }): void; fail(): void };
 type ModalOptions = { title: string; content: string; editable?: boolean; success(result: { confirm: boolean; content?: string }): void };
@@ -162,5 +166,48 @@ describe('M4A my reservations list', () => {
     await acting;
     expect(page.data).toMatchObject({ actingId: '', actingAction: '', pendingCount: 0, actionFeedbackKind: 'success' });
     expect(page.data.items[0].statusLabel).toBe('待交易');
+  });
+
+  it('renders the full reject explanation in the in-page dialog, validates reason length, and submits the trimmed reason', async () => {
+    let rejected = false;
+    let rejectRequest: RequestOptions | undefined;
+    reply = (request) => {
+      if (serveMe(request)) return;
+      if (request.url.includes('/me/reservations?role=seller')) {
+        const current = rejected
+          ? makeReservation('reservation-1', { status: 'REJECTED', rejectReason: '时间不合适', actions: { canAccept: false, canReject: false, canCancel: false, canComplete: false } })
+          : makeReservation('reservation-1');
+        request.success(listReply([current], rejected ? 0 : 1, 'seller'));
+      } else if (request.url.endsWith('/reservations/reservation-1/reject')) {
+        rejectRequest = request;
+        rejected = true;
+        request.success({ statusCode: 200, data: { data: makeReservation('reservation-1', { status: 'REJECTED', rejectReason: '时间不合适', actions: { canAccept: false, canReject: false, canCancel: false, canComplete: false } }) } });
+      } else throw new Error(`Unexpected ${request.url}`);
+    };
+    const page = createPage();
+    await page.onShow();
+    await page.onRoleTap({ currentTarget: { dataset: { role: 'seller' } } });
+    await page.onActionTap({ currentTarget: { dataset: { id: 'reservation-1', action: 'reject' } } });
+    expect(modals).toHaveLength(0);
+    expect(page.data).toMatchObject({
+      dialogVisible: true,
+      dialogAction: 'reject',
+      dialogReservationId: 'reservation-1',
+      dialogTitle: '拒绝预约',
+      dialogMessage: '拒绝后本次申请结束，书目恢复在售。可填写拒绝原因（0–100 字）。',
+      dialogConfirmText: '拒绝',
+    });
+
+    page.onDialogReasonInput({ detail: { value: '因'.repeat(101) } });
+    await page.onDialogConfirmTap();
+    expect(page.data.dialogVisible).toBe(true);
+    expect(page.data.dialogReasonError).toContain('最多 100');
+    expect(rejectRequest).toBeUndefined();
+
+    page.onDialogReasonInput({ detail: { value: '  时间不合适  ' } });
+    await page.onDialogConfirmTap();
+    expect(rejectRequest?.data).toEqual({ reason: '时间不合适' });
+    expect(page.data).toMatchObject({ dialogVisible: false, pendingCount: 0, actingId: '', actionFeedbackKind: 'success' });
+    expect(page.data.items[0].statusLabel).toBe('已拒绝');
   });
 });

@@ -4,12 +4,14 @@ import type { PublicUser } from '../miniprogram/services/api-client';
 
 interface DetailItem { id: string; statusLabel: string; statusHint: string; canAccept: boolean; canReject: boolean; canCancel: boolean; canComplete: boolean; canEnterConversation: boolean; conversationId: string | null; reasonLabel: string; reasonText: string; isOverdue: boolean; overdueText: string; }
 interface DetailPageInstance {
-  data: { id: string; loading: boolean; error: string; item: DetailItem | null; readOnly: boolean; actingAction: string; feedback: string; feedbackKind: string };
+  data: { id: string; loading: boolean; error: string; item: DetailItem | null; readOnly: boolean; actingAction: string; feedback: string; feedbackKind: string; dialogVisible: boolean; dialogAction: string; dialogTitle: string; dialogMessage: string; dialogConfirmText: string; dialogReason: string; dialogReasonError: string };
   setData(patch: Record<string, unknown>): void;
   onLoad(options: { id?: string }): void; onShow(): Promise<void>;
   onHide(): void;
   onActionTap(event: { currentTarget: { dataset: { action?: string } } }): Promise<void>;
-  onEnterConversationTap(): void;
+  onDialogReasonInput(event: { detail: { value: string } }): void;
+	onEnterConversationTap(): void;
+  onDialogConfirmTap(): Promise<void>;
 }
 type RequestOptions = { url: string; method: string; header: Record<string, string>; data?: Record<string, unknown>; success(response: { statusCode: number; data: unknown }): void; fail(): void };
 type ModalOptions = { editable?: boolean; success(result: { confirm: boolean; content?: string }): void };
@@ -62,24 +64,27 @@ describe('M4A reservation detail actions', () => {
     const page = createPage();
     await page.onShow();
     expect(page.data.item).toMatchObject({ statusLabel: '待交易', canCancel: true, canComplete: true, conversationId: 'conversation-1' });
-    const tooLong = page.onActionTap({ currentTarget: { dataset: { action: 'cancel' } } });
-    await vi.waitFor(() => expect(modals).toHaveLength(1));
-    expect(modals[0].editable).toBe(true);
-    modals[0].success({ confirm: true, content: '因'.repeat(101) });
-    await tooLong;
-    expect(page.data.feedback).toContain('最多 100');
+    await page.onActionTap({ currentTarget: { dataset: { action: 'cancel' } } });
+    expect(page.data).toMatchObject({
+      dialogVisible: true,
+      dialogAction: 'cancel',
+      dialogTitle: '取消预约',
+      dialogMessage: '取消后预约结束，书目按服务端状态恢复在售。可填写取消原因（0–100 字）。',
+    });
+    page.onDialogReasonInput({ detail: { value: '因'.repeat(101) } });
+    await page.onDialogConfirmTap();
+    expect(page.data.dialogVisible).toBe(true);
+    expect(page.data.dialogReasonError).toContain('最多 100');
     expect(requests.filter((r) => r.method === 'POST' && r.url.endsWith('/cancel'))).toHaveLength(0);
 
-    const cancelling = page.onActionTap({ currentTarget: { dataset: { action: 'cancel' } } });
-    await vi.waitFor(() => expect(modals).toHaveLength(2));
-    modals[1].success({ confirm: true, content: '  临时有事  ' });
-    await cancelling;
+    page.onDialogReasonInput({ detail: { value: '  临时有事  ' } });
+    await page.onDialogConfirmTap();
     const cancelReq = requests.find((r) => r.method === 'POST' && r.url.endsWith('/cancel'));
     expect(cancelReq?.data).toEqual({ reason: '临时有事' });
     expect(page.data.item).toMatchObject({ statusLabel: '已取消', reasonLabel: '取消原因', reasonText: '临时有事', canCancel: false, canComplete: false });
     expect(page.data.feedbackKind).toBe('success');
     await page.onActionTap({ currentTarget: { dataset: { action: 'complete' } } });
-    expect(modals).toHaveLength(2);
+    expect(modals).toHaveLength(0);
     expect(page.data.feedback).toContain('不允许');
   });
 
