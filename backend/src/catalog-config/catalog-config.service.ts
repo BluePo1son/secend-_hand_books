@@ -71,14 +71,22 @@ export class CatalogConfigService {
     return this.getBookingSettingsWith(this.prisma);
   }
 
-  async getBookingAvailability(now = new Date()): Promise<
+  async getBookingAvailability(nowOverride?: Date): Promise<
     BookingSettings & {
       timezone: string;
       generatedAt: string;
       slots: BookableSlot[];
     }
   > {
-    const settings = await this.getBookingSettings();
+    const [settings, rows] = await Promise.all([
+      this.getBookingSettings(),
+      nowOverride
+        ? Promise.resolve([{ now: nowOverride }])
+        : this.prisma.$queryRaw<Array<{ now: Date }>>`
+            SELECT date_trunc('milliseconds', clock_timestamp()) AS now
+          `,
+    ]);
+    const now = rows[0].now;
     return {
       ...settings,
       timezone: BUSINESS_TIMEZONE,

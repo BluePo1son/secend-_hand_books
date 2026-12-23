@@ -197,6 +197,15 @@ export class ReservationsService {
     @Inject(CONTENT_SECURITY_PROVIDER) private readonly contentSecurity: ContentSecurityProvider,
   ) {}
 
+  private async dbNow(
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<Date> {
+    const rows = await client.$queryRaw<Array<{ now: Date }>>`
+      SELECT date_trunc('milliseconds', clock_timestamp()) AS now
+    `;
+    return rows[0].now;
+  }
+
   private actionsFor(status: ReservationStatus, role: ActorRole): ReservationActions {
     if (role === 'buyer') {
       return {
@@ -295,8 +304,9 @@ export class ReservationsService {
   async getReservationView(
     id: string,
     viewerId: string,
-    now = new Date(),
+    nowOverride?: Date,
   ): Promise<ReservationView> {
+    const now = nowOverride ?? (await this.dbNow());
     const view = await this.getReservationViewWith(this.prisma, id, viewerId, now);
     if (!view) {
       throw new NotFoundException({ code: 'RESERVATION_NOT_FOUND', message: '预约不存在或不可查看' });
@@ -312,7 +322,7 @@ export class ReservationsService {
     userId: string,
     query: ListMyReservationsDto,
   ): Promise<{ items: ReservationView[]; nextCursor: string | null; pendingCount: number }> {
-    const now = new Date();
+    const now = await this.dbNow();
     const limit = query.limit ?? 20;
     const cursor = query.cursor ? decodeReservationCursor(query.cursor) : undefined;
     const ownerColumn = query.role === 'buyer' ? Prisma.sql`r.buyer_id` : Prisma.sql`r.seller_id`;
@@ -405,8 +415,8 @@ export class ReservationsService {
     listingId: string,
     parsed: ParsedCreate,
     now: Date,
-    client: Pick<Prisma.TransactionClient, 'listing' | 'reservation' | 'location'>,
-    settingsOverride?: BookingSettings,
+    client: Pick<Prisma.TransactionClient, 'listing' | 'reservation' | 'location' | 'user'>,
+    settings: BookingSettings,
   ): Promise<ValidatedCreate> {
     const listing = await client.listing.findUnique({
       where: { id: listingId },
@@ -439,7 +449,6 @@ export class ReservationsService {
     if (listing.status !== 'ON_SALE') {
       throw new ConflictException({ code: 'LISTING_NOT_AVAILABLE', message: '该书当前不在售，无法预约' });
     }
-    const settings = settingsOverride ?? (await this.catalog.getBookingSettings());
     const matchedSlot: BookableSlot | undefined = findBookableSlot(
       settings,
       now,
@@ -462,7 +471,7 @@ export class ReservationsService {
         message: '预约地点不存在或已停用',
       });
     }
-    const seller = await this.prisma.user.findUniqueOrThrow({
+    const seller = await client.user.findUniqueOrThrow({
       where: { id: listing.sellerId },
       select: { nickname: true, avatarKey: true },
     });
@@ -539,24 +548,12 @@ export class ReservationsService {
         'utf8',
       )
       .digest('hex');
-    const quickReplay = await this.existingIdempotency(
-      this.prisma,
-      actor.id,
-      idempotencyKey,
-      requestHash,
-      new Date(),
-    );
-    if (quickReplay) {
-      return quickReplay;
-    }
     const ttlHours = this.config.get<number>('IDEMPOTENCY_TTL_HOURS') ?? 24;
-    return this.prisma.$transaction(async (tx) => {
-      // Serialize all work for the same user+key before any fail-fast validation or content call.
-      // A concurrent retry therefore waits, then replays the committed 201 instead of observing
-      // the winner's intermediate state or a provider outage.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${actor.id}:${RESERVATION_CREATE_SCOPE}:${idempotencyKey}`}))`;
-      const lockNow = new Date();
-      const replay = await this.existingIdempotency(tx, actor.id, idempotencyKey, requestHash, lockNow);
+    const lockKey = `${actor.id}:${RESERVATION_CREATE_SCOPE}:${idempotencyKey}`;
+    const lockAndReplay = async (tx: Prisma.TransactionClient): Promise<ReservationCreateResult | null> => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      const dbNow = await this.dbNow(tx);
+      const replay = await this.existingIdempotency(tx, actor.id, idempotencyKey, requestHash, dbNow);
       if (replay) {
         return replay;
       }
@@ -564,34 +561,58 @@ export class ReservationsService {
         where: { userId_scope_key: { userId: actor.id, scope: RESERVATION_CREATE_SCOPE, key: idempotencyKey } },
         select: { id: true, expiresAt: true },
       });
-      if (expired && expired.expiresAt.getTime() <= lockNow.getTime()) {
-        await tx.idempotencyRecord.delete({ where: { id: expired.id } });
+      if (expired && expired.expiresAt.getTime() <= dbNow.getTime()) {
+        // Cleanup may delete the same expired row concurrently; zero affected rows is harmless.
+        await tx.idempotencyRecord.deleteMany({ where: { id: expired.id } });
       }
+      return null;
+    };
+
+    // Short preflight transaction: serialize same-key work, replay, and reject invalid/read-only
+    // requests before calling any external provider. No external I/O runs while holding DB locks.
+    const preflight = await this.prisma.$transaction(async (tx) => {
+      const replay = await lockAndReplay(tx);
+      if (replay) {
+        return { replay };
+      }
+      const now = await this.dbNow(tx);
       const settings = await this.catalog.getBookingSettingsWith(tx);
-      const preRows = await tx.$queryRaw<Array<{ now: Date }>>`
-        SELECT date_trunc('milliseconds', clock_timestamp()) AS now
-      `;
-      // Validate before external detection so invalid/read-only requests never call the provider.
-      await this.validateCreateInput(actor, listingId, parsed, preRows[0].now, tx, settings);
-      if (parsed.note) {
-        try {
-          await this.contentSecurity.checkText({
-            scene: 'reservation_note',
-            openid: actor.openid,
-            text: parsed.note,
-          });
-        } catch {
-          throw new ServiceUnavailableException({
-            code: 'CONTENT_SECURITY_UNAVAILABLE',
-            message: '内容安全服务暂时不可用，请稍后重试',
-          });
+      await this.validateCreateInput(actor, listingId, parsed, now, tx, settings);
+      return { replay: null };
+    });
+    if (preflight.replay) {
+      return preflight.replay;
+    }
+
+    if (parsed.note) {
+      try {
+        // External content-safety call stays outside Prisma's short interactive transaction.
+        await this.contentSecurity.checkText({
+          scene: 'reservation_note',
+          openid: actor.openid,
+          text: parsed.note,
+        });
+      } catch {
+        // A same-key winner may have committed while the provider was failing; replay wins over 503.
+        const replay = await this.prisma.$transaction((tx) => lockAndReplay(tx));
+        if (replay) {
+          return replay;
         }
+        throw new ServiceUnavailableException({
+          code: 'CONTENT_SECURITY_UNAVAILABLE',
+          message: '内容安全服务暂时不可用，请稍后重试',
+        });
       }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const replay = await lockAndReplay(tx);
+      if (replay) {
+        return replay;
+      }
+      // Revalidate against the locked listing and server clock after external detection.
       await tx.$queryRaw`SELECT id FROM listings WHERE id = ${listingId}::uuid FOR UPDATE`;
-      const nowRows = await tx.$queryRaw<Array<{ now: Date }>>`
-        SELECT date_trunc('milliseconds', clock_timestamp()) AS now
-      `;
-      const dbNow = nowRows[0].now;
+      const dbNow = await this.dbNow(tx);
       const lockedSettings = await this.catalog.getBookingSettingsWith(tx);
       const valid = await this.validateCreateInput(actor, listingId, parsed, dbNow, tx, lockedSettings);
       const reservation = await tx.reservation.create({
@@ -665,7 +686,7 @@ export class ReservationsService {
         },
       });
       return response;
-    });
+    }, { maxWait: 10_000, timeout: 15_000 });
   }
 
   private roleFor(reservation: { buyerId: string; sellerId: string }, actorId: string): ActorRole | null {
@@ -694,7 +715,7 @@ export class ReservationsService {
   }
 
   private async conflictWithLatest(id: string, viewerId: string, message: string): Promise<never> {
-    const latest = await this.getReservationView(id, viewerId);
+    const latest = await this.getReservationView(id, viewerId, await this.dbNow());
     throw new ConflictException({
       code: 'INVALID_STATE_TRANSITION',
       message,
@@ -963,7 +984,7 @@ export class ReservationsService {
   }
 
   async runExpiryOnce(
-    now = new Date(),
+    nowOverride?: Date,
     batchSize = 50,
   ): Promise<{ acquired: boolean; candidates: number; expired: number; failed: number }> {
     return this.prisma.$transaction(
@@ -974,6 +995,7 @@ export class ReservationsService {
         if (!locks[0]?.acquired) {
           return { acquired: false, candidates: 0, expired: 0, failed: 0 };
         }
+        const now = nowOverride ?? (await this.dbNow(lockTx));
         const candidates = await lockTx.$queryRaw<Array<{ id: string; listingId: string }>>`
           SELECT id, listing_id AS "listingId"
           FROM reservations
@@ -1003,10 +1025,11 @@ export class ReservationsService {
   }
 
   async runIdempotencyCleanupOnce(
-    now = new Date(),
+    nowOverride?: Date,
     batchSize = 500,
     maxBatches = 100,
   ): Promise<{ deleted: number; batches: number }> {
+    const now = nowOverride ?? (await this.dbNow());
     let deleted = 0;
     let batches = 0;
     for (let batch = 0; batch < maxBatches; batch += 1) {

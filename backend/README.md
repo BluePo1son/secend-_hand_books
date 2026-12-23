@@ -1,6 +1,6 @@
 # backend · 书巷独立后端
 
-> 当前状态：**M2/M3 基线已完成，M4A 预约交易后端已完成并通过自动化，待前端 A6 与人工验收；M4B 未开始**。在既有认证/书目/搜索/会话基础上，M4A 新增可约时段、预约提交原子事务（预约+书目+会话+卡片+幂等）、查询与状态机、到期任务、实时成交数；对接见 [M4A 对接说明](../docs/design/M4-后端前端对接说明.md)、[M3 对接说明](../docs/design/M3-后端前端对接说明.md) 与 [M2 对接说明](../docs/design/M2-后端前端对接说明.md)。
+> 当前状态：**M2/M3 基线已完成，M4A 预约交易前后端已完成并通过自动化/真实联调，待人工验收；M4B 未开始**。在既有认证/书目/搜索/会话基础上，M4A 新增可约时段、预约提交原子事务（预约+书目+会话+卡片+幂等）、查询与状态机、到期任务、实时成交数；对接见 [M4A 对接说明](../docs/design/M4-后端前端对接说明.md)、[M3 对接说明](../docs/design/M3-后端前端对接说明.md) 与 [M2 对接说明](../docs/design/M2-后端前端对接说明.md)。
 
 ## 技术栈
 
@@ -136,16 +136,17 @@ src/
 ### M4A 预约交易要点
 
 - `GET /config/booking` 返回服务端生成的 `Asia/Shanghai` 未来 `bookingDays` 天可约时段（每项 `start/end`）；提交预约只接收 `slotStart/locationId/note`，服务端校验网格/营业窗口/当前时间/启用地点并派生 `slotEnd`。
-- `POST /listings/:id/reservations` 必须 UUID `Idempotency-Key`；同一事务原子完成预约 `PENDING_CONFIRMATION` → 书目 `RESERVATION_PENDING` → 唯一会话/参与者 → 唯一 `RESERVATION_CARD` → 会话摘要 → 幂等记录；内容安全检测失败或任一步数据库失败整体回滚。
+- `POST /listings/:id/reservations` 必须 UUID `Idempotency-Key`；短 preflight 事务校验/查重后，在事务外调用内容安全（不占连接/锁，慢提供方不会触发 Prisma 5s 事务超时），最终短事务再次幂等检查并复验后原子完成预约 `PENDING_CONFIRMATION` → 书目 `RESERVATION_PENDING` → 唯一会话/参与者 → 唯一 `RESERVATION_CARD` → 会话摘要 → 幂等记录；任一步数据库失败整体回滚，内容检测失败无表写入。并发同键均可重放同一 201，且只落一笔。
 - 统一锁顺序 `listings → reservations/conversations`；部分唯一索引保证同一书目仅一笔非终态预约；失败/越权操作返回 409 `INVALID_STATE_TRANSITION` 并带最新预约状态。
 - `PENDING_CONFIRMATION` 到期（`confirmationDeadline = min(createdAt + pendingTtlHours, slotStart)`）由每分钟任务/迟到操作置 `EXPIRED` 并恢复 `ON_SALE`，写系统审计；`CONFIRMED`（待交易）永不自动失效/回售，`now > slotEnd` 只派生 `isOverdue=true`，超过结束 24h 仍待交易也不自动处理。
 - `completedDeals` 实时 `COUNT(reservations.status='COMPLETED')`；列表/搜索一次 `groupBy` 避免 N+1；完成只允许卖家在 `CONFIRMED` 操作一次，重复操作 409 不重复计数。
+- 预约创建/动作/查询有效状态/可约时段/到期任务/幂等过期统一使用数据库时钟并截断到毫秒，避免 Node 与 PostgreSQL 主机时钟偏差；操作事务内所有查询复用同一 `tx` 连接，单连接池不会互相等待。
 - 预约写接口使用 `reservationWrite` 限流策略；后台定时器在 `NODE_ENV=test` 关闭，测试通过 `ReservationsService.runExpiryOnce(now?)` 与 `runIdempotencyCleanupOnce(now?)` 注入验证。
 
 ### 当前明确未做
 
 - 真实微信 `jscode2session`、真实微信内容安全、对象存储（M5，依赖 AppID）。
-- M4A 前端 A6（真实预约页、我的预约双视图、卡片真实联调）尚未开始；M4B 举报/处置/申诉/封禁/审计查询及后台页面未开始；本轮只完成后端预约交易。
+- M4A 小程序前端已接入真实预约页、我的预约双视图、详情/列表操作与真实卡片联调，待人工验收；M4B 举报/处置/申诉/封禁/审计查询及后台页面尚未开始。
 - `/admin/audit-logs` 查询接口与运营后台审计/治理页面（M4）；M2 的登录、认证审核、邀请码、地点与预约设置页面已实现。
 - 人工认证的文件上传：当前人工 provider 收 5–500 字说明供审核；真实材料上传在部署/隐私方案确定后补充。
 
