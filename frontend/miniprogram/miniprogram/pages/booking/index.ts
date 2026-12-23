@@ -168,6 +168,7 @@ Page<BookingData, BookingMethods>({
         runtime.identityKey = identityKey;
         runtime.manager = createReservationIntentManager({
           ownerId: user.id,
+          listingId: this.data.listingId,
           storage: runtimeStorage,
         });
         runtime.slots = [];
@@ -281,23 +282,15 @@ Page<BookingData, BookingMethods>({
       }
       const listingAvailable = unavailableNotice === '';
       const pending = runtime.manager?.peek() ?? null;
-      let hasPending = false;
-      let foreignPending = false;
+      const hasPending = Boolean(pending);
+      const foreignPending = false;
       let selectedSlotStart = this.data.selectedSlotStart;
       let selectedLocationId = this.data.selectedLocationId;
       let note = this.data.note;
       if (pending) {
-        if (pending.payload.listingId === listingId) {
-          hasPending = true;
-          selectedSlotStart = pending.payload.slotStart;
-          selectedLocationId = pending.payload.locationId;
-          note = pending.payload.note;
-        } else {
-          foreignPending = true;
-          selectedSlotStart = '';
-          selectedLocationId = '';
-          note = '';
-        }
+        selectedSlotStart = pending.payload.slotStart;
+        selectedLocationId = pending.payload.locationId;
+        note = pending.payload.note;
       } else {
         if (!slots.some((slot) => slot.start === selectedSlotStart)) {
           selectedSlotStart = '';
@@ -328,9 +321,6 @@ Page<BookingData, BookingMethods>({
       let feedbackKind = this.data.feedbackKind;
       if (hasPending) {
         feedback = '上次预约提交结果尚未确认，已恢复填写内容；请点击“重试提交”沿用同一提交标识。';
-        feedbackKind = 'warning';
-      } else if (foreignPending) {
-        feedback = '你在其他书目有预约提交结果待确认，请先到「我的预约」核对后再预约本书。';
         feedbackKind = 'warning';
       }
       this.setData({
@@ -371,12 +361,13 @@ Page<BookingData, BookingMethods>({
       if (!isSessionGuardCurrent(requestGuard)) {
         return;
       }
-      if (!afterRejectCode) {
-        this.setData({
-          loading: false,
-          loadError: formatReservationError(error, '预约信息加载失败，请稍后重试'),
-        });
-      }
+      this.setData({
+        loading: false,
+        loadError: afterRejectCode
+          ? `预约状态刷新失败，请点击“重新加载”后再试：${formatReservationError(error, '网络异常')}`
+          : formatReservationError(error, '预约信息加载失败，请稍后重试'),
+        ...(afterRejectCode ? { listingAvailable: false, canSubmit: false } : {}),
+      });
     }
   },
 
@@ -384,7 +375,7 @@ Page<BookingData, BookingMethods>({
     const merged = { ...this.data, ...patch } as BookingData;
     const runtime = runtimeFor(this);
     let canSubmit = false;
-    if (!merged.submitting && !merged.foreignPending) {
+    if (!merged.submitting) {
       if (merged.hasPending) {
         canSubmit = Boolean(runtime.manager?.peek() && merged.selectedSlotStart && merged.selectedLocationId);
       } else {
@@ -406,7 +397,7 @@ Page<BookingData, BookingMethods>({
   },
 
   onDateTap(event) {
-    if (this.data.hasPending || this.data.foreignPending || this.data.submitting) {
+    if (this.data.hasPending || this.data.submitting) {
       return;
     }
     const date = event.currentTarget.dataset.date;
@@ -423,7 +414,7 @@ Page<BookingData, BookingMethods>({
   },
 
   onSlotTap(event) {
-    if (this.data.hasPending || this.data.foreignPending || this.data.submitting) {
+    if (this.data.hasPending || this.data.submitting) {
       return;
     }
     const start = event.currentTarget.dataset.start;
@@ -439,7 +430,7 @@ Page<BookingData, BookingMethods>({
   },
 
   onLocationTap(event) {
-    if (this.data.hasPending || this.data.foreignPending || this.data.submitting) {
+    if (this.data.hasPending || this.data.submitting) {
       return;
     }
     const id = event.currentTarget.dataset.id;
@@ -452,7 +443,7 @@ Page<BookingData, BookingMethods>({
   },
 
   onNoteInput(event) {
-    if (this.data.hasPending || this.data.foreignPending || this.data.submitting) {
+    if (this.data.hasPending || this.data.submitting) {
       return;
     }
     const note = event.detail.value;
@@ -473,7 +464,6 @@ Page<BookingData, BookingMethods>({
     runtime.manager?.discard();
     this.setData({
       hasPending: false,
-      foreignPending: false,
       feedback: '已放弃这次待确认的预约提交，可修改内容后重新提交。',
       feedbackKind: 'warning',
     });
@@ -490,13 +480,6 @@ Page<BookingData, BookingMethods>({
     const requestGuard = currentSessionGuard();
     if (!manager) {
       this.setData({ feedback: '登录状态已变化，请重新进入预约页。', feedbackKind: 'error' });
-      return;
-    }
-    if (this.data.foreignPending) {
-      this.setData({
-        feedback: '你在其他书目有预约提交结果待确认，请先到「我的预约」核对。',
-        feedbackKind: 'warning',
-      });
       return;
     }
     if (this.data.readOnly || !this.data.listingId) {
@@ -600,6 +583,9 @@ Page<BookingData, BookingMethods>({
           hasPending: false,
           feedback: message,
           feedbackKind: 'error',
+          listingAvailable: false,
+          canSubmit: false,
+          unavailableNotice: '预约状态已变化，正在重新加载最新信息',
         });
         await this.loadBookingData(code);
         if (

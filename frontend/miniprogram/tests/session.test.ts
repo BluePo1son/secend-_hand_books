@@ -267,4 +267,32 @@ describe('session routing and verified-page guard', () => {
     expect(storage.has(AUTH_RETURN_TARGET_KEY)).toBe(false);
     expect(reLaunches).toEqual(['/pages/index/index']);
   });
+
+  it('clears the previous user pending intents when a 401 invalidates the session automatically', async () => {
+    const { setSessionUser, guardVerifiedPage } = await import('../miniprogram/state/session');
+    const { createPublishIntentManager, publishIntentStorageKey } = await import('../miniprogram/services/idempotency');
+    const { createReservationIntentManager, reservationIntentStorageKey } = await import('../miniprogram/services/reservation-idempotency');
+    const adapter = {
+      get: (key: string) => (typeof storage.get(key) === 'string' ? (storage.get(key) as string) : null),
+      set: (key: string, value: string) => void storage.set(key, value),
+      remove: (key: string) => void storage.delete(key),
+    };
+    setSessionUser(verifiedUser);
+    storage.set(SESSION_TOKEN_KEY, 'expired-token');
+    createPublishIntentManager({ ownerId: verifiedUser.id, storage: adapter, generateKey: () => 'key-401' }).prepare({
+      category: 'TEXTBOOK', title: '线性代数（第六版）', author: '同济大学数学系', originalPriceCents: 4600, priceCents: 1800,
+      conditionLevel: 'LIKE_NEW_80', conditionNote: '封面有轻微使用痕迹，少量勾画，无缺页。',
+    });
+    createReservationIntentManager({ ownerId: verifiedUser.id, storage: adapter, generateKey: () => 'reservation-key-401' }).prepare({
+      listingId: 'listing-1', slotStart: '2026-12-24T11:00:00.000Z', locationId: 'loc-1', note: '',
+    });
+    expect(storage.has(publishIntentStorageKey(verifiedUser.id))).toBe(true);
+    expect(storage.has(reservationIntentStorageKey(verifiedUser.id))).toBe(true);
+    reply = (options) => options.success({ statusCode: 401, data: { error: { code: 'AUTH_INVALID_SESSION', message: '会话失效', requestId: 'rid-401' } } });
+
+    await guardVerifiedPage();
+
+    expect(storage.has(publishIntentStorageKey(verifiedUser.id))).toBe(false);
+    expect(storage.has(reservationIntentStorageKey(verifiedUser.id))).toBe(false);
+  });
 });

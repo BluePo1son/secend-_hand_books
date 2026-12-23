@@ -64,7 +64,7 @@ Page<ProfileData, ProfileMethods>({
     runtime.generation += 1;
     const generation = runtime.generation;
     const startGuard = currentSessionGuard();
-    this.setData({ loading: true, error: '' });
+    this.setData({ loading: true, error: '', pendingReservationCount: 0 });
     try {
       const user = await guardVerifiedPage();
       if (!user || runtime.generation !== generation) {
@@ -100,6 +100,9 @@ Page<ProfileData, ProfileMethods>({
             wx.reLaunch({ url: LOGIN_ROUTE });
           }
         }
+        if (runtime.generation === generation) {
+          this.setData({ pendingReservationCount: 0 });
+        }
         // Pending-count failure is non-blocking; the reservation page still has full state.
       }
     } catch (error) {
@@ -133,7 +136,7 @@ Page<ProfileData, ProfileMethods>({
     this.setData({ loggingOut: true });
     try {
       await signOutAndGoLogin();
-      this.setData({ userView: null });
+      this.setData({ userView: null, pendingReservationCount: 0 });
     } finally {
       this.setData({ loggingOut: false });
     }

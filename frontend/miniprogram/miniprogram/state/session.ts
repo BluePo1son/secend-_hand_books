@@ -84,10 +84,16 @@ export function postAuthUrlFor(user: PublicUser | null): string {
 }
 
 export function clearSessionState(forceBadgeClear = false): void {
+  const previousUserId = sessionState.user?.id;
   const hadSession =
     forceBadgeClear || sessionState.user !== null || api.getToken() !== null;
   sessionState.user = null;
   syncSessionIdentity();
+  if (previousUserId) {
+    // Automatic 401 invalidation must clear the same pending intents as an explicit logout.
+    clearPublishIntentForUser(runtimeStorage, previousUserId);
+    clearReservationIntentForUser(runtimeStorage, previousUserId);
+  }
   clearConversationCache();
   if (hadSession) {
     clearMessagesTabBadge();

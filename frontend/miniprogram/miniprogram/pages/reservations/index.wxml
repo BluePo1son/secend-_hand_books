@@ -14,7 +14,7 @@
     </view>
   </view>
 
-  <view class="pending-summary" wx:if="{{role === 'seller'}}">
+  <view class="pending-summary" wx:if="{{role === 'seller' && initialized && !loading && !error}}">
     <text wx:if="{{pendingCount > 0}}">待处理 {{pendingCount}} 条 · 待确认申请已置顶，请及时接受或拒绝。</text>
     <text wx:else>当前没有待处理的预约申请。</text>
   </view>

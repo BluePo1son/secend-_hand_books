@@ -43,7 +43,7 @@ export interface ReservationIntentManager {
   };
   settle(key?: string): void;
   discard(): void;
-  peek(): ReservationIntent | null;
+  peek(listingId?: string): ReservationIntent | null;
 }
 
 function normalizePayload(input: ReservationIntentInput): ReservationIntentPayload {
@@ -91,59 +91,80 @@ function isStoredIntent(value: unknown): value is ReservationIntent {
 
 export function createReservationIntentManager(options: {
   ownerId?: string;
+  listingId?: string;
   storage?: ApiStorage;
   generateKey?: () => string;
 } = {}): ReservationIntentManager {
   const generateKey = options.generateKey ?? generateUuidV4;
   const { storage, ownerId } = options;
   const storageKey = storage && ownerId ? reservationIntentStorageKey(ownerId) : null;
-  let memoryPending: ReservationIntent | null = null;
+  let memoryMap: Record<string, ReservationIntent> = {};
+  let activeListingId: string | null = options.listingId ?? null;
 
-  function persist(pending: ReservationIntent | null): void {
-    memoryPending = pending;
+  function readMap(): Record<string, ReservationIntent> {
     if (!storage || !storageKey) {
-      return;
-    }
-    if (pending) {
-      storage.set(storageKey, JSON.stringify({ ownerId, intent: pending }));
-    } else {
-      storage.remove(storageKey);
-    }
-  }
-
-  function readPending(): ReservationIntent | null {
-    if (!storage || !storageKey) {
-      return memoryPending;
+      return { ...memoryMap };
     }
     const raw = storage.get(storageKey);
     if (!raw) {
-      memoryPending = null;
-      return null;
+      memoryMap = {};
+      return {};
     }
     try {
-      const parsed = JSON.parse(raw) as { ownerId?: unknown; intent?: unknown };
-      if (
-        parsed.ownerId !== ownerId ||
-        !isStoredIntent(parsed.intent)
-      ) {
-        storage.remove(storageKey);
-        memoryPending = null;
-        return null;
+      const parsed = JSON.parse(raw) as {
+        ownerId?: unknown;
+        intents?: unknown;
+        intent?: unknown;
+      };
+      if (parsed.ownerId !== ownerId) {
+        throw new Error('owner');
       }
-      memoryPending = parsed.intent;
-      return parsed.intent;
+      const next: Record<string, ReservationIntent> = {};
+      if (parsed.intents && typeof parsed.intents === 'object' && !Array.isArray(parsed.intents)) {
+        for (const [listingId, candidate] of Object.entries(parsed.intents)) {
+          if (isStoredIntent(candidate) && candidate.payload.listingId === listingId) {
+            next[listingId] = candidate;
+          }
+        }
+      } else if (isStoredIntent(parsed.intent)) {
+        // Migrate the first M4A single-intent format without losing an unresolved submission.
+        next[parsed.intent.payload.listingId] = parsed.intent;
+      } else {
+        throw new Error('shape');
+      }
+      memoryMap = next;
+      return next;
     } catch {
       storage.remove(storageKey);
-      memoryPending = null;
-      return null;
+      memoryMap = {};
+      return {};
     }
+  }
+
+  function writeMap(intents: Record<string, ReservationIntent>): void {
+    memoryMap = intents;
+    if (!storage || !storageKey) {
+      return;
+    }
+    if (Object.keys(intents).length === 0) {
+      storage.remove(storageKey);
+    } else {
+      storage.set(storageKey, JSON.stringify({ ownerId, intents }));
+    }
+  }
+
+  function targetListingId(listingId?: string): string | null {
+    return listingId ?? activeListingId;
   }
 
   return {
     prepare(input) {
       const payload = normalizePayload(input);
       const fingerprint = fingerprintPayload(payload);
-      const pending = readPending();
+      const listingId = payload.listingId;
+      activeListingId = listingId;
+      const intents = readMap();
+      const pending = intents[listingId];
       if (pending) {
         return {
           kind: pending.fingerprint === fingerprint ? 'retry' : 'mismatch',
@@ -151,24 +172,46 @@ export function createReservationIntentManager(options: {
         };
       }
       const intent: ReservationIntent = { key: generateKey(), payload, fingerprint };
-      persist(intent);
+      intents[listingId] = intent;
+      writeMap(intents);
       return { kind: 'new', intent };
     },
 
     settle(key) {
-      const pending = readPending();
-      if (!pending || (key && pending.key !== key)) {
-        return;
+      const intents = readMap();
+      const ids = activeListingId && intents[activeListingId]
+        ? [activeListingId]
+        : Object.keys(intents);
+      let changed = false;
+      for (const listingId of ids) {
+        const pending = intents[listingId];
+        if (pending && (!key || pending.key === key)) {
+          delete intents[listingId];
+          changed = true;
+        }
       }
-      persist(null);
+      if (changed) {
+        writeMap(intents);
+      }
     },
 
     discard() {
-      persist(null);
+      const intents = readMap();
+      const listingId = activeListingId;
+      if (listingId && intents[listingId]) {
+        delete intents[listingId];
+        writeMap(intents);
+      }
     },
 
-    peek() {
-      return readPending();
+    peek(listingId) {
+      const intents = readMap();
+      const id = targetListingId(listingId);
+      if (id) {
+        return intents[id] ?? null;
+      }
+      const remaining = Object.values(intents);
+      return remaining.length === 1 ? remaining[0] : null;
     },
   };
 }

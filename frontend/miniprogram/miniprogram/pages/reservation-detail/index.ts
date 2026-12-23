@@ -124,6 +124,10 @@ Page<ReservationDetailData, ReservationDetailMethods>({
 
   onHide() {
     runtimeFor(this).generation += 1;
+    if (this.data.actingAction) {
+      // The in-flight response can no longer update this hidden page; onShow reloads authoritative state.
+      this.setData({ actingAction: '' });
+    }
   },
 
   onUnload() {

@@ -265,6 +265,37 @@ describe('M4A booking form page', () => {
     expect(postsOf()).toHaveLength(count);
   });
 
+  it('disables the stale form with a retry error when the post-conflict refresh also fails', async () => {
+    let postAnswered = false;
+    let failRefresh = false;
+    reply = (request) => {
+      if (request.method === 'POST') {
+        postAnswered = true;
+        failRefresh = true;
+        request.success({ statusCode: 409, data: { error: { code: 'RESERVATION_CONFLICT', message: '已被预约', requestId: 'rid-conflict' } } });
+        return;
+      }
+      if (request.url.endsWith('/me')) {
+        request.success({ statusCode: 200, data: { data: buyer } });
+      } else if (failRefresh) {
+        request.fail({ errMsg: 'request:fail timeout' });
+      } else {
+        replySupply(request);
+      }
+    };
+    const page = createPage();
+    await page.onShow();
+    await selectValid(page);
+    await page.onSubmitTap();
+    expect(postAnswered).toBe(true);
+    expect(page.data).toMatchObject({ hasPending: false, submitting: false, listingAvailable: false, canSubmit: false });
+    expect(page.data.loadError).toContain('刷新失败');
+    expect(page.data.feedback).toContain('rid-conflict');
+    const posts = postsOf().length;
+    await page.onSubmitTap();
+    expect(postsOf()).toHaveLength(posts);
+  });
+
   it('ignores old-generation supply responses after onHide', async () => {
     const pending: RequestOptions[] = [];
     reply = (request) => {

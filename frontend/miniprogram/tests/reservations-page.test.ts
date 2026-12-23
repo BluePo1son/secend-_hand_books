@@ -14,6 +14,7 @@ interface ReservationsPageInstance {
     actingAction: string; actionFeedback: string; actionFeedbackKind: string; nextCursor: string | null; hasMore: boolean };
   setData(patch: Record<string, unknown>): void;
   onShow(): Promise<void>; onHide(): void;
+  onPullDownRefresh(): Promise<void>;
   onRoleTap(event: { currentTarget: { dataset: { role?: string } } }): Promise<void>;
   onEnterConversationTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onActionTap(event: { currentTarget: { dataset: { id?: string; action?: string } } }): Promise<void>;
@@ -126,5 +127,40 @@ describe('M4A my reservations list', () => {
     await page.onActionTap({ currentTarget: { dataset: { id: 'view-only', action: 'accept' } } });
     expect(modals).toEqual([]);
     expect(page.data.actionFeedback).toContain('不允许');
+  });
+
+  it('does not let pull-to-refresh invalidate an in-flight action and leave the list stuck acting', async () => {
+    let acceptRequest: RequestOptions | undefined;
+    let accepted = false;
+    const pending = makeReservation('reservation-1');
+    reply = (request) => {
+      if (serveMe(request)) return;
+      if (request.url.includes('/me/reservations?role=seller')) {
+        request.success(listReply([accepted
+          ? makeReservation('reservation-1', { status: 'CONFIRMED', listing: overdueConfirmed.listing, actions: { canAccept: false, canReject: false, canCancel: true, canComplete: true } })
+          : pending], accepted ? 0 : 1, 'seller'));
+      } else if (request.url.endsWith('/reservations/reservation-1/accept')) {
+        acceptRequest = request;
+      } else throw new Error(`Unexpected ${request.url}`);
+    };
+    const page = createPage();
+    await page.onShow();
+    await page.onRoleTap({ currentTarget: { dataset: { role: 'seller' } } });
+    const acting = page.onActionTap({ currentTarget: { dataset: { id: 'reservation-1', action: 'accept' } } });
+    await vi.waitFor(() => expect(modals).toHaveLength(1));
+    modals[0].success({ confirm: true });
+    await vi.waitFor(() => expect(acceptRequest).toBeDefined());
+    expect(page.data).toMatchObject({ actingId: 'reservation-1', actingAction: 'accept' });
+
+    const listCallsBefore = requests.filter((request) => request.url.includes('/me/reservations')).length;
+    await page.onPullDownRefresh();
+    expect(requests.filter((request) => request.url.includes('/me/reservations')).length).toBe(listCallsBefore);
+    expect(page.data).toMatchObject({ actingId: 'reservation-1', actingAction: 'accept' });
+
+    accepted = true;
+    acceptRequest?.success({ statusCode: 200, data: { data: makeReservation('reservation-1', { status: 'CONFIRMED', isOverdue: false }) } });
+    await acting;
+    expect(page.data).toMatchObject({ actingId: '', actingAction: '', pendingCount: 0, actionFeedbackKind: 'success' });
+    expect(page.data.items[0].statusLabel).toBe('待交易');
   });
 });

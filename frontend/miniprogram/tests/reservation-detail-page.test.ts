@@ -7,6 +7,7 @@ interface DetailPageInstance {
   data: { id: string; loading: boolean; error: string; item: DetailItem | null; readOnly: boolean; actingAction: string; feedback: string; feedbackKind: string };
   setData(patch: Record<string, unknown>): void;
   onLoad(options: { id?: string }): void; onShow(): Promise<void>;
+  onHide(): void;
   onActionTap(event: { currentTarget: { dataset: { action?: string } } }): Promise<void>;
   onEnterConversationTap(): void;
 }
@@ -127,5 +128,36 @@ describe('M4A reservation detail actions', () => {
     await other.onShow();
     expect(storage.has('shuxiang.session.token')).toBe(false);
     expect(navigation).toContain('reLaunch:/pages/index/index');
+  });
+
+  it('clears an in-flight action when hidden and restores usable buttons after returning', async () => {
+    let pendingComplete: RequestOptions | undefined;
+    let completed = false;
+    reply = (request) => {
+      if (serveMe(request)) return;
+      if (request.url.endsWith('/reservations/reservation-1') && request.method === 'GET') {
+        request.success({ statusCode: 200, data: { data: completed
+          ? reservation({ status: 'COMPLETED', completedAt: '2026-12-23T09:00:00.000Z', listing: { ...reservation().listing, status: 'SOLD' }, actions: { canAccept: false, canReject: false, canCancel: false, canComplete: false } })
+          : reservation() } });
+      } else if (request.url.endsWith('/reservations/reservation-1/complete')) {
+        pendingComplete = request;
+      } else throw new Error(`Unexpected ${request.url}`);
+    };
+    const page = createPage();
+    await page.onShow();
+    const completing = page.onActionTap({ currentTarget: { dataset: { action: 'complete' } } });
+    await vi.waitFor(() => expect(modals).toHaveLength(1));
+    modals[0].success({ confirm: true });
+    await vi.waitFor(() => expect(pendingComplete).toBeDefined());
+    expect(page.data.actingAction).toBe('complete');
+
+    page.onHide();
+    expect(page.data.actingAction).toBe('');
+    completed = true;
+    pendingComplete?.success({ statusCode: 200, data: { data: reservation({ status: 'COMPLETED', listing: { ...reservation().listing, status: 'SOLD' }, actions: { canAccept: false, canReject: false, canCancel: false, canComplete: false } }) } });
+    await completing;
+    await page.onShow();
+    expect(page.data).toMatchObject({ actingAction: '', item: { statusLabel: '已完成', canCancel: false, canComplete: false } });
+    expect(page.data.feedback).not.toContain('正在处理');
   });
 });

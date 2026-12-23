@@ -71,4 +71,35 @@ describe('reservation idempotency intent persistence', () => {
     manager.discard();
     expect(storage.values.has(key)).toBe(false);
   });
+
+  it('keeps unresolved intents per listing so an uncertain booking for book A never blocks book B', () => {
+    const storage = memoryStorage();
+    const pageA = createReservationIntentManager({
+      ownerId: 'buyer-1',
+      listingId: 'listing-1',
+      storage,
+      generateKey: () => 'key-a',
+    });
+    const preparedA = pageA.prepare(input);
+    expect(preparedA).toMatchObject({ kind: 'new', intent: { key: 'key-a' } });
+
+    const pageB = createReservationIntentManager({
+      ownerId: 'buyer-1',
+      listingId: 'listing-2',
+      storage,
+      generateKey: () => 'key-b',
+    });
+    expect(pageB.peek()).toBeNull();
+    const preparedB = pageB.prepare({ ...input, listingId: 'listing-2', slotStart: 'slot-2' });
+    expect(preparedB).toMatchObject({ kind: 'new', intent: { key: 'key-b', payload: { listingId: 'listing-2' } } });
+
+    const rebuiltA = createReservationIntentManager({ ownerId: 'buyer-1', listingId: 'listing-1', storage });
+    expect(rebuiltA.peek()?.key).toBe('key-a');
+    rebuiltA.discard();
+    expect(rebuiltA.peek()).toBeNull();
+    expect(pageB.peek()?.key).toBe('key-b');
+
+    clearReservationIntentForUser(storage, 'buyer-1');
+    expect(createReservationIntentManager({ ownerId: 'buyer-1', storage }).peek('listing-2')).toBeNull();
+  });
 });

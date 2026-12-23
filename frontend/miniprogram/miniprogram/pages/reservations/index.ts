@@ -234,6 +234,7 @@ Page<ReservationsData, ReservationsMethods>({
         hasMore: false,
         initialized: false,
         empty: false,
+        pendingCount: 0,
       });
     }
     try {
@@ -273,6 +274,7 @@ Page<ReservationsData, ReservationsMethods>({
         empty: false,
         nextCursor: null,
         hasMore: false,
+        pendingCount: 0,
         error: formatReservationError(error, '预约列表加载失败，请稍后重试'),
       });
     }
@@ -344,6 +346,10 @@ Page<ReservationsData, ReservationsMethods>({
 
   async onPullDownRefresh() {
     try {
+      // A refresh must not invalidate the acting token while a state-changing POST is still in flight.
+      if (this.data.actingId || this.data.actingAction) {
+        return;
+      }
       if (this.data.initialized) {
         await this.loadPage(true);
       } else {
