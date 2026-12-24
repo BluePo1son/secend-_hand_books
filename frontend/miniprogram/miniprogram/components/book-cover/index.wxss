@@ -217,15 +217,6 @@
   background: currentColor;
 }
 
-.cover-author {
-  font-size: 18rpx;
-  line-height: 1.4;
-  color: #66756E;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .cover-foot {
   position: absolute;
   z-index: 1;
@@ -242,7 +233,6 @@
 .cover-thumb .cover-head,
 .cover-thumb .cover-foot,
 .cover-thumb .cover-rule,
-.cover-thumb .cover-author,
 .cover-thumb .cover-motif {
   display: none;
 }
@@ -309,11 +299,7 @@
   margin: 26rpx 0 18rpx;
 }
 
-.cover-detail .cover-author {
-  font-size: 30rpx;
-}
-
-.cover-detail .cover-foot {
+.cover-detail .cover-detail .cover-foot {
   left: 38rpx;
   right: 38rpx;
   bottom: 30rpx;

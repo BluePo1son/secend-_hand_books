@@ -18,6 +18,8 @@ import {
   WechatLoginProvider,
 } from '../integrations/wechat/wechat-login.port';
 import { PrismaService } from '../prisma/prisma.service';
+import { AvatarImagesService } from './avatar-images.service';
+import { type UploadedImageFile } from '../common/image-upload.util';
 import { PublicUser, toPublicUser } from './public-user';
 import { StudentRosterService } from './student-roster.service';
 import {
@@ -82,6 +84,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly config: ConfigService,
     private readonly roster: StudentRosterService,
+    private readonly avatars: AvatarImagesService,
   ) {}
 
   private get rosterSecret(): string {
@@ -444,7 +447,31 @@ export class AuthService {
         message: '请填写要修改的个人资料',
       });
     }
+    const previous =
+      input.avatarKey !== undefined
+        ? await this.prisma.user.findUnique({ where: { id: userId }, select: { avatarKey: true } })
+        : null;
     const updated = await this.prisma.user.update({ where: { id: userId }, data });
+    if (previous?.avatarKey && previous.avatarKey !== updated.avatarKey) {
+      this.avatars.removeUploadedAvatar(previous.avatarKey);
+    }
+    return this.profileView(updated);
+  }
+
+  /** Uploads a custom avatar image, stores it under uploads/avatars/<userId>/ and updates avatarKey. */
+  async updateAvatar(user: User, file?: UploadedImageFile): Promise<PublicUser> {
+    const { avatarKey } = this.avatars.saveAvatar(user.id, file);
+    const previousAvatarKey = user.avatarKey;
+    let updated: User;
+    try {
+      updated = await this.prisma.user.update({ where: { id: user.id }, data: { avatarKey } });
+    } catch (error) {
+      this.avatars.removeUploadedAvatar(avatarKey);
+      throw error;
+    }
+    if (previousAvatarKey && previousAvatarKey !== avatarKey) {
+      this.avatars.removeUploadedAvatar(previousAvatarKey);
+    }
     return this.profileView(updated);
   }
 

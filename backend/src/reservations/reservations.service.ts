@@ -72,7 +72,6 @@ interface ReservationRow {
   createdAt: Date;
   updatedAt: Date;
   listingTitle: string;
-  listingAuthor: string;
   listingPriceCents: number;
   listingStatus: ListingStatus;
   listingCategory: ListingCategory;
@@ -116,7 +115,6 @@ export interface ReservationView {
   listing: {
     id: string;
     title: string;
-    author: string;
     priceCents: number;
     status: ListingStatus;
     coverPlaceholder: string;
@@ -148,7 +146,6 @@ interface ValidatedCreate extends ParsedCreate {
   sellerNickname: string;
   sellerAvatarKey: string;
   listingTitle: string;
-  listingAuthor: string;
   listingPriceCents: number;
   listingStatus: ListingStatus;
   listingCategory: ListingCategory;
@@ -255,7 +252,6 @@ export class ReservationsService {
       listing: {
         id: row.listingId,
         title: row.listingTitle,
-        author: row.listingAuthor,
         priceCents: row.listingPriceCents,
         status: row.listingStatus,
         coverPlaceholder: coverPlaceholderFor(row.listingCategory),
@@ -291,7 +287,7 @@ export class ReservationsService {
              r.cancelled_at AS "cancelledAt", r.cancelled_by AS "cancelledBy",
              r.cancel_reason AS "cancelReason", r.reject_reason AS "rejectReason",
              r.created_at AS "createdAt", r.updated_at AS "updatedAt",
-             l.title AS "listingTitle", l.author AS "listingAuthor",
+             l.title AS "listingTitle",
              l.price_cents AS "listingPriceCents", l.status AS "listingStatus",
              l.category AS "listingCategory",
              l.cover_source AS "listingCoverSource", l.cover_image_key AS "listingCoverImageKey",
@@ -356,7 +352,7 @@ export class ReservationsService {
              r.cancelled_at AS "cancelledAt", r.cancelled_by AS "cancelledBy",
              r.cancel_reason AS "cancelReason", r.reject_reason AS "rejectReason",
              r.created_at AS "createdAt", r.updated_at AS "updatedAt",
-             l.title AS "listingTitle", l.author AS "listingAuthor",
+             l.title AS "listingTitle",
              l.price_cents AS "listingPriceCents", l.status AS "listingStatus",
              l.category AS "listingCategory",
              l.cover_source AS "listingCoverSource", l.cover_image_key AS "listingCoverImageKey",
@@ -434,7 +430,6 @@ export class ReservationsService {
         sellerId: true,
         status: true,
         title: true,
-        author: true,
         priceCents: true,
         category: true,
       },
@@ -494,7 +489,6 @@ export class ReservationsService {
       sellerNickname: seller.nickname,
       sellerAvatarKey: seller.avatarKey,
       listingTitle: listing.title,
-      listingAuthor: listing.author,
       listingPriceCents: listing.priceCents,
       listingStatus: listing.status,
       listingCategory: listing.category,

@@ -48,7 +48,6 @@ interface ConversationRow {
   lastEntryPreview: string | null;
   unreadCount: number;
   listingTitle: string;
-  listingAuthor: string;
   listingPriceCents: number;
   listingStatus: ListingStatus;
   listingCategory: ListingCategory;
@@ -73,7 +72,6 @@ export interface ConversationView {
   listing: {
     id: string;
     title: string;
-    author: string;
     priceCents: number;
     status: ListingStatus;
     category: ListingCategory;
@@ -271,7 +269,6 @@ export class ConversationsService {
       listing: {
         id: row.listingId,
         title: row.listingTitle,
-        author: row.listingAuthor,
         priceCents: row.listingPriceCents,
         status: row.listingStatus,
         category: row.listingCategory,
@@ -296,7 +293,7 @@ export class ConversationsService {
              c.last_entry_id AS "lastEntryId", c.last_entry_at AS "lastEntryAt",
              c.last_entry_kind AS "lastEntryKind", c.last_entry_preview AS "lastEntryPreview",
              COALESCE(u.unread_count, 0)::int AS "unreadCount",
-             l.title AS "listingTitle", l.author AS "listingAuthor", l.price_cents AS "listingPriceCents",
+             l.title AS "listingTitle", l.price_cents AS "listingPriceCents",
              l.status AS "listingStatus", l.category AS "listingCategory",
              l.cover_source AS "listingCoverSource", l.cover_image_key AS "listingCoverImageKey",
              other.id AS "counterpartId", other.nickname AS "counterpartNickname",
@@ -424,7 +421,7 @@ export class ConversationsService {
              page.last_entry_id AS "lastEntryId", page.last_entry_at AS "lastEntryAt",
              page.last_entry_kind AS "lastEntryKind", page.last_entry_preview AS "lastEntryPreview",
              page.unread_count AS "unreadCount",
-             l.title AS "listingTitle", l.author AS "listingAuthor", l.price_cents AS "listingPriceCents",
+             l.title AS "listingTitle", l.price_cents AS "listingPriceCents",
              l.status AS "listingStatus", l.category AS "listingCategory",
              l.cover_source AS "listingCoverSource", l.cover_image_key AS "listingCoverImageKey",
              other.id AS "counterpartId", other.nickname AS "counterpartNickname",

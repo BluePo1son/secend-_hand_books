@@ -82,6 +82,14 @@ pnpm test           # npx vitest run
 - 图片显示地址由 `utils/listing-image.ts` 解析：相对 key 拼 `ASSET_BASE_URL`；卡片/会话/预约优先 `resolveListingCoverWithFallback` 取实拍首图，无实拍或 `binderror` 回退平台真实书封。
 - 编辑页 `photo.localPath` 对既有图片使用 imageKey，对新图使用本地临时路径；保存时按当前顺序提交 `imageKeys`，整体替换后端列表。
 
+### 自定义头像约定（PRD v0.6）
+
+- 注册仍只从预设头像（`avatar_default / avatar_leaf / avatar_sun`）中选择；个人资料页（`pages/profile-edit`）新增「上传自定义头像」按钮，展示当前头像预览并支持在自定义与预设之间切换。
+- 选图复用 `chooseListingImagePaths(1)`（压缩由微信侧生成），调用 `services/upload.ts` 的 `uploadAvatar(filePath)` → `POST /me/avatar`（`wx.uploadFile`，字段名 `file`，Bearer token），成功返回完整 `PublicUser` 并 `setSessionUser` 立即生效；上传中禁止保存，失败保留原头像并提示，取消选图不上传。
+- 后端校验 JPG/PNG/WebP、≤5MB，文件落 `/uploads/avatars/<userId>/<uuid>.<ext>`；限流 `avatarUpload` 10 次/分；`PUT /me` 只在用户选择预设头像时携带 `avatarKey`，仅改昵称不会覆盖已上传头像；伪造上传 key 返回 422 `AVATAR_INVALID`。
+- 显示统一由 `utils/format.ts` 的 `getAvatarAsset(avatarKey)` 解析：预设 key 查本地 `AVATAR_ASSETS`，`/uploads/avatars/` 前缀拼 `ASSET_BASE_URL`，未知回退默认头像；新增 `isPresetAvatarKey` / `isUploadedAvatarKey`。个人中心、首页卖家行、详情、会话、预约等既有展示位无需改动即自动支持上传头像；`format.ts` 不引入 `http(s)://` 字面量以保持 `project-integrity` 约束。
+- 存量/演示无图书目由后端种子与回填脚本补占位实拍，客户端封面逻辑不变：`coverImage` 非空时直接展示，无实拍或加载失败才回退平台真实书封。
+
 ### 发布幂等约定
 
 - 每次新发布意图由客户端生成 RFC 4122 UUID v4，放在请求头 `Idempotency-Key`，不放入 body。

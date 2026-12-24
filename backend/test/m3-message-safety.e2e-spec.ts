@@ -29,7 +29,6 @@ describe('M3 message content-safety fail-closed (PostgreSQL integration)', () =>
         category: 'TEXTBOOK',
         title: '内容安全测试书目',
         titleSearch: '内容安全测试书目',
-        author: '测试作者',
         originalPriceCents: 5000,
         priceCents: 2000,
         conditionLevel: 'GOOD_70',

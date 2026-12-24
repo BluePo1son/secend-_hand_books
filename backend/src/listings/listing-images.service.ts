@@ -7,47 +7,14 @@ import {
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { detectImageExtension, type UploadedImageFile } from '../common/image-upload.util';
 
 export const MAX_LISTING_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_LISTING_IMAGES = 4;
 
-export interface UploadedImageFile {
-  buffer: Buffer;
-  size: number;
-  mimetype?: string;
-  originalname?: string;
-}
-
-type ImageExtension = 'jpg' | 'png' | 'webp';
-
 const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
-function detectImageExtension(buffer: Buffer): ImageExtension | null {
-  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-    return 'jpg';
-  }
-  if (
-    buffer.length >= 8 &&
-    buffer[0] === 0x89 &&
-    buffer[1] === 0x50 &&
-    buffer[2] === 0x4e &&
-    buffer[3] === 0x47 &&
-    buffer[4] === 0x0d &&
-    buffer[5] === 0x0a &&
-    buffer[6] === 0x1a &&
-    buffer[7] === 0x0a
-  ) {
-    return 'png';
-  }
-  if (
-    buffer.length >= 12 &&
-    buffer.toString('ascii', 0, 4) === 'RIFF' &&
-    buffer.toString('ascii', 8, 12) === 'WEBP'
-  ) {
-    return 'webp';
-  }
-  return null;
-}
+export type { UploadedImageFile } from '../common/image-upload.util';
 
 /**
  * 卖家实拍图本地存储：文件落在 `UPLOAD_DIR/listings/<sellerId>/<uuid>.<ext>`，

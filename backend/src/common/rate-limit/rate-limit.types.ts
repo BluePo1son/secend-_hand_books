@@ -13,7 +13,8 @@ export type RateLimitPolicyName =
   | 'reportCreate'
   | 'appealCreate'
   | 'adminGovernanceWrite'
-  | 'listingImageUpload';
+  | 'listingImageUpload'
+  | 'avatarUpload';
 
 export interface RateLimitRule {
   limit: number;
@@ -61,6 +62,7 @@ export const DEFAULT_RATE_LIMIT_POLICIES: RateLimitPolicies = {
   appealCreate: { limit: 10, windowMs: MINUTE_MS },
   adminGovernanceWrite: { limit: 120, windowMs: MINUTE_MS },
   listingImageUpload: { limit: 30, windowMs: MINUTE_MS },
+  avatarUpload: { limit: 10, windowMs: MINUTE_MS },
 };
 
 /**
@@ -81,6 +83,7 @@ export const TEST_RATE_LIMIT_POLICIES: RateLimitPolicies = {
   appealCreate: { limit: 100_000, windowMs: MINUTE_MS },
   adminGovernanceWrite: { limit: 100_000, windowMs: MINUTE_MS },
   listingImageUpload: { limit: 100_000, windowMs: MINUTE_MS },
+  avatarUpload: { limit: 100_000, windowMs: MINUTE_MS },
 };
 
 export function rateLimitPoliciesForEnv(env: string | undefined): RateLimitPolicies {

@@ -4,6 +4,11 @@ import { BookCondition, ListingCategory, ListingStatus, PrismaClient } from '@pr
 import { normalizeTitleForSearch } from '../src/listings/title-search';
 import { hashInviteCode } from '../src/verification/invite-code.util';
 import { hashStudentId, maskStudentId } from '../src/auth/student-id.util';
+import {
+  backfillMissingListingImages,
+  placePlaceholderListingImage,
+  resolvePlaceholderListingAsset,
+} from './seed-listing-images';
 
 if (existsSync('.env')) {
   process.loadEnvFile('.env');
@@ -279,6 +284,11 @@ async function main(): Promise<void> {
 
   for (const [index, item] of listings.entries()) {
     const firstPublishedAt = new Date(demoTimestampBase - (index + 1) * 60 * 60 * 1000);
+    const imageKey = placePlaceholderListingImage(
+      seller.id,
+      resolvePlaceholderListingAsset(item.title, item.category),
+      `seed-${item.id}.jpg`,
+    );
     const data = {
       sellerId: seller.id,
       category: item.category,
@@ -290,6 +300,9 @@ async function main(): Promise<void> {
       conditionNote: item.conditionNote,
       status: item.status ?? ('ON_SALE' as ListingStatus),
       firstPublishedAt,
+      coverSource: 'SELLER' as const,
+      coverImageKey: imageKey,
+      imageKeys: [imageKey],
     };
     await prisma.listing.upsert({
       where: { id: item.id },
@@ -297,6 +310,9 @@ async function main(): Promise<void> {
       create: { id: item.id, ...data },
     });
   }
+
+  // 演示/历史书目（如联调数据）没有卖家实拍图时补一张占位实拍图，保证前后端展示一致。
+  const backfilledListings = await backfillMissingListingImages(prisma);
 
   const demoListingId = 'a0000001-0000-4000-8000-000000000001';
   const demoConversation = await prisma.conversation.upsert({
@@ -372,7 +388,7 @@ async function main(): Promise<void> {
   console.log('  student accounts (学号+密码): 20230001 / 20230002, default password 由 SEED_STUDENT_PASSWORD 控制');
   console.log('  unregistered eligible roster sample: 20230003, 20230004, 20230005, 20240001');
   console.log(`  legacy invite code (admin/manual fixtures only): ${demoInviteCode}`);
-  console.log(`  listings: ${listings.length} (${listings.filter((item) => !item.status || item.status === 'ON_SALE').length} ON_SALE)`);
+  console.log(`  listings: ${listings.length} (${listings.filter((item) => !item.status || item.status === 'ON_SALE').length} ON_SALE), backfilled placeholder images: ${backfilledListings}`);
   console.log(`  demo conversation: ${demoConversation.id} (buyer/seller have 3 seeded text messages; seller has 1 unread)`);
 }
 

@@ -19,7 +19,8 @@
     "db:seed": "ts-node prisma/seed.ts",
     "smoke:m2": "node scripts/smoke.mjs",
     "smoke:m3": "node scripts/smoke-m3.mjs",
-    "roster:import": "node scripts/import-roster.mjs"
+    "roster:import": "node scripts/import-roster.mjs",
+    "listings:backfill-images": "node -r ts-node/register/transpile-only prisma/backfill-listing-images.ts"
   },
   "dependencies": {
     "@nestjs/common": "11.1.6",

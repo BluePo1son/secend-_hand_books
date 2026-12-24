@@ -63,7 +63,7 @@ const buyer: PublicUser = {
   status: 'ACTIVE',
 };
 const listing = {
-  id: 'listing-1', category: 'TEXTBOOK', title: '高等数学（第七版）上册', author: '同济大学数学系',
+  id: 'listing-1', category: 'TEXTBOOK', title: '高等数学（第七版）上册',
   originalPriceCents: 6800, priceCents: 2800, conditionLevel: 'LIKE_NEW_90',
   conditionNote: '仅前两章少量铅笔标注，无缺页，封面九成新。', status: 'ON_SALE',
   firstPublishedAt: '2026-12-23T02:00:00.000Z', createdAt: '2026-12-23T02:00:00.000Z',
@@ -93,7 +93,7 @@ const reservationView = {
   confirmationDeadline: '2026-12-24T10:00:00.000Z', respondedAt: null, completedAt: null,
   cancelledAt: null, cancelledBy: null, cancelReason: null, rejectReason: null,
   isOverdue: false, createdAt: '2026-12-23T06:00:00.000Z', updatedAt: '2026-12-23T06:00:00.000Z',
-  listing: { id: 'listing-1', title: listing.title, author: listing.author, priceCents: 2800, status: 'RESERVATION_PENDING', coverPlaceholder: 'cover_textbook' },
+  listing: { id: 'listing-1', title: listing.title, priceCents: 2800, status: 'RESERVATION_PENDING', coverPlaceholder: 'cover_textbook' },
   counterpart: { id: 'seller-1', nickname: '林同学', avatarKey: 'avatar_leaf' },
   conversationId: 'conversation-new', canEnterConversation: true,
   actions: { canAccept: false, canReject: false, canCancel: true, canComplete: false },

@@ -8,6 +8,7 @@ import {
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
+import { AvatarImagesService } from './avatar-images.service';
 import { StudentRosterService } from './student-roster.service';
 import { TokenService } from './token.service';
 
@@ -17,6 +18,7 @@ import { TokenService } from './token.service';
   providers: [
     AuthService,
     AuthGuard,
+    AvatarImagesService,
     TokenService,
     StudentRosterService,
     {

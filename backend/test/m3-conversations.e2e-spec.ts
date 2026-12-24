@@ -55,7 +55,6 @@ describe('M3 conversations, messaging and unread (e2e)', () => {
         category: 'TEXTBOOK',
         title,
         titleSearch: title.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en'),
-        author: '会话测试作者',
         originalPriceCents: 6800,
         priceCents: 2800,
         conditionLevel: 'LIKE_NEW_90',

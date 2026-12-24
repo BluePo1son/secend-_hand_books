@@ -555,7 +555,7 @@ export class GovernanceService {
           throw new UnprocessableEntityException({ code: 'SOLD_LISTING_CANNOT_RESTORE_ON_SALE', message: '该预约已完成成交，不能恢复在售；仅可恢复为强制下架' });
         }
         try {
-          const result = await withProviderTimeout(this.contentSecurity.checkText({ scene: 'listing_restore', openid: sellerOpenid, text: [c.listing.title, c.listing.author, c.listing.conditionNote].join('\n') }));
+          const result = await withProviderTimeout(this.contentSecurity.checkText({ scene: 'listing_restore', openid: sellerOpenid, text: [c.listing.title, c.listing.conditionNote].join('\n') }));
           if (result && typeof result === 'object' && result.flagged) {
             throw new UnprocessableEntityException({ code: 'RESTORATION_CONTENT_NOT_COMPLIANT', message: '书目内容重新校验未通过，可恢复为强制下架' });
           }

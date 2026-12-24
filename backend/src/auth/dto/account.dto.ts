@@ -34,7 +34,7 @@ export class RegisterAccountDto {
 
   @IsOptional()
   @IsString()
-  @Length(1, 40)
+  @Length(1, 128)
   avatarKey?: string;
 
   @IsOptional()
@@ -61,7 +61,7 @@ export class UpdateMeDto {
 
   @IsOptional()
   @IsString()
-  @Length(1, 40)
+  @Length(1, 128)
   avatarKey?: string;
 }
 

@@ -47,7 +47,6 @@ describe('M3 message idempotency versus read-only races (e2e)', () => {
         category: 'TEXTBOOK',
         title,
         titleSearch: title.toLocaleLowerCase('en'),
-        author: '幂等竞态测试作者',
         originalPriceCents: 6800,
         priceCents: 2800,
         conditionLevel: 'LIKE_NEW_90',

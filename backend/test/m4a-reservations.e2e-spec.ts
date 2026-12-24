@@ -97,7 +97,6 @@ describe('M4A reservations (real PostgreSQL e2e)', () => {
         category: 'TEXTBOOK',
         title: `${title} ${suffix}`,
         titleSearch: `${title} ${suffix}`.toLocaleLowerCase('en'),
-        author: 'M4A测试作者',
         originalPriceCents: 6800,
         priceCents: 2800,
         conditionLevel: 'LIKE_NEW_90',

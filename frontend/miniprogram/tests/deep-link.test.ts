@@ -54,7 +54,6 @@ const returnedDetail = {
   id: detailId,
   category: 'TEXTBOOK',
   title: '高等数学（第七版）上册',
-  author: '同济大学数学系',
   originalPriceCents: 6800,
   priceCents: 2800,
   conditionLevel: 'LIKE_NEW_90',

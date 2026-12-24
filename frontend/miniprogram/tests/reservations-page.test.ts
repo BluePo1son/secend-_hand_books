@@ -33,14 +33,14 @@ function makeReservation(id: string, overrides: Partial<ReservationView> = {}): 
     locationNameSnapshot: '图书馆门口', note: '请带上册', confirmationDeadline: '2026-12-24T11:00:00.000Z',
     respondedAt: null, completedAt: null, cancelledAt: null, cancelledBy: null, cancelReason: null, rejectReason: null,
     isOverdue: false, createdAt: '2026-12-23T06:00:00.000Z', updatedAt: '2026-12-23T06:00:00.000Z',
-    listing: { id: 'listing-1', title: '高等数学（第七版）上册', author: '同济大学数学系', priceCents: 2800, status: 'RESERVATION_PENDING', coverPlaceholder: 'cover_textbook' },
+    listing: { id: 'listing-1', title: '高等数学（第七版）上册', priceCents: 2800, status: 'RESERVATION_PENDING', coverPlaceholder: 'cover_textbook' },
     counterpart: { id: 'buyer-1', nickname: '陈同学', avatarKey: 'avatar_sun' }, conversationId: 'conversation-1',
     canEnterConversation: true, actions: { canAccept: true, canReject: true, canCancel: false, canComplete: false }, ...overrides,
   };
 }
 const overdueConfirmed = makeReservation('reservation-overdue', {
   status: 'CONFIRMED', isOverdue: true, slotStart: '2026-12-20T11:00:00.000Z', slotEnd: '2026-12-20T11:30:00.000Z',
-  listing: { id: 'listing-1', title: '高等数学（第七版）上册', author: '同济大学数学系', priceCents: 2800, status: 'RESERVED', coverPlaceholder: 'cover_textbook' },
+  listing: { id: 'listing-1', title: '高等数学（第七版）上册', priceCents: 2800, status: 'RESERVED', coverPlaceholder: 'cover_textbook' },
   actions: { canAccept: false, canReject: false, canCancel: true, canComplete: true },
 });
 let definition: Omit<ReservationsPageInstance, 'data' | 'setData'> & { data: ReservationsPageInstance['data'] };

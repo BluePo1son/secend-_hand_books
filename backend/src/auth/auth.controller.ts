@@ -7,8 +7,11 @@ import {
   Put,
   Post,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { AuthGuard, AuthenticatedRequest } from './auth.guard';
 import { AuthService, LoginResult } from './auth.service';
 import { WechatLoginDto } from './dto/wechat-login.dto';
@@ -22,6 +25,9 @@ import {
 import { PublicUser } from './public-user';
 import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
 import { RateLimit } from '../common/rate-limit/rate-limit.types';
+import { ActiveUserGuard } from '../common/guards/active-user.guard';
+import { MAX_AVATAR_IMAGE_BYTES } from './avatar-images.service';
+import { type UploadedImageFile } from '../common/image-upload.util';
 
 @Controller()
 export class AuthController {
@@ -90,5 +96,22 @@ export class AuthController {
     @Body() dto: UpdateMeDto,
   ): Promise<{ data: PublicUser }> {
     return { data: await this.auth.updateMe(request.user.id, dto) };
+  }
+
+  /** 上传自定义头像（multipart 字段名 file），成功后直接更新 avatarKey 并返回最新公开资料。 */
+  @Post('me/avatar')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthGuard, ActiveUserGuard, RateLimitGuard)
+  @RateLimit('avatarUpload')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_AVATAR_IMAGE_BYTES, files: 1 },
+    }),
+  )
+  async uploadAvatar(
+    @Req() request: AuthenticatedRequest,
+    @UploadedFile() file?: UploadedImageFile,
+  ): Promise<{ data: PublicUser }> {
+    return { data: await this.auth.updateAvatar(request.user, file) };
   }
 }

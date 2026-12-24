@@ -58,7 +58,6 @@ const listing: Listing = {
   id: 'listing-uuid-1',
   category: 'TEXTBOOK',
   title: '高等数学（第七版）上册',
-  author: '同济大学数学系',
   originalPriceCents: 6800,
   priceCents: 2800,
   conditionLevel: 'LIKE_NEW_90',
@@ -305,7 +304,6 @@ describe('listing detail page', () => {
       listing: {
         id: listing.id,
         title: listing.title,
-        author: listing.author,
         priceCents: listing.priceCents,
         status: listing.status,
         category: listing.category,
@@ -403,7 +401,6 @@ describe('listing detail page', () => {
       listing: {
         id: listing.id,
         title: listing.title,
-        author: listing.author,
         priceCents: listing.priceCents,
         status: listing.status,
         category: listing.category,

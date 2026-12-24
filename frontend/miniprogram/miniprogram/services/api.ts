@@ -57,7 +57,6 @@ export interface ConversationView {
   listing: {
     id: string;
     title: string;
-    author?: string;
     priceCents: number;
     status: ListingStatus;
     category: ListingCategory;
@@ -167,7 +166,6 @@ export interface ReservationView {
   listing: {
     id: string;
     title: string;
-    author?: string;
     priceCents: number;
     status: ListingStatus;
     coverPlaceholder: string;
@@ -301,8 +299,6 @@ export interface Listing {
   id: string;
   category: ListingCategory;
   title: string;
-  /** 历史字段：作者已不作为填写项与展示项，接口不再返回。 */
-  author?: string;
   originalPriceCents: number;
   priceCents: number;
   conditionLevel: BookCondition;

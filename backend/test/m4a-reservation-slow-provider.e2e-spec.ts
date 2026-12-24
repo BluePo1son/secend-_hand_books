@@ -69,7 +69,6 @@ describe('M4A reservation creation with a single DB connection and a slow conten
         category: 'TEXTBOOK',
         title: `M4A慢检测联调 ${suffix}`,
         titleSearch: `m4a慢检测联调 ${suffix}`.toLowerCase(),
-        author: '超时测试作者',
         originalPriceCents: 5200,
         priceCents: 2600,
         conditionLevel: 'LIKE_NEW_90',

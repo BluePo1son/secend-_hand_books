@@ -67,7 +67,6 @@ function makeListing(id: string, title: string, status: ListingStatus = 'ON_SALE
     id,
     category: 'TEXTBOOK',
     title,
-    author: '同济大学数学系',
     originalPriceCents: 6800,
     priceCents: 2800,
     conditionLevel: 'LIKE_NEW_90',

@@ -96,7 +96,6 @@ function makeConversation(overrides: Partial<ConversationView> = {}): Conversati
     listing: {
       id: 'listing-1',
       title: '高等数学（第七版）上册',
-      author: '同济大学数学系',
       priceCents: 2800,
       status: 'ON_SALE',
       category: 'TEXTBOOK',

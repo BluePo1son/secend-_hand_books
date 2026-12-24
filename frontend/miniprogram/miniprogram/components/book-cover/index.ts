@@ -19,7 +19,6 @@ function hashText(input: string): number {
 Component({
   properties: {
     title: { type: String, value: '' },
-    author: { type: String, value: '' },
     category: { type: String, value: 'TEXTBOOK' },
     categoryLabel: { type: String, value: '' },
     size: { type: String, value: 'card' },
@@ -35,12 +34,11 @@ Component({
     coverFailed: false,
   },
   observers: {
-    'title, author, category, imageSrc': function recompute() {
+    'title, category, imageSrc': function recompute() {
       const title = String(this.data.title ?? '');
-      const author = String(this.data.author ?? '');
       const category = String(this.data.category ?? 'TEXTBOOK');
       const imageSrc = String(this.data.imageSrc ?? '');
-      const seed = hashText(`${title}|${author}|${category}`);
+      const seed = hashText(`${title}|${category}`);
       const motif = seed % 4;
       const serial = String((seed % 97) + 1).padStart(2, '0');
       const toneClass = CATEGORY_TONE[category] ?? CATEGORY_TONE.TEXTBOOK;

@@ -78,7 +78,7 @@ describe.skipIf(!enabled)('live M4B governance full flow through Vite proxy', ()
       seller = await loginStudent('seller');
       const suffix = `${Date.now()}-${Math.random().toString(16).slice(2, 7)}`;
       const listingBody = (label: string) => ({
-        category: 'REFERENCE', title: `M4B联调 ${label} ${suffix}`, author: `M4B联调作者 ${suffix}`,
+        category: 'REFERENCE', title: `M4B联调 ${label} ${suffix}`,
         originalPriceCents: 6600, priceCents: 3300, conditionLevel: 'LIKE_NEW_90',
         conditionNote: 'M4B治理联调测试书：仅用于真实举报、处置、申诉与封禁解封验证。',
       });

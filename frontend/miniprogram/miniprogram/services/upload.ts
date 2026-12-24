@@ -1,5 +1,5 @@
 import { API_BASE_URL } from '../config';
-import { ApiError, SESSION_TOKEN_KEY } from './api-client';
+import { ApiError, SESSION_TOKEN_KEY, type PublicUser } from './api-client';
 import { runtimeStorage } from './runtime';
 
 export interface UploadListingImageResult {
@@ -50,13 +50,13 @@ export function chooseListingImagePaths(count: number): Promise<string[]> {
   });
 }
 
-interface UploadResponseEnvelope {
-  data?: { imageKey?: string };
+interface UploadResponseEnvelope<T> {
+  data?: T;
   error?: { code?: string; message?: string; requestId?: string };
 }
 
-/** 调用 POST /listings/images 上传单张卖家实拍图，返回后端 imageKey。 */
-export function uploadListingImage(filePath: string): Promise<UploadListingImageResult> {
+/** 统一封装 multipart 图片上传（字段名 file），保留 401 清会话与错误透传语义。 */
+function uploadImageFile<T>(url: string, filePath: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const token = runtimeStorage.get(SESSION_TOKEN_KEY);
     if (!token) {
@@ -68,24 +68,23 @@ export function uploadListingImage(filePath: string): Promise<UploadListingImage
       return;
     }
     wx.uploadFile({
-      url: `${API_BASE_URL}/listings/images`,
+      url,
       filePath,
       name: 'file',
       header: { Authorization: `Bearer ${token}` },
       success(response) {
-        let envelope: UploadResponseEnvelope = {};
+        let envelope: UploadResponseEnvelope<T> = {};
         try {
           envelope =
             typeof response.data === 'string'
-              ? (JSON.parse(response.data) as UploadResponseEnvelope)
-              : ((response.data as UploadResponseEnvelope | undefined) ?? {});
+              ? (JSON.parse(response.data) as UploadResponseEnvelope<T>)
+              : ((response.data as UploadResponseEnvelope<T> | undefined) ?? {});
         } catch {
           envelope = {};
         }
         if (response.statusCode >= 200 && response.statusCode < 300) {
-          const imageKey = envelope.data?.imageKey;
-          if (typeof imageKey === 'string' && imageKey) {
-            resolve({ imageKey });
+          if (envelope.data !== undefined && envelope.data !== null) {
+            resolve(envelope.data);
             return;
           }
           reject(new ApiError('图片上传失败，请重试', response.statusCode, 'UPLOAD_FAILED'));
@@ -113,4 +112,25 @@ export function uploadListingImage(filePath: string): Promise<UploadListingImage
       },
     });
   });
+}
+
+/** 调用 POST /listings/images 上传单张卖家实拍图，返回后端 imageKey。 */
+export async function uploadListingImage(filePath: string): Promise<UploadListingImageResult> {
+  const data = await uploadImageFile<Partial<UploadListingImageResult>>(
+    `${API_BASE_URL}/listings/images`,
+    filePath,
+  );
+  if (typeof data.imageKey !== 'string' || !data.imageKey) {
+    throw new ApiError('图片上传失败，请重试', 200, 'UPLOAD_FAILED');
+  }
+  return { imageKey: data.imageKey };
+}
+
+/** 调用 POST /me/avatar 上传自定义头像，成功后返回最新公开资料（含新 avatarKey）。 */
+export async function uploadAvatar(filePath: string): Promise<PublicUser> {
+  const data = await uploadImageFile<PublicUser>(`${API_BASE_URL}/me/avatar`, filePath);
+  if (typeof data.avatarKey !== 'string' || !data.avatarKey) {
+    throw new ApiError('头像上传失败，请重试', 200, 'UPLOAD_FAILED');
+  }
+  return data;
 }

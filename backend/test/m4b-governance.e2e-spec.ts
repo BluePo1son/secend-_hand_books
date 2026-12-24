@@ -49,7 +49,7 @@ describe('M4B governance (real PostgreSQL e2e)', () => {
   }
   async function createListing(label: string, ownerId = seller.id, status: 'ON_SALE' | 'DELISTED' = 'ON_SALE') {
     const title = `M4B ${label} ${suffix}`;
-    const l = await prisma.listing.create({ data: { sellerId: ownerId, category: 'TEXTBOOK', title, titleSearch: title.toLowerCase(), author: 'M4B作者', originalPriceCents: 6800, priceCents: 2800, conditionLevel: 'LIKE_NEW_90', conditionNote: 'M4B 测试用书况说明，页面完整无缺页。', status } });
+    const l = await prisma.listing.create({ data: { sellerId: ownerId, category: 'TEXTBOOK', title, titleSearch: title.toLowerCase(), originalPriceCents: 6800, priceCents: 2800, conditionLevel: 'LIKE_NEW_90', conditionNote: 'M4B 测试用书况说明，页面完整无缺页。', status } });
     listingIds.push(l.id);
     return l;
   }

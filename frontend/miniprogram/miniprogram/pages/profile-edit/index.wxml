@@ -1,6 +1,25 @@
 <view class="page-shell">
   <view class="page-heading serif">个人资料</view>
-  <view class="page-subheading">公开页只展示昵称、预设头像与认证标识。</view>
+  <view class="page-subheading">公开页只展示昵称、头像与认证标识。</view>
+
+  <view class="field">
+    <text class="field-label">头像</text>
+    <view class="avatar-preview-row">
+      <image class="avatar-preview" src="{{avatarPreview}}" mode="aspectFill" />
+      <view class="avatar-preview-side">
+        <button
+          class="avatar-upload-button"
+          size="mini"
+          loading="{{uploading}}"
+          disabled="{{uploading || saving}}"
+          bindtap="onChooseAvatarTap"
+        >
+          {{uploading ? '头像上传中…' : '上传自定义头像'}}
+        </button>
+        <view class="field-hint">支持 JPG、PNG、WebP，单张不超过 5MB；也可在下方选择预设头像。</view>
+      </view>
+    </view>
+  </view>
 
   <view class="field">
     <text class="field-label">公开昵称</text>
@@ -23,7 +42,7 @@
       <view
         wx:for="{{avatarChoices}}"
         wx:key="key"
-        class="avatar-choice {{avatarKey === item.key ? 'avatar-choice-active' : ''}}"
+        class="avatar-choice {{presetKey === item.key ? 'avatar-choice-active' : ''}}"
         data-key="{{item.key}}"
         bindtap="onAvatarTap"
       >
@@ -31,13 +50,19 @@
         <text class="avatar-choice-label">{{item.label}}</text>
       </view>
     </view>
+    <view class="field-hint" wx:if="{{usingCustomAvatar}}">当前使用自定义头像；选择预设头像并保存后会替换自定义头像。</view>
   </view>
 
   <view wx:if="{{feedback}}" class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}">
     {{feedback}}
   </view>
 
-  <button class="primary-button" loading="{{saving}}" disabled="{{saving}}" bindtap="onSaveTap">
+  <button
+    class="primary-button"
+    loading="{{saving}}"
+    disabled="{{saving || uploading}}"
+    bindtap="onSaveTap"
+  >
     {{saving ? '正在保存…' : '保存修改'}}
   </button>
 </view>

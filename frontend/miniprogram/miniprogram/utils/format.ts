@@ -5,6 +5,7 @@ import type {
   ListingStatus,
 } from '../services/api';
 import type { CampusVerificationStatus } from '../services/api-client';
+import { ASSET_BASE_URL } from '../config';
 import { resolveBookCover } from './book-cover';
 import { resolveListingImageUrls } from './listing-image';
 
@@ -129,8 +130,26 @@ export function getVerificationLabel(status: CampusVerificationStatus): string {
   return VERIFICATION_LABELS[status] ?? status;
 }
 
+/** 预设头像 key（avatar_default / avatar_leaf / avatar_sun）。 */
+export function isPresetAvatarKey(avatarKey: string): boolean {
+  return Object.prototype.hasOwnProperty.call(AVATAR_ASSETS, avatarKey);
+}
+
+/** 用户上传的自定义头像 key（/uploads/avatars/<userId>/<uuid>.<ext>）。 */
+export function isUploadedAvatarKey(avatarKey: string): boolean {
+  return typeof avatarKey === 'string' && avatarKey.startsWith('/uploads/avatars/');
+}
+
+/**
+ * 解析头像地址：预设头像使用本地静态资源；上传头像拼接后端静态源站；
+ * 其他未知值回退默认头像，避免出现破图。
+ */
 export function getAvatarAsset(avatarKey: string): string {
-  return AVATAR_ASSETS[avatarKey] ?? AVATAR_ASSETS.avatar_default;
+  const key = typeof avatarKey === 'string' ? avatarKey.trim() : '';
+  if (key.startsWith('/uploads/avatars/')) {
+    return `${ASSET_BASE_URL}${key}`;
+  }
+  return AVATAR_ASSETS[key] ?? AVATAR_ASSETS.avatar_default;
 }
 
 /** Formats integer cents as yuan without ever converting the amount to a float. */

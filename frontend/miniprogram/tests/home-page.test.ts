@@ -54,7 +54,6 @@ function makeListing(id: string, title: string, category: Listing['category'] = 
     id,
     category,
     title,
-    author: '同济大学数学系',
     originalPriceCents: 6800,
     priceCents: 2800,
     conditionLevel: 'LIKE_NEW_90',
