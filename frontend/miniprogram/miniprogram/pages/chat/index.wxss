@@ -5,8 +5,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background:
-    linear-gradient(180deg, #eef4ef 0%, #f5f1e7 42%, #f5f1e7 100%);
+  background: #F6F2E8;
 }
 
 .chat-top {
@@ -33,7 +32,6 @@
   border-radius: 26rpx;
   background: rgba(255, 255, 255, 0.96);
   border: 2rpx solid rgba(31, 111, 92, 0.12);
-  box-shadow: 0 12rpx 28rpx rgba(25, 58, 48, 0.07);
 }
 
 .chat-listing-link:active {
@@ -45,7 +43,7 @@
   height: 138rpx;
   flex-shrink: 0;
   border-radius: 14rpx;
-  background: #dce8e1;
+  background: #EEF4EF;
 }
 
 .chat-listing-main {
@@ -63,7 +61,7 @@
   width: 42rpx;
   height: 42rpx;
   border-radius: 50%;
-  background: #dce8e1;
+  background: #EEF4EF;
 }
 
 .chat-peer-name {
@@ -79,7 +77,7 @@
 
 .chat-listing-hint {
   flex-shrink: 0;
-  color: #1f6f5c;
+  color: #1C4A3E;
   font-size: 22rpx;
 }
 
@@ -88,7 +86,7 @@
   font-size: 28rpx;
   line-height: 1.45;
   font-weight: 700;
-  color: #203a31;
+  color: #1B2924;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -103,7 +101,7 @@
 }
 
 .chat-listing-price {
-  color: #b34a27;
+  color: #B4452D;
   font-size: 32rpx;
   font-weight: 800;
 }
@@ -111,8 +109,8 @@
 .chat-listing-status {
   padding: 3rpx 14rpx;
   border-radius: 999rpx;
-  background: #e6f2ed;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
   font-size: 21rpx;
   font-weight: 600;
 }
@@ -168,7 +166,7 @@
 .chat-banner-action {
   flex-shrink: 0;
   font-weight: 700;
-  color: #1f6f5c;
+  color: #1C4A3E;
   padding: 6rpx 4rpx;
 }
 
@@ -187,7 +185,7 @@
   height: 26rpx;
   margin: 0 auto 20rpx;
   border-radius: 50%;
-  background: #1f6f5c;
+  background: #1C4A3E;
 }
 
 .chat-empty {
@@ -204,8 +202,8 @@
   height: 88rpx;
   margin: 0 auto 20rpx;
   border-radius: 26rpx 26rpx 26rpx 8rpx;
-  background: #e3f0ea;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
   font-size: 38rpx;
   font-weight: 700;
   line-height: 88rpx;
@@ -214,7 +212,7 @@
 .chat-empty-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #294138;
+  color: #1B2924;
 }
 
 .chat-empty-copy {
@@ -250,7 +248,7 @@
   box-sizing: border-box;
   border-radius: 50%;
   border: 2rpx solid rgba(31, 111, 92, 0.14);
-  background: #dce8e1;
+  background: #EEF4EF;
 }
 
 .message-content {
@@ -271,12 +269,11 @@
   padding: 18rpx 22rpx;
   border-radius: 24rpx 24rpx 24rpx 8rpx;
   background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 8rpx 22rpx rgba(25, 58, 48, 0.055);
 }
 
 .message-row-mine .message-bubble {
   border-radius: 24rpx 24rpx 8rpx 24rpx;
-  background: #dcefe6;
+  background: #EEF4EF;
 }
 
 .message-body {
@@ -321,7 +318,6 @@
   background: #fffaf0;
   border: 2rpx solid rgba(190, 139, 67, 0.36);
   text-align: left;
-  box-shadow: 0 10rpx 26rpx rgba(98, 72, 31, 0.07);
 }
 
 .reservation-card-head {
@@ -400,7 +396,6 @@
   padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
   background: rgba(255, 252, 246, 0.98);
   border-top: 2rpx solid rgba(31, 111, 92, 0.1);
-  box-shadow: 0 -12rpx 30rpx rgba(25, 58, 48, 0.07);
 }
 
 .composer-alert {
@@ -412,8 +407,8 @@
 }
 
 .composer-alert-error {
-  background: #fff0eb;
-  color: #963f2d;
+  background: #FBF1EE;
+  color: #B4452D;
 }
 
 .send-blocked-notice {
@@ -441,7 +436,7 @@
   box-sizing: border-box;
   border-radius: 20rpx;
   border: 2rpx solid rgba(31, 111, 92, 0.18);
-  background: #fbfcf9;
+  background: #FFFDF7;
   font-size: 28rpx;
   line-height: 1.55;
   color: #21382f;
@@ -460,8 +455,8 @@
   padding: 0 12rpx;
   border: none;
   border-radius: 20rpx;
-  background: #1f6f5c;
-  color: #ffffff;
+  background: #1C4A3E;
+  color: #FFFDF7;
   font-size: 27rpx;
   font-weight: 700;
   line-height: 76rpx;
@@ -473,7 +468,7 @@
 
 .composer-send[disabled] {
   background: #a9c0b5;
-  color: #ffffff;
+  color: #FFFDF7;
 }
 
 .composer-meta {
@@ -500,8 +495,8 @@
   height: 88rpx;
   margin: 0 auto;
   border-radius: 50%;
-  background: #fbe6dc;
-  color: #a9482d;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 42rpx;
   font-weight: 700;
   line-height: 88rpx;
@@ -511,7 +506,7 @@
   margin-top: 22rpx;
   font-size: 34rpx;
   font-weight: 700;
-  color: #263d34;
+  color: #1B2924;
 }
 
 .chat-error-copy {
@@ -523,4 +518,10 @@
 
 .chat-error-state .primary-button {
   margin-top: 26rpx;
+}
+
+/* v0.1 视觉统一：纸白底与统一页边距 */
+.page-shell {
+  background: #F6F2E8;
+  padding: 32rpx 32rpx 88rpx;
 }

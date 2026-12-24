@@ -1,0 +1,141 @@
+<view class="register-page">
+  <view class="register-hero">
+    <view class="register-wordmark serif">书巷</view>
+    <view class="register-hero-line">创建账号 · 仅限本校在册学生</view>
+    <view class="register-hero-note">学号仅用于身份核验，不会公开展示</view>
+  </view>
+
+  <view class="register-body">
+    <view class="steps">
+      <view class="step {{step === 1 ? 'step-active' : 'step-done'}}">
+        <text class="step-no">1</text><text>核验学号</text>
+      </view>
+      <view class="step-line"></view>
+      <view class="step {{step === 2 ? 'step-active' : ''}}">
+        <text class="step-no">2</text><text>设置账号</text>
+      </view>
+    </view>
+
+    <block wx:if="{{step === 1}}">
+      <view class="register-title serif">核验学号</view>
+      <view class="register-subtitle">学号仅用于身份核验，不会公开展示</view>
+      <view class="field">
+        <text class="field-label">学号</text>
+        <view class="input-wrap">
+          <input
+            class="input-inner"
+            value="{{studentId}}"
+            placeholder="请输入学号"
+            maxlength="32"
+            autocapitalize="characters"
+            bindinput="onStudentIdInput"
+            bindconfirm="onVerifyTap"
+          />
+        </view>
+        <view class="field-error" wx:if="{{studentIdError}}">{{studentIdError}}</view>
+        <view class="field-error" wx:elif="{{verifyMessage}}">{{verifyMessage}}</view>
+      </view>
+
+      <button
+        class="primary-button"
+        loading="{{verifying}}"
+        disabled="{{verifying}}"
+        bindtap="onVerifyTap"
+      >
+        {{verifying ? '正在核验…' : '下一步'}}
+      </button>
+
+      <view class="verify-extra" wx:if="{{verifyAction === 'login'}}">
+        <view class="btn-text" bindtap="onGoLoginTap">去登录</view>
+      </view>
+      <view class="verify-extra" wx:elif="{{verifyAction === 'retry'}}">
+        <view class="btn-text" bindtap="onVerifyTap">重新核验</view>
+      </view>
+
+      <view class="register-foot">
+        <text class="muted">已有账号？</text>
+        <text class="register-link" bindtap="onGoLoginTap">直接登录</text>
+      </view>
+    </block>
+
+    <block wx:else>
+      <view class="verified-banner">已通过本校学号核验 · {{verifiedStudentId}}</view>
+      <view class="register-title serif">设置账号</view>
+
+      <view class="field">
+        <text class="field-label">密码</text>
+        <view class="input-wrap">
+          <input
+            class="input-inner"
+            value="{{password}}"
+            password="{{!showPassword}}"
+            placeholder="8–20 位字母与数字组合"
+            maxlength="20"
+            bindinput="onPasswordInput"
+          />
+          <view class="input-accessory" bindtap="onTogglePassword">{{showPassword ? '隐藏' : '显示'}}</view>
+        </view>
+        <view class="field-error" wx:if="{{passwordError}}">{{passwordError}}</view>
+        <view class="field-hint" wx:else>8–20 位，需同时包含字母与数字，不能与学号相同</view>
+      </view>
+
+      <view class="field">
+        <text class="field-label">确认密码</text>
+        <view class="input-wrap">
+          <input
+            class="input-inner"
+            value="{{confirmPassword}}"
+            password="{{!showPassword}}"
+            placeholder="再次输入密码"
+            maxlength="20"
+            bindinput="onConfirmInput"
+          />
+        </view>
+        <view class="field-error" wx:if="{{confirmError}}">{{confirmError}}</view>
+      </view>
+
+      <view class="field">
+        <text class="field-label">公开昵称（选填）</text>
+        <view class="input-wrap">
+          <input
+            class="input-inner"
+            value="{{nickname}}"
+            placeholder="2–12 个字，不填将自动生成"
+            maxlength="12"
+            bindinput="onNicknameInput"
+          />
+        </view>
+        <view class="field-error" wx:if="{{nicknameError}}">{{nicknameError}}</view>
+      </view>
+
+      <view class="terms-row" bindtap="onAgreeToggle">
+        <view class="checkbox {{agreeTerms ? 'checkbox-checked' : ''}}">
+          <view class="checkbox-tick" wx:if="{{agreeTerms}}"></view>
+        </view>
+        <view class="terms-copy">
+          我已阅读并同意
+          <text class="register-link" data-type="terms" catchtap="onOpenAgreement">《用户协议》</text>
+          与
+          <text class="register-link" data-type="privacy" catchtap="onOpenAgreement">《隐私政策》</text>
+        </view>
+      </view>
+
+      <view wx:if="{{feedback}}" class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}">
+        {{feedback}}
+      </view>
+
+      <button
+        class="primary-button"
+        loading="{{submitting}}"
+        disabled="{{submitting}}"
+        bindtap="onSubmitTap"
+      >
+        {{submitting ? '正在创建账号…' : '完成注册并进入书巷'}}
+      </button>
+
+      <view class="register-foot">
+        <text class="register-link" bindtap="onResetStudentTap">重新填写学号</text>
+      </view>
+    </block>
+  </view>
+</view>

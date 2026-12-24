@@ -1,0 +1,21 @@
+<view class="cover cover-{{size}} {{toneClass}} motif-{{motif}}">
+  <view class="cover-grain"></view>
+  <view class="cover-head">
+    <text class="cover-series">书巷文库</text>
+    <text class="cover-no">No.{{serial}}</text>
+  </view>
+  <view class="cover-motif">
+    <view class="motif-shape shape-a"></view>
+    <view class="motif-shape shape-b"></view>
+    <view class="motif-shape shape-c"></view>
+  </view>
+  <view class="cover-body">
+    <view class="cover-title">{{title}}</view>
+    <view class="cover-rule"></view>
+    <view class="cover-author">{{author}}</view>
+  </view>
+  <view class="cover-foot">
+    <text class="cover-category">{{categoryLabel}}</text>
+    <text class="cover-imprint">平台书封</text>
+  </view>
+</view>

@@ -3,6 +3,8 @@ import type {
   ApiRequestOptions,
   CampusVerificationStatus,
   PublicUser,
+  RegisterAccountInput,
+  StudentVerifyResult,
 } from './api-client';
 
 export const LISTING_CATEGORIES = [
@@ -60,6 +62,8 @@ export interface ConversationView {
     status: ListingStatus;
     category: ListingCategory;
     coverPlaceholder: string;
+  coverSource?: 'PLATFORM' | 'SELLER';
+  coverImageKey?: string | null;
   };
   counterpart: {
     id: string;
@@ -167,6 +171,8 @@ export interface ReservationView {
     priceCents: number;
     status: ListingStatus;
     coverPlaceholder: string;
+  coverSource?: 'PLATFORM' | 'SELLER';
+  coverImageKey?: string | null;
   };
   counterpart: {
     id: string;
@@ -250,6 +256,8 @@ export interface AppealView {
     status: ListingStatus;
     priceCents: number;
     coverPlaceholder: string;
+  coverSource?: 'PLATFORM' | 'SELLER';
+  coverImageKey?: string | null;
   };
 }
 
@@ -272,6 +280,8 @@ export interface EnforcementCaseView {
     priceCents: number;
     status: ListingStatus;
     coverPlaceholder: string;
+  coverSource?: 'PLATFORM' | 'SELLER';
+  coverImageKey?: string | null;
   };
   latestAppeal: AppealView | null;
 }
@@ -301,6 +311,8 @@ export interface Listing {
   createdAt: string;
   updatedAt: string;
   coverPlaceholder: string;
+  coverSource?: 'PLATFORM' | 'SELLER';
+  coverImageKey?: string | null;
   seller: ListingSeller;
 }
 
@@ -384,6 +396,19 @@ export function createApiService(client: ApiClient) {
   return {
     getToken: (): string | null => client.getToken(),
     getMe: (): Promise<PublicUser> => client.getMe(),
+    verifyStudentId: (studentId: string): Promise<StudentVerifyResult> =>
+      client.verifyStudentId(studentId),
+    registerAccount: (input: RegisterAccountInput) => client.registerAccount(input),
+    loginWithPassword: (studentId: string, password: string) =>
+      client.loginWithPassword(studentId, password),
+    updateMe: (input: { nickname?: string; avatarKey?: string }): Promise<PublicUser> =>
+      client.updateMe(input),
+    changePassword: (input: {
+      currentPassword: string;
+      newPassword: string;
+      confirmPassword: string;
+    }): Promise<void> => client.changePassword(input),
+    /** @deprecated Legacy fixture adapter; student pages use loginWithPassword. */
     loginWithWechatCode: (code: string) => client.loginWithWechatCode(code),
     logout: (): Promise<void> => client.logout(),
 

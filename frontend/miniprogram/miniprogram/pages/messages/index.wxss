@@ -1,8 +1,6 @@
 .messages-shell {
   padding: 32rpx 28rpx 72rpx;
-  background:
-    radial-gradient(circle at 94% 2%, rgba(205, 152, 74, 0.15), transparent 25%),
-    linear-gradient(180deg, #f7f4eb 0%, #eff4ef 42%, #f4f1e8 100%);
+  background: #F6F2E8;
 }
 
 .messages-header {
@@ -16,14 +14,14 @@
 .messages-heading {
   font-size: 46rpx;
   font-weight: 800;
-  color: #163d32;
+  color: #1B2924;
   letter-spacing: 2rpx;
 }
 
 .messages-subheading {
   margin-top: 8rpx;
   font-size: 25rpx;
-  color: #6b7b74;
+  color: #66756E;
 }
 
 .unread-summary {
@@ -31,7 +29,7 @@
   margin-top: 8rpx;
   padding: 8rpx 18rpx;
   border-radius: 999rpx;
-  background: #fbe4da;
+  background: #FBF1EE;
   color: #a33e29;
   font-size: 23rpx;
   font-weight: 700;
@@ -41,8 +39,8 @@
   margin-top: 22rpx;
   padding: 20rpx 24rpx;
   border-radius: 18rpx;
-  background: #fbe7df;
-  color: #923b29;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 25rpx;
   line-height: 1.65;
 }
@@ -61,29 +59,29 @@
   height: 92rpx;
   margin: 0 auto 22rpx;
   border-radius: 28rpx 28rpx 28rpx 8rpx;
-  background: #fbe6dc;
-  color: #a9482d;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 40rpx;
   font-weight: 700;
   line-height: 92rpx;
 }
 
 .messages-state-symbol.soft {
-  background: #e3f0ea;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
 }
 
 .messages-state-title {
   font-size: 34rpx;
   font-weight: 700;
-  color: #263d34;
+  color: #1B2924;
 }
 
 .messages-state-copy {
   margin-top: 12rpx;
   font-size: 26rpx;
   line-height: 1.75;
-  color: #6b7c74;
+  color: #66756E;
 }
 
 .messages-state .primary-button {
@@ -102,12 +100,10 @@
   border-radius: 28rpx;
   background: rgba(255, 255, 255, 0.94);
   border: 2rpx solid rgba(31, 111, 92, 0.09);
-  box-shadow: 0 12rpx 28rpx rgba(25, 58, 48, 0.055);
 }
 
 .conversation-unread {
   border-color: rgba(31, 111, 92, 0.24);
-  box-shadow: 0 14rpx 32rpx rgba(25, 58, 48, 0.08);
 }
 
 .conversation-avatar-wrap {
@@ -119,7 +115,7 @@
   width: 88rpx;
   height: 88rpx;
   border-radius: 50%;
-  background: #dce8e1;
+  background: #EEF4EF;
 }
 
 .unread-dot {
@@ -132,7 +128,7 @@
   box-sizing: border-box;
   border-radius: 999rpx;
   background: #c45031;
-  color: #ffffff;
+  color: #FFFDF7;
   font-size: 21rpx;
   font-weight: 700;
   line-height: 36rpx;
@@ -194,7 +190,7 @@
   height: 84rpx;
   flex-shrink: 0;
   border-radius: 10rpx;
-  background: #dce8e1;
+  background: #EEF4EF;
 }
 
 .conversation-listing-info {
@@ -219,7 +215,7 @@
 }
 
 .conversation-price {
-  color: #b34a27;
+  color: #B4452D;
   font-size: 26rpx;
   font-weight: 700;
 }
@@ -240,9 +236,15 @@
   padding: 18rpx 0 8rpx;
   text-align: center;
   font-size: 24rpx;
-  color: #7f8e87;
+  color: #66756E;
 }
 
 .list-footer-error {
-  color: #a24e18;
+  color: #B4452D;
+}
+
+/* v0.1 视觉统一：纸白底与统一页边距 */
+.page-shell {
+  background: #F6F2E8;
+  padding: 32rpx 32rpx 88rpx;
 }

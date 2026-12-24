@@ -1,6 +1,11 @@
 {
-  "navigationBarTitleText": "书巷 · 首页",
+  "navigationBarTitleText": "书巷",
   "enablePullDownRefresh": true,
   "backgroundTextStyle": "dark",
-  "usingComponents": {}
+  "usingComponents": {
+    "book-cover": "/components/book-cover/index"
+  },
+  "navigationBarBackgroundColor": "#1C4A3E",
+  "navigationBarTextStyle": "white",
+  "backgroundColor": "#F6F2E8"
 }

@@ -1,20 +1,18 @@
 .reservations-shell {
   padding: 30rpx 26rpx 80rpx;
-  background:
-    radial-gradient(circle at 94% 2%, rgba(205, 152, 74, 0.15), transparent 25%),
-    linear-gradient(180deg, #f7f4eb 0%, #eff4ef 42%, #f4f1e8 100%);
+  background: #F6F2E8;
 }
 
 .reservations-title {
   font-size: 46rpx;
   font-weight: 800;
-  color: #163d32;
+  color: #1B2924;
   letter-spacing: 2rpx;
 }
 
 .reservations-subtitle {
   margin-top: 8rpx;
-  color: #6b7b74;
+  color: #66756E;
   font-size: 25rpx;
 }
 
@@ -41,8 +39,8 @@
 }
 
 .role-tab-active {
-  background: #1f6f5c;
-  color: #ffffff;
+  background: #1C4A3E;
+  color: #FFFDF7;
 }
 
 .role-count {
@@ -70,8 +68,8 @@
   margin-top: 18rpx;
   padding: 18rpx 22rpx;
   border-radius: 18rpx;
-  background: #fbe7df;
-  color: #923b29;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 24rpx;
   line-height: 1.65;
 }
@@ -85,13 +83,13 @@
 }
 
 .action-banner-error {
-  background: #fff0eb;
-  color: #963f2d;
+  background: #FBF1EE;
+  color: #B4452D;
 }
 
 .action-banner-success {
-  background: #e5f3eb;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
 }
 
 .reservations-state {
@@ -108,27 +106,27 @@
   height: 88rpx;
   margin: 0 auto 18rpx;
   border-radius: 50%;
-  background: #fbe6dc;
-  color: #a9482d;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 38rpx;
   font-weight: 700;
   line-height: 88rpx;
 }
 
 .reservations-state-symbol.soft {
-  background: #e3f0ea;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
 }
 
 .reservations-state-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #263d34;
+  color: #1B2924;
 }
 
 .reservations-state-copy {
   margin-top: 10rpx;
-  color: #6b7c74;
+  color: #66756E;
   font-size: 25rpx;
   line-height: 1.7;
 }
@@ -147,12 +145,10 @@
   border-radius: 28rpx;
   background: rgba(255, 255, 255, 0.95);
   border: 2rpx solid rgba(31, 111, 92, 0.09);
-  box-shadow: 0 12rpx 28rpx rgba(25, 58, 48, 0.06);
 }
 
 .reservation-card-pending {
   border-color: rgba(181, 108, 30, 0.45);
-  box-shadow: 0 14rpx 32rpx rgba(126, 78, 24, 0.1);
 }
 
 .reservation-top {
@@ -175,7 +171,7 @@
   font-size: 23rpx;
   font-weight: 700;
   background: #e8efe9;
-  color: #385448;
+  color: #1B2924;
 }
 
 .status-PENDING_CONFIRMATION {
@@ -184,13 +180,13 @@
 }
 
 .status-CONFIRMED {
-  background: #e1efe9;
+  background: #EEF4EF;
   color: #1b6453;
 }
 
 .status-COMPLETED {
-  background: #e3f0ea;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
 }
 
 .status-REJECTED,
@@ -220,7 +216,7 @@
 
 .reservation-arrow {
   flex-shrink: 0;
-  color: #1f6f5c;
+  color: #1C4A3E;
   font-size: 23rpx;
   font-weight: 600;
 }
@@ -229,8 +225,8 @@
   margin-top: 16rpx;
   padding: 16rpx 20rpx;
   border-radius: 16rpx;
-  background: #fff0e8;
-  color: #913f2a;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 25rpx;
   font-weight: 700;
   line-height: 1.6;
@@ -251,7 +247,7 @@
   width: 64rpx;
   height: 86rpx;
   border-radius: 10rpx;
-  background: #dce8e1;
+  background: #EEF4EF;
 }
 
 .reservation-listing-main {
@@ -282,7 +278,7 @@
 }
 
 .reservation-price {
-  color: #b34a27;
+  color: #B4452D;
   font-size: 27rpx;
   font-weight: 700;
 }
@@ -295,7 +291,7 @@
 .link-button {
   flex-shrink: 0;
   padding: 10rpx 16rpx;
-  color: #1f6f5c;
+  color: #1C4A3E;
   font-size: 24rpx;
   font-weight: 600;
 }
@@ -311,7 +307,7 @@
   width: 40rpx;
   height: 40rpx;
   border-radius: 50%;
-  background: #dce8e1;
+  background: #EEF4EF;
 }
 
 .counterpart-label {
@@ -384,19 +380,19 @@
 }
 
 .mini-button-primary {
-  background: #1f6f5c;
-  color: #ffffff;
+  background: #1C4A3E;
+  color: #FFFDF7;
 }
 
 .mini-button-danger {
-  background: #fff0e8;
-  color: #963f2d;
+  background: #FBF1EE;
+  color: #B4452D;
   border: 2rpx solid rgba(150, 63, 45, 0.25);
 }
 
 .mini-button-plain {
-  background: #edf3ef;
-  color: #1f6f5c;
+  background: #F6F2E8;
+  color: #1C4A3E;
 }
 
 .acting-text {
@@ -408,11 +404,11 @@
   padding: 10rpx 0 8rpx;
   text-align: center;
   font-size: 24rpx;
-  color: #7f8e87;
+  color: #66756E;
 }
 
 .list-footer-error {
-  color: #a24e18;
+  color: #B4452D;
 }
 
 /* In-page confirmation: native editable showModal clips wrapped content on some base libraries. */
@@ -437,7 +433,6 @@
   padding: 40rpx 36rpx 0;
   border-radius: 32rpx;
   background: #fffdf7;
-  box-shadow: 0 24rpx 64rpx rgba(18, 34, 27, 0.22);
 }
 
 .reason-dialog-title {
@@ -489,7 +484,7 @@
 .reason-dialog-error {
   flex: 1;
   margin-right: 16rpx;
-  color: #a24e18;
+  color: #B4452D;
   font-size: 24rpx;
   line-height: 1.5;
 }
@@ -521,5 +516,11 @@
 }
 
 .reason-dialog-submit {
-  color: #1f6f5c;
+  color: #1C4A3E;
+}
+
+/* v0.1 视觉统一：纸白底与统一页边距 */
+.page-shell {
+  background: #F6F2E8;
+  padding: 32rpx 32rpx 88rpx;
 }

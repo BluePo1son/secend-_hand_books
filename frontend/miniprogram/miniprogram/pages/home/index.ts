@@ -26,6 +26,8 @@ const PAGE_SIZE = 20;
 interface HomeData {
   categories: typeof CATEGORY_OPTIONS;
   activeCategory: ListingCategory;
+  activeCategoryLabel: string;
+  countText: string;
   items: ListingCardView[];
   loading: boolean;
   loadingMore: boolean;
@@ -62,6 +64,8 @@ Page<HomeData, HomeMethods>({
   data: {
     categories: CATEGORY_OPTIONS,
     activeCategory: 'TEXTBOOK',
+    activeCategoryLabel: '教材课本',
+    countText: '',
     items: [],
     loading: true,
     loadingMore: false,
@@ -114,9 +118,12 @@ Page<HomeData, HomeMethods>({
 
   async loadCategory(category: ListingCategory, resetScroll = true) {
     const requestToken = this.data.loadToken + 1;
+    const categoryMeta = CATEGORY_OPTIONS.find((item) => item.key === category);
     this.setData({
       loadToken: requestToken,
       activeCategory: category,
+      activeCategoryLabel: categoryMeta?.label ?? '在售书目',
+      countText: '',
       items: [],
       loading: true,
       loadingMore: false,
@@ -140,6 +147,7 @@ Page<HomeData, HomeMethods>({
         items,
         nextCursor: page.nextCursor,
         hasMore: Boolean(page.nextCursor),
+        countText: page.nextCursor ? '最新发布' : `共 ${items.length} 本`,
         loading: false,
         initialized: true,
         empty: items.length === 0,
@@ -206,10 +214,12 @@ Page<HomeData, HomeMethods>({
           appended.push(toListingCardView(listing));
         }
       }
+      const merged = [...this.data.items, ...appended];
       this.setData({
-        items: [...this.data.items, ...appended],
+        items: merged,
         nextCursor: page.nextCursor,
         hasMore: Boolean(page.nextCursor),
+        countText: page.nextCursor ? '最新发布' : `共 ${merged.length} 本`,
         loadingMore: false,
         loadMoreError: '',
       });

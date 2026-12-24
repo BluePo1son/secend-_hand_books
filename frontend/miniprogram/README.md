@@ -1,6 +1,6 @@
-# 学生端 · 原生微信小程序（M4A 预约交易 + M4B 举报治理）
+# 学生端 · 原生微信小程序（视觉与账号改版 + M4A 预约交易 + M4B 举报治理）
 
-当前为可联调的真实后端演示：fake 登录、本机会话恢复、认证拦截/邀请码兑换、四分类真实书目、详情、发布幂等、我的发布（编辑/下架/重新上架）、个人与认证状态、登录/认证后的安全深链回跳、书名搜索与本地历史、详情留言、会话列表/总未读 Tab 角标、聊天增量轮询、文字消息幂等发送、已读游标与只读预约卡片。**M4A 已接入真实预约**：详情预约交易入口、服务端可约时段/启用地点、持久化幂等提交、我的预约双视图、接受/拒绝/取消/完成、逾期派生提示、同一会话与真实预约卡片。**M4B 已接入真实治理**：书目/用户/消息举报、我的举报、处置记录只读、申诉与复核结果、封禁只读；运营后台提供举报、处置、申诉、封禁解封与审计查询真实页面。真实 `wx.login`、真实微信内容安全、订阅消息/长连接与正式真机域名不在 M4 范围。
+当前为可联调的真实后端演示：**学号 + 密码登录/注册（学号核验票据 → 设置密码 → 自动登录）、本机会话恢复、待核验降级页、修改昵称头像与修改密码**；视觉已按「纸本学院 · 墨绿书封」改版，列表/详情/聊天摘要使用逐条平台书封（`components/book-cover`）。业务能力：四分类真实书目、详情、发布幂等、我的发布（编辑/下架/重新上架）、个人中心、登录后的安全深链回跳、书名搜索与本地历史、详情留言、会话列表/总未读 Tab 角标、聊天增量轮询、文字消息幂等发送、已读游标与只读预约卡片。**M4A 已接入真实预约**：详情预约交易入口、服务端可约时段/启用地点、持久化幂等提交、我的预约双视图、接受/拒绝/取消/完成、逾期派生提示、同一会话与真实预约卡片。**M4B 已接入真实治理**：书目/用户/消息举报、我的举报、处置记录只读、申诉与复核结果、封禁只读；运营后台提供举报、处置、申诉、封禁解封与审计查询真实页面。真实 `wx.login`、真实微信内容安全、订阅消息/长连接与正式真机域名不在 M4 范围。
 
 ## 打开与预览
 
@@ -8,27 +8,33 @@
 2. 用微信开发者工具导入 `frontend/miniprogram`（`miniprogramRoot` 指向内部 `miniprogram/`）。
 3. 工程公共配置已使用微信开发者工具生成的**测试号 AppID `wx5bc47fd7ff995cd4`**（写入 `project.config.json`，不再是占位 `touristappid`；与 M2 验收指南一致）。本地调试复制 `project.private.config.json.example` 为 `project.private.config.json`（已被忽略）；若工具没有自动关闭“校验合法域名”，请在“详情 → 本地设置”手动关闭，仅用于本机联调。
 4. API 基址在 `miniprogram/config.ts`，模拟器默认 `http://127.0.0.1:3000/api/v1`。真机不能访问电脑的 `localhost`，需要局域网地址或 HTTPS 测试域名；本轮只使用开发者工具测试号，不含正式生产 AppID、真实微信登录、正式 HTTPS 与真机验收。
-5. 先看到学生端登录页（包含仅本地可见的演示账号快捷登录），登录后由认证守卫决定进入认证页或首页。底部 Tab 为首页、发布、消息（真实会话列表）、我的。
+5. 先看到学生端登录页（学号 + 密码，**不再有演示账号快捷登录，也不展示邀请码**），登录成功直接进入首页；未核验/待核验账号由认证守卫送到「待核验」页。底部 Tab 为首页、发布、消息（真实会话列表）、我的。
 
 ## 本地演示数据（仅开发 seed）
 
-- 快捷登录：`demo-buyer` 陈同学（已认证，可浏览/发布）、`demo-seller` 林同学（已认证，名下 10 条示例书目）、`demo-new` 新同学（初始未认证）。
-- 本地演示邀请码：`SHUXIANG-DEMO-2026`。重跑后端 seed 会重置 `demo-new` 为未认证并重算演示邀请码用量；如果之前 smoke/测试已消耗或认证，可换一个全新开发账号或按后端 README 重置开发 seed。
-- 开发快捷账号仅当 `API_BASE_URL` 指向本机开发地址时显示；token 仅保存在本机存储键 `shuxiang.session.token`，不会打印或上传到其他位置。
+- 学号账号（seed 同时写入脱敏在册名册样本 `20230001–20230005、20240001`）：
+  - `20230002` / `Shuxiang2026`：陈同学（`demo-buyer` 绑定，已认证，可浏览/发布/预约）。
+  - `20230001` / `Shuxiang2026`：林同学（`demo-seller` 绑定，已认证，名下 10 条示例书目）。
+  - `20230003`、`20230004`、`20230005`、`20240001`：在册但未注册，可在注册页走通「核验 → 设置密码 → 自动登录」。
+  - 默认密码由后端 `SEED_STUDENT_PASSWORD` 覆盖；重跑后端 seed 会重置上述账号的密码与名册样本。
+- 旧的 `demo-new`（未认证）与演示邀请码 `SHUXIANG-DEMO-2026` 仅作为 admin/manual 夹具保留，学生端登录/注册页已不提供快捷入口或邀请码兑换。
+- `miniprogram/config.ts` 仅保留 `API_BASE_URL`（默认 `http://127.0.0.1:3000/api/v1`），已移除演示模式常量；token 仅保存在本机存储键 `shuxiang.session.token`，不会打印或上传到其他位置。
 - M3 seed 为 `demo-buyer` 与 `demo-seller` 的《高等数学（第七版）上册》创建 1 条正式会话和 3 条文字消息：初始卖家对第 3 条买家消息有 1 条未读、买家未读 0。重跑后端 seed 会重置这三条演示消息的已读基线，不删除后来新增的其他消息。
 - 公开页仅展示预设头像与本地示意图，无真实照片上传。
 
 ## 检查与测试
 
-前置：Node.js 24、pnpm 11（可使用会话 bundled Node/pnpm）。
+前置：Node.js 24。仓库脚本以 pnpm 11 为准，本机没有 pnpm 时可用 `npx` 执行同等命令。
 
 ```bash
 cd frontend/miniprogram
-pnpm install
-pnpm lint
-pnpm typecheck
-pnpm test
+pnpm install        # 或 npm install
+pnpm lint           # npx eslint .
+pnpm typecheck      # npx tsc --noEmit -p tsconfig.json
+pnpm test           # npx vitest run
 ```
+
+最近一次（2026-12-24）验证：`tsc` 通过、`eslint` 通过、Vitest 34 files / 222 tests 通过（3 个 live 联调用例默认 skipped）。
 
 - 现有 `package.json` **没有 `build` 脚本**：原生小程序由微信开发者工具 TypeScript 编译插件与 WXML/WXSS 编译器构建，不能在本机没有开发者工具时伪造原生构建结果。Vitest 覆盖纯 TS API、校验、幂等键生命周期、页面控制器（mock `wx`）与本地占位资源完整性。
 - 普通 `pnpm test` 会跳过真实后端联调用例。启动后端后可选运行 PowerShell：
@@ -47,15 +53,20 @@ pnpm test
 
 | 路由 | 功能 | 真实接口 |
 |---|---|---|
-| `pages/index/index` | 登录、会话恢复、本地快捷账号 | `POST /auth/wechat-login`、`GET /me`、`POST /auth/logout` |
-| `pages/verification/index` | 认证状态/邀请码；`manual`/`fake` driver 时文字说明 | `GET /verification/status`、`POST /verification/invite-codes/redeem`、`POST /verification/submissions` |
+| `pages/index/index` | 学号+密码登录、本地校验、账号锁定/统一错误提示、会话恢复、注册/忘记密码入口 | `POST /auth/login`、`GET /me`、`POST /auth/logout` |
+| `pages/register/index` | 两步注册：① 学号核验（未匹配/已注册/服务不可用分支）② 设置密码、确认密码、昵称、勾选协议并注册，成功后自动登录 | `POST /auth/student-verify`、`POST /auth/register` |
+| `pages/verification/index` | 降级人工复核「待核验」状态页：只读状态、复核说明、时间、刷新与退出；`VERIFIED` 直接进入首页或消费深链 | `GET /verification/status`、`GET /me`（不再提供邀请码兑换/文字认证提交） |
+| `pages/forgot-password/index` | 忘记密码的人工核验指引与返回登录 | 无（纯说明页） |
+| `pages/info/index` | 安全须知/隐私政策/用户协议/账号注销说明（`type=safety\|privacy\|terms\|delete`） | 无 |
+| `pages/profile-edit/index` | 修改昵称与预设头像（`avatar_default/avatar_leaf/avatar_sun`） | `PUT /me` |
+| `pages/change-password/index` | 校验当前密码后修改密码，成功后其他会话失效 | `POST /auth/change-password` |
 | `pages/home/index` | 四分类真实列表、刷新/分页/竞态保护/空错态；顶部搜索入口进真实搜索页 | `GET /listings?category=&cursor=&limit=20` |
 | `pages/search/index` | 书名搜索、本地搜索历史/清空二次确认、分页、空错态与重试；不提供热门词 | `GET /search?q=&cursor=&limit=20` |
-| `pages/detail/index` | 真实详情、卖家/成色/价格说明、管理入口；符合条件的买家可留言咨询；登录/认证后返回原安全深链 | `GET /listings/:id`、`POST /listings/:id/conversations` |
+| `pages/detail/index` | 平台书封主视觉（固定标注「平台示意图 · 非实物照片」）+ 标题价格区 + 成色书况 + 含举报的卖家行 + 两行安全提示 + 底部双操作栏；符合条件的买家可留言咨询/预约；登录后返回原安全深链 | `GET /listings/:id`、`POST /listings/:id/conversations` |
 | `pages/publish/index` | 发布表单、校验、幂等提交 | `POST /listings` + `Idempotency-Key: <UUID>` |
 | `pages/listing-edit/index` | 编辑在售或主动下架书目；后台切回保留未保存输入 | `GET /listings/:id`、`PUT /listings/:id`（后端 PATCH 为同语义别名） |
 | `pages/my-listings/index` | 我的发布分页、编辑/下架/重新上架 | `GET /me/listings`、`POST /listings/:id/delist`、`POST /listings/:id/relist` |
-| `pages/profile/index` | 个人摘要、认证标识、只读封禁态、退出 | `GET /me`、`POST /auth/logout` |
+| `pages/profile/index` | 墨绿读者证（头像/昵称/「本校已认证」/脱敏学号/已成交数）、封禁提示、「我的发布」「我的预约」双任务块、记录与帮助/账号分组行（修改资料/修改密码/安全须知/隐私政策/账号注销/退出二次确认） | `GET /me`、`POST /auth/logout` |
 | `pages/messages/index` | 真实会话列表、对方/书目摘要/未读、分页、下拉与返回刷新、消息 Tab 总未读角标 | `GET /conversations?cursor=&limit=20`（使用 `meta.totalUnread`） |
 | `pages/chat/index` | 历史消息补齐、前台增量轮询、文字发送/重试、已读上报、只读/封禁态、只读预约卡片 | `GET /conversations/:id/entries`、`POST /conversations/:id/messages`、`POST /conversations/:id/read` |
 | `pages/booking/index` | 真实预约表单：服务端时段/启用地点、校验、持久化幂等提交 | `GET /config/booking`、`GET /locations`、`POST /listings/:id/reservations` |
@@ -101,6 +112,10 @@ pnpm test
 
 ## 手动验收步骤（微信开发者工具）
 
+> **账号口径提示（2026-12-24 起）**：下文中出现的 `demo-buyer` / `demo-seller` 账号，统一改用学号 + 密码在登录页登录：`demo-buyer` → `20230002`，`demo-seller` → `20230001`，默认密码均为 `Shuxiang2026`。登录页已无演示账号按钮；旧邀请码/认证页说明仅对 admin/manual 夹具或异常记录生效。原生视觉验收需按「视觉与账号改版」一节重新走查。
+
+**视觉与账号改版增补手动验收**：① 打开登录页：墨绿品牌区 + 藏书票插画、学号/密码字段（右侧可切换显示/隐藏）、无演示账号与邀请码；不填/格式错时本地校验提示，错误密码显示「学号或密码不正确」，连续 5 次失败显示 429 锁定提示与可读时间。② 点「注册」进入两步注册：输入不在名册的学号应提示未匹配；输入 `20230003` 通过核验进入设置密码页，填写 8–20 位含字母数字密码、昵称（2–12 字）、勾选协议后提交，应自动登录并进入首页；再次用同一学号核验应提示已注册并可跳登录。③ 登录后进入「我的」：墨绿读者证显示头像、衬线昵称、「本校已认证」描边、脱敏学号（如 `2023****02`）与已成交数；点击卡片外区域无操作，组内「修改资料」可改昵称与三选一预设头像并保存；「修改密码」校验当前密码与新密码后成功，旧密码不可再登录。④ 首页/搜索/详情：列表卡片与详情主视觉均为逐条生成的书封（不同书目母题/编号不同、同一书目各页一致）；详情主图下固定标注「平台示意图 · 非实物照片」；首页吸顶分类条、搜索空态/结果摘要、详情底部双操作栏与两行安全提示按方案渲染，页面无渐变背景。⑤ 安全深链：退出后从 `pages/detail/index?id=<书目UUID>` 进入应跳登录页，登录后回到原详情。⑥ 「忘记密码」为人工核验指引页，不含自助重置表单；「安全须知/隐私政策/账号注销」均可在个人页进入。
+
 **M4B 增补手动验收**：① 普通认证买家在详情分别举报书目/卖家，在聊天举报对方/对方文字消息；确认原因选择、说明 500 字边界、按钮防抖；成功看到带受理编号与“异步扫描”的反馈，个人页“我的举报”可查状态/结论且无其他用户举报；断开 POST `/reports` 网络时保留说明，重开页面重试请求头 `Idempotency-Key` 不变。② 用测试卖家发布一本测试书，由运营按后台流程强制下架或永久移除；卖家“我的发布”仍能看到该书只读记录，不能编辑/上架/删除，点“查看处置与申诉”看到处置类型、具体原因、规则依据、处置时间、纯文本引用（链接未变可点、无附件上传/富文本）。③ 封禁卖家后：仍可只读看本人处置记录并填写申诉；提交后反馈“已受理、待人工复核、处置继续生效”，个人页/书目仍不恢复；再次申诉应提示已有未决；运营后台驳回后原记录显示结果，再次提交申诉经后台 SUPER_ADMIN 通过并恢复在售/强制下架后，原记录显示撤销/恢复结果/状态。封禁期间尝试发布/留言/预约/处理预约/提交新举报均被阻止，解封仅恢复账号、不自动恢复书目。④ 既有 M4A 预约在平台处置后查看“已取消（平台处置）”、进会话只读、无公开书目链接。原生 WXML/WXSS 视觉与真机触摸仍需按本节人工验收，本机无微信开发者工具未执行原生视觉验收。
 
 **M4A 增补手动验收**：① 买家在非本人 ON_SALE 详情进入预约页，确认只显示服务端返回日期/时段与启用地点；不选时段/地点或备注 101 字时按钮禁用并提示；提交 Network 为 POST `/listings/:id/reservations`，头有 UUID `Idempotency-Key`，body 只有 `slotStart/locationId/note`，无 `slotEnd/durationMinutes`。② 断网/阻断提交后保留表单与待确认提示，重开页面恢复原选择，重试头仍是同一 key；换账号不应恢复上一用户待确认。③ 成功后跳预约详情，书目从首页/搜索消失；卖家“我的”显示待确认数量、消息列表出现同一会话与真实只读预约卡片且未读增加；进入会话应复用同一 conversationId，卖家可发首条文字。④ 卖家“我的预约→我收到的”待确认置顶并显示待处理数；接受→待交易、拒绝/买家或卖家取消→已取消并恢复在售、仅卖家可确认完成→已完成/已售出且按钮全部消失；拒绝/取消有二次确认与可选原因，完成后不可再取消。⑤ 对同一在售书被抢先后提交应显示“手慢了，该书已被预约”并刷新不可预约；逾期提示只信服务端 isOverdue。默认 fake 内容安全无法真实触发违规 503、后台到期任务也无法用本机时钟直接验证，均由自动化/真实后端测试覆盖，不为此改库。**旧 M3 章节中“预约交易/我的预约/真实卡片待 M4”的说明不再适用，以本节为准。**
@@ -131,8 +146,8 @@ pnpm test
 
 - 编辑已改用后端新增的 `PUT /api/v1/listings/:id` 兼容路由，方法类型为标准 `GET/POST/PUT`，已移除 PATCH 强转；PATCH 仍是后端同语义别名，前端不再使用。
 - 兜底占位页不做业务请求，但 `onShow` 会经认证守卫校验本机会话/`GET /me`；认证写入后的刷新重试只调用 `/me`。
-- 小程序无原生 build 脚本；最终验收必须由你在开发者工具完成编译与界面验收。
-- 默认邀请码 driver 不提供人工文字审核 UI 入口（仍可能因旧记录显示原因）；人工文字说明表单仅在 `manual/fake` driver 下显示。无真实图片上传；M4A 预约与 M4B 举报/处置/申诉/封禁只读页面均已接入真实接口，M4B 运营后台治理页面见 `frontend/admin/README.md`。
+- 小程序无原生 build 脚本；最终验收必须由你在开发者工具完成编译与界面验收（本轮自动化只覆盖 TS 逻辑与 mock `wx`，原生 WXML/WXSS 视觉待人工走查）。
+- 账号侧未实现：微信绑定与自助找回密码（忘记密码为人工核验指引）、学校官方核验接口实时对接（当前为后端加密名册导入）、卖家实拍上传（仅预留字段，界面只展示平台书封）、账号共享风控。M4A 预约与 M4B 举报/处置/申诉/封禁只读页面均已接入真实接口，M4B 运营后台治理页面见 `frontend/admin/README.md`。
 - M3 为前台短轮询，无长连接/订阅消息/离线推送；App 隐藏或退出聊天页不再轮询，回前台补拉。发送意图仅保存在当前页面内存，页面关闭后的离线重发不在 M3 范围；草稿在网络/5xx/503 失败时保留于页面。真实内容安全 fail-closed 503 分支默认 fake driver 无法触发，由错误映射/页面控制器的超时与 5xx 重试测试覆盖。
 - 后端不提供搜索历史接口、热门词、消息撤回/删除/已读回执；前端不伪造这些能力。真实预约卡片自 M4A 起由预约事务写入。
 - 书目与详情等数据一律来自真实 API，本地无假书目；自动化测试夹具仅存在于 tests 中。
@@ -146,9 +161,10 @@ frontend/miniprogram/
 ├─ miniprogram/
 │  ├─ app.{ts,json,wxss}、config.ts
 │  ├─ services/{api-client,api,idempotency,reservation-idempotency,runtime}.ts
+│  ├─ components/book-cover/            # 逐条平台书封（标题|作者|分类哈希 → 母题/编号/分类色调；card/thumb/detail）
 │  ├─ state/{session,ui,auth-return,conversation-cache,message-badge}.ts
 │  ├─ utils/{format,validation,errors,search,message,chat,tab-badge,reservation}.ts
 │  ├─ assets/{covers,avatars,conditions,tabs}/  # 本地示意图/图标，不含实拍
-│  └─ pages/{index,verification,home,search,detail,chat,publish,listing-edit,my-listings,profile,messages,booking,reservations,reservation-detail,placeholder}/
+│  └─ pages/{index,register,verification,forgot-password,info,home,search,detail,chat,publish,listing-edit,my-listings,profile,profile-edit,change-password,messages,booking,reservations,reservation-detail,report,my-reports,enforcement,placeholder}/
 └─ tests/                        # Vitest 单测、页面控制器、可选 live 后端用例与资产校验
 ```

@@ -1,8 +1,6 @@
 .rd-shell {
   padding: 28rpx 26rpx 86rpx;
-  background:
-    radial-gradient(circle at 94% 2%, rgba(205, 152, 74, 0.15), transparent 25%),
-    linear-gradient(180deg, #f7f4eb 0%, #eff4ef 42%, #f4f1e8 100%);
+  background: #F6F2E8;
 }
 
 .rd-head {
@@ -15,12 +13,12 @@
 .rd-title {
   font-size: 42rpx;
   font-weight: 800;
-  color: #163d32;
+  color: #1B2924;
 }
 
 .rd-link {
   flex-shrink: 0;
-  color: #1f6f5c;
+  color: #1C4A3E;
   font-size: 24rpx;
   font-weight: 600;
 }
@@ -39,8 +37,8 @@
   height: 88rpx;
   margin: 0 auto 18rpx;
   border-radius: 50%;
-  background: #fbe6dc;
-  color: #a9482d;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 40rpx;
   font-weight: 700;
   line-height: 88rpx;
@@ -49,14 +47,14 @@
 .rd-state-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #263d34;
+  color: #1B2924;
 }
 
 .rd-state-copy {
   margin-top: 10rpx;
   font-size: 25rpx;
   line-height: 1.7;
-  color: #6b7c74;
+  color: #66756E;
 }
 
 .rd-state .primary-button {
@@ -76,18 +74,18 @@
 }
 
 .rd-banner-error {
-  background: #fff0eb;
-  color: #963f2d;
+  background: #FBF1EE;
+  color: #B4452D;
 }
 
 .rd-banner-success {
-  background: #e5f3eb;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
 }
 
 .rd-banner-overdue {
-  background: #fff0e8;
-  color: #913f2a;
+  background: #FBF1EE;
+  color: #B4452D;
   font-weight: 700;
 }
 
@@ -97,11 +95,10 @@
   border-radius: 26rpx;
   background: rgba(255, 255, 255, 0.95);
   border: 2rpx solid rgba(31, 111, 92, 0.1);
-  box-shadow: 0 12rpx 28rpx rgba(25, 58, 48, 0.055);
 }
 
 .rd-status-card {
-  border-left: 8rpx solid #1f6f5c;
+  border-left: 8rpx solid #1C4A3E;
 }
 
 .rd-status-row {
@@ -121,7 +118,7 @@
 
 .rd-status {
   background: #e8efe9;
-  color: #385448;
+  color: #1B2924;
 }
 
 .status-PENDING_CONFIRMATION {
@@ -130,13 +127,13 @@
 }
 
 .status-CONFIRMED {
-  background: #e1efe9;
+  background: #EEF4EF;
   color: #1b6453;
 }
 
 .status-COMPLETED {
-  background: #e3f0ea;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
 }
 
 .status-REJECTED,
@@ -177,7 +174,7 @@
   width: 78rpx;
   height: 104rpx;
   border-radius: 12rpx;
-  background: #dce8e1;
+  background: #EEF4EF;
 }
 
 .rd-listing-main {
@@ -205,13 +202,13 @@
 }
 
 .rd-price {
-  color: #b34a27;
+  color: #B4452D;
   font-size: 30rpx;
   font-weight: 800;
 }
 
 .rd-book-status {
-  color: #74847c;
+  color: #66756E;
   font-size: 23rpx;
 }
 
@@ -230,14 +227,14 @@
   width: 40rpx;
   height: 40rpx;
   border-radius: 50%;
-  background: #dce8e1;
+  background: #EEF4EF;
 }
 
 .rd-section-title {
   margin-bottom: 4rpx;
   font-size: 28rpx;
   font-weight: 700;
-  color: #294138;
+  color: #1B2924;
 }
 
 .rd-row {
@@ -285,25 +282,25 @@
 }
 
 .rd-action-primary {
-  background: #1f6f5c;
-  color: #ffffff;
+  background: #1C4A3E;
+  color: #FFFDF7;
 }
 
 .rd-action-danger {
-  background: #fff0e8;
-  color: #963f2d;
+  background: #FBF1EE;
+  color: #B4452D;
   border: 2rpx solid rgba(150, 63, 45, 0.25);
 }
 
 .rd-action-plain {
-  background: #edf3ef;
-  color: #1f6f5c;
+  background: #F6F2E8;
+  color: #1C4A3E;
 }
 
 .rd-acting,
 .rd-no-action {
   margin-top: 12rpx;
-  color: #74847c;
+  color: #66756E;
   font-size: 24rpx;
   line-height: 1.6;
 }
@@ -340,7 +337,6 @@
   padding: 40rpx 36rpx 0;
   border-radius: 32rpx;
   background: #fffdf7;
-  box-shadow: 0 24rpx 64rpx rgba(18, 34, 27, 0.22);
 }
 
 .reason-dialog-title {
@@ -392,7 +388,7 @@
 .reason-dialog-error {
   flex: 1;
   margin-right: 16rpx;
-  color: #a24e18;
+  color: #B4452D;
   font-size: 24rpx;
   line-height: 1.5;
 }
@@ -424,5 +420,11 @@
 }
 
 .reason-dialog-submit {
-  color: #1f6f5c;
+  color: #1C4A3E;
+}
+
+/* v0.1 视觉统一：纸白底与统一页边距 */
+.page-shell {
+  background: #F6F2E8;
+  padding: 32rpx 32rpx 88rpx;
 }

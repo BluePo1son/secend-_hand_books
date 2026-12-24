@@ -1,4 +1,6 @@
 {
-  "navigationBarTitleText": "我的 · 书巷",
-  "usingComponents": {}
+  "navigationBarTitleText": "我的",
+  "usingComponents": {},
+  "navigationBarBackgroundColor": "#F6F2E8",
+  "navigationBarTextStyle": "black"
 }

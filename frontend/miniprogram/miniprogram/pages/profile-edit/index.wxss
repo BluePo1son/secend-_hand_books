@@ -1,0 +1,38 @@
+.avatar-choices {
+  display: flex;
+  gap: 24rpx;
+}
+
+.avatar-choice {
+  flex: 1;
+  padding: 20rpx 0;
+  border-radius: 16rpx;
+  border: 1rpx solid #DDE3DA;
+  background: #FFFDF7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.avatar-choice-active {
+  border-color: #1C4A3E;
+  border-width: 2rpx;
+}
+
+.avatar-choice-img {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: #EEF4EF;
+}
+
+.avatar-choice-label {
+  font-size: 24rpx;
+  color: #66756E;
+}
+
+.avatar-choice-active .avatar-choice-label {
+  color: #1C4A3E;
+  font-weight: 600;
+}

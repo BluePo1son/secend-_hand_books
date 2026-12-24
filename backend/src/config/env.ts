@@ -13,6 +13,7 @@ export interface Env {
   IDEMPOTENCY_TTL_HOURS: number;
   TRUST_PROXY_HOPS: number;
   APP_TIMEZONE: string;
+  ROSTER_HASH_SECRET: string;
 }
 
 function requiredString(raw: Record<string, unknown>, key: string): string {
@@ -97,6 +98,9 @@ export function parseEnv(raw: Record<string, unknown>): Env {
   if (NODE_ENV === 'production') {
     throw new Error('WECHAT_LOGIN_DRIVER=fake is not allowed in production');
   }
+  const defaultRosterSecret = 'shuxiang-dev-roster-secret-change-me';
+  const rawRosterSecret = typeof raw.ROSTER_HASH_SECRET === 'string' ? raw.ROSTER_HASH_SECRET.trim() : '';
+  const ROSTER_HASH_SECRET = rawRosterSecret || defaultRosterSecret;
 
   return {
     NODE_ENV,
@@ -110,5 +114,6 @@ export function parseEnv(raw: Record<string, unknown>): Env {
     IDEMPOTENCY_TTL_HOURS,
     TRUST_PROXY_HOPS,
     APP_TIMEZONE: parseTimezone(raw),
+    ROSTER_HASH_SECRET,
   };
 }

@@ -1,145 +1,49 @@
 <view class="page-shell verification-shell">
-  <view class="brand-badge small-badge">书</view>
-  <view class="page-heading">校内认证</view>
-  <view class="page-subheading">书巷仅面向本校学生，完成认证后才能浏览和发布书目。</view>
+  <view class="page-heading serif">待核验</view>
+  <view class="page-subheading">仅在学号无法实时匹配、转入人工复核时需要等待。</view>
 
-  <view wx:if="{{loading}}" class="card loading-card">
-    <view class="loading-dot"></view>
-    <view class="card-title">正在核对登录与认证状态…</view>
-    <view class="card-copy">正在读取本机保存的会话。</view>
+  <view wx:if="{{loading}}" class="state-card">
+    <view class="state-title">正在核对状态…</view>
   </view>
 
   <block wx:else>
-    <view class="card status-card">
+    <view class="card" wx:if="{{user}}">
       <view class="status-row">
         <view>
           <view class="card-kicker">当前账号</view>
           <view class="card-title">{{user.nickname}}</view>
         </view>
-        <view class="status-pill {{user.campusVerificationStatus === 'REJECTED' ? 'pill-warn' : 'pill-soft'}}">
-          {{statusLabel}}
-        </view>
+        <text class="tag tag-brass">{{statusLabel}}</text>
       </view>
       <view class="info-line" wx:if="{{latestSubmittedAt !== '—'}}">
-        <text class="info-label">最近提交</text><text>{{latestSubmittedAt}}</text>
+        {{latestSubmittedAt}} 提交人工复核
       </view>
-      <view class="info-line" wx:if="{{latestStatusLabel}}">
-        <text class="info-label">记录状态</text><text>{{latestMethodLabel}} · {{latestStatusLabel}}</text>
-      </view>
-      <view class="info-line" wx:if="{{latestReviewedAt !== '—'}}">
-        <text class="info-label">审核时间</text><text>{{latestReviewedAt}}</text>
-      </view>
-      <view class="feedback feedback-error" wx:if="{{latestReason}}">
-        审核说明：{{latestReason}}
-      </view>
-      <view class="feedback feedback-error" wx:if="{{banned}}">
-        账号已被封禁，无法提交或兑换认证。请联系运营处理。
+      <view class="feedback feedback-warn" wx:if="{{latestReason}}">
+        复核说明：{{latestReason}}
       </view>
     </view>
 
-    <view class="card" wx:if="{{canRedeem}}">
-      <view class="card-kicker">邀请码认证</view>
-      <view class="card-title">输入运营提供的邀请码</view>
-      <view class="card-copy">邀请码仅用于验证本校学生身份，请勿转发给校外人员。</view>
-      <input
-        class="text-input invite-input"
-        value="{{inviteCode}}"
-        maxlength="80"
-        placeholder="例如：SHUXIANG-DEMO-2026"
-        confirm-type="done"
-        bindinput="onInviteInput"
-      />
-      <button
-        class="primary-button"
-        loading="{{redeeming}}"
-        disabled="{{redeeming}}"
-        bindtap="onRedeemTap"
-      >
-        {{redeeming ? '认证中…' : '兑换并完成认证'}}
-      </button>
-      <view class="footnote" wx:if="{{showDemo}}">
-        本地演示可用邀请码：<text class="mono">{{demoInviteCode}}</text>（仅开发 seed 有效）
+    <view class="card" wx:if="{{user && user.campusVerificationStatus === 'PENDING'}}">
+      <view class="section-title">待核验期间</view>
+      <view class="card-copy">
+        可查看复核进度或退出登录；核验通过前不能浏览书目、发布或预约。
       </view>
     </view>
 
-    <view class="card" wx:if="{{isManual}}">
-      <view class="card-kicker">文字说明认证</view>
-      <view class="card-title">填写本人情况说明</view>
-      <view class="card-copy">当前认证后端启用了人工/文字审核。本轮不支持照片或证件上传，仅提交 5–500 字文字说明，由运营审核。</view>
-      <textarea
-        class="textarea-input"
-        value="{{statement}}"
-        maxlength="500"
-        auto-height
-        placeholder="请说明你的在校身份与认证用途（5–500 字）"
-        bindinput="onStatementInput"
-      ></textarea>
-      <view class="counter">{{statementLength}} / 500</view>
-      <button
-        class="primary-button"
-        loading="{{submitting}}"
-        disabled="{{submitting}}"
-        bindtap="onSubmitVerificationTap"
-      >
-        {{submitting ? '提交中…' : '提交认证说明'}}
-      </button>
+    <view class="card" wx:if="{{user && user.campusVerificationStatus !== 'PENDING'}}">
+      <view class="section-title">当前无法进入书巷</view>
+      <view class="card-copy">
+        请退出后重新登录；尚未注册的同学可返回登录页重新核验学号。
+      </view>
     </view>
 
-    <view class="card" wx:if="{{isFake}}">
-      <view class="card-kicker">开发环境模拟认证</view>
-      <view class="card-title">仅供本地联调，不代表真实身份审核</view>
-      <view class="card-copy">当前后端启用了 fake 认证适配器，可直接模拟通过；也可选填 5–500 字说明用于联调。</view>
-      <textarea
-        class="textarea-input"
-        value="{{statement}}"
-        maxlength="500"
-        auto-height
-        placeholder="可选：填写模拟认证说明"
-        bindinput="onStatementInput"
-      ></textarea>
-      <view class="counter">{{statementLength}} / 500</view>
-      <button
-        class="primary-button"
-        loading="{{submitting}}"
-        disabled="{{submitting}}"
-        bindtap="onSubmitVerificationTap"
-      >
-        {{submitting ? '提交中…' : '模拟完成认证'}}
-      </button>
-    </view>
-
-    <view class="card waiting-card" wx:if="{{!writeConfirmed && !canRedeem && !isManual && !isFake && !banned}}">
-      <view class="card-kicker">{{driver === 'invite' ? '邀请码认证' : '校内认证'}}</view>
-      <view class="card-title" wx:if="{{statusLabel === '审核中'}}">认证申请审核中</view>
-      <view class="card-title" wx:else>当前账号暂不可再次认证</view>
-      <view class="card-copy" wx:if="{{statusLabel === '审核中'}}">请耐心等待运营审核，审核通过后重新进入即可使用全部功能。</view>
-      <view class="card-copy" wx:else>请确认当前认证状态，或退出后切换其他账号。</view>
-    </view>
-
-    <view
-      wx:if="{{feedback}}"
-      class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}"
-    >
+    <view wx:if="{{feedback}}" class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}">
       {{feedback}}
     </view>
 
-    <view class="card sync-card" wx:if="{{syncError}}">
-      <view class="card-kicker">登录状态刷新失败</view>
-      <view class="card-title">认证写入结果已保留</view>
-      <view class="card-copy">{{syncError}}</view>
-      <button
-        class="primary-button"
-        loading="{{refreshing}}"
-        disabled="{{refreshing}}"
-        bindtap="onRefreshStatusTap"
-      >
-        {{refreshing ? '刷新中…' : '重试刷新登录状态'}}
-      </button>
-    </view>
-
-    <view class="action-row">
-      <view class="text-button" bindtap="onRetryTap">刷新认证状态</view>
-      <view class="text-button muted" bindtap="onLogoutTap">退出 / 切换账号</view>
+    <view class="verification-actions">
+      <button class="secondary-button" bindtap="onRetryTap">刷新状态</button>
+      <button class="logout-button" bindtap="onLogoutTap">退出登录</button>
     </view>
   </block>
 </view>

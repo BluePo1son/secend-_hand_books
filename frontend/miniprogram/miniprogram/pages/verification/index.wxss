@@ -1,111 +1,20 @@
-.verification-shell {
-  padding-top: 48rpx;
-}
-
-.small-badge {
-  width: 76rpx;
-  height: 76rpx;
-  border-radius: 22rpx 22rpx 22rpx 6rpx;
-  font-size: 38rpx;
-}
-
-.page-heading {
-  margin-top: 28rpx;
-  font-size: 48rpx;
-  font-weight: 700;
-  color: #163d32;
-  letter-spacing: 2rpx;
-}
-
-.page-subheading {
-  margin-top: 12rpx;
-  font-size: 26rpx;
-  line-height: 1.7;
-  color: #64756e;
-}
-
-.status-card {
-  margin-top: 32rpx;
-}
-
 .status-row {
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: 20rpx;
-}
-
-.status-pill {
-  flex-shrink: 0;
-  padding: 8rpx 22rpx;
-  border-radius: 999rpx;
-  font-size: 24rpx;
-  font-weight: 600;
-}
-
-.pill-soft {
-  background: #e3f0ea;
-  color: #1b604f;
-}
-
-.pill-warn {
-  background: #fff0df;
-  color: #995011;
+  align-items: flex-start;
+  gap: 16rpx;
 }
 
 .info-line {
-  display: flex;
-  gap: 20rpx;
-  margin-top: 18rpx;
+  margin-top: 20rpx;
   font-size: 26rpx;
-  color: #394d45;
+  color: #66756E;
 }
 
-.info-label {
-  width: 128rpx;
-  flex-shrink: 0;
-  color: #7a8982;
-}
-
-.invite-input {
-  margin-top: 28rpx;
-  letter-spacing: 1rpx;
-  font-family: Menlo, Consolas, monospace;
-}
-
-.waiting-card {
-  border-style: dashed;
-}
-
-.sync-card {
-  border: 2rpx solid rgba(205, 152, 74, 0.42);
-  background: #fffaf0;
-}
-
-.action-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.verification-actions {
   margin-top: 32rpx;
-  padding: 0 12rpx;
 }
 
-.text-button {
-  color: #1f6f5c;
-  font-size: 27rpx;
-  font-weight: 600;
-  padding: 16rpx 8rpx;
-}
-
-.text-button.muted {
-  color: #78877f;
-  font-weight: 500;
-}
-
-.loading-dot {
-  width: 24rpx;
-  height: 24rpx;
-  border-radius: 50%;
-  background: #1f6f5c;
-  margin-bottom: 20rpx;
+.verification-actions .secondary-button {
+  margin-top: 0;
 }

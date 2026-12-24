@@ -1,0 +1,6 @@
+.steps-copy {
+  margin-top: 16rpx;
+  font-size: 28rpx;
+  line-height: 1.75;
+  color: #1B2924;
+}

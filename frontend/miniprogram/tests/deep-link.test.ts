@@ -13,22 +13,22 @@ interface DetailPage {
 }
 
 interface LoginPage {
-  data: { user: unknown; loading: boolean; feedback: string };
+  data: { user: unknown; loading: boolean; feedback: string; studentId: string; password: string };
   setData(patch: Record<string, unknown>): void;
-  performLogin(code: string): Promise<void>;
+  onStudentIdInput(event: { detail: { value: string } }): void;
+  onPasswordInput(event: { detail: { value: string } }): void;
+  onLoginTap(): Promise<void>;
 }
 
 interface VerificationPage {
   data: {
-    user: { nickname: string } | null;
-    canRedeem: boolean;
+    user: { nickname: string; campusVerificationStatus: string } | null;
     statusLabel: string;
-    inviteCode: string;
+    loading: boolean;
+    feedback: string;
   };
   setData(patch: Record<string, unknown>): void;
   onShow(): Promise<void>;
-  onInviteInput(event: { detail: { value: string } }): void;
-  onRedeemTap(): Promise<void>;
 }
 
 type RequestOptions = {
@@ -40,14 +40,15 @@ type RequestOptions = {
   fail(error?: unknown): void;
 };
 
-const unverified = {
+const pending = {
   id: '22222222-2222-4222-8222-222222222222',
   nickname: '新同学',
   avatarKey: 'avatar_default',
-  campusVerificationStatus: 'UNVERIFIED',
+  campusVerificationStatus: 'PENDING',
   status: 'ACTIVE',
+  studentIdMasked: '2024****01',
 };
-const verified = { ...unverified, campusVerificationStatus: 'VERIFIED' };
+const verified = { ...pending, campusVerificationStatus: 'VERIFIED' };
 const detailId = 'a0000001-0000-4000-8000-000000000001';
 const returnedDetail = {
   id: detailId,
@@ -118,32 +119,19 @@ beforeEach(async () => {
   await import('../miniprogram/pages/verification/index');
 });
 
-describe('safe deep-link return across login and verification', () => {
-  it('returns from an unauthenticated detail deep link only after login and invite verification, then consumes it', async () => {
+describe('safe deep-link return across login and pending review', () => {
+  it('returns from an unauthenticated detail deep link after login when the account is verified, then consumes it', async () => {
     const detail = createPage(definitions[0] as DetailPage);
     const login = createPage(definitions[1] as LoginPage);
-    const verification = createPage(definitions[2] as VerificationPage);
     const target = `/pages/detail/index?id=${detailId}`;
-    let redeemed = false;
     reply = (request) => {
-      if (request.url.endsWith('/auth/wechat-login')) {
+      if (request.url.endsWith('/auth/login')) {
         request.success({
           statusCode: 200,
-          data: { data: { token: 'candidate-token', user: unverified, nextStep: 'verification' } },
-        });
-      } else if (request.url.endsWith('/verification/status')) {
-        request.success({
-          statusCode: 200,
-          data: { data: { status: 'UNVERIFIED', driver: 'invite', latest: null } },
-        });
-      } else if (request.url.endsWith('/invite-codes/redeem')) {
-        redeemed = true;
-        request.success({
-          statusCode: 200,
-          data: { data: { status: 'VERIFIED', method: 'INVITE' } },
+          data: { data: { token: 'candidate-token', user: verified, nextStep: 'home' } },
         });
       } else if (request.url.endsWith('/me')) {
-        request.success({ statusCode: 200, data: { data: redeemed ? verified : unverified } });
+        request.success({ statusCode: 200, data: { data: verified } });
       } else if (request.url.endsWith(`/listings/${detailId}`)) {
         request.success({ statusCode: 200, data: { data: returnedDetail } });
       } else {
@@ -156,20 +144,11 @@ describe('safe deep-link return across login and verification', () => {
     expect(reLaunches).toEqual(['/pages/index/index']);
     expect(storage.get('shuxiang.auth.return-target')).toBe(target);
 
-    await login.performLogin('demo-new');
-    expect(reLaunches).toEqual(['/pages/index/index', '/pages/verification/index']);
-    expect(storage.get('shuxiang.auth.return-target')).toBe(target);
+    login.onStudentIdInput({ detail: { value: '20230002' } });
+    login.onPasswordInput({ detail: { value: 'Shuxiang2026' } });
+    await login.onLoginTap();
 
-    await verification.onShow();
-    expect(verification.data).toMatchObject({ canRedeem: true, statusLabel: '未认证' });
-    verification.onInviteInput({ detail: { value: 'SHUXIANG-DEMO-2026' } });
-    await verification.onRedeemTap();
-
-    expect(reLaunches).toEqual([
-      '/pages/index/index',
-      '/pages/verification/index',
-      target,
-    ]);
+    expect(reLaunches).toEqual(['/pages/index/index', target]);
     expect(storage.has('shuxiang.auth.return-target')).toBe(false);
 
     await detail.onShow();
@@ -177,16 +156,25 @@ describe('safe deep-link return across login and verification', () => {
     expect(storage.has('shuxiang.auth.return-target')).toBe(false);
   });
 
-  it('returns directly to the deep link after login for an already verified account', async () => {
+  it('keeps the deep link while pending review and consumes it once the account becomes verified', async () => {
     const detail = createPage(definitions[0] as DetailPage);
     const login = createPage(definitions[1] as LoginPage);
+    const verification = createPage(definitions[2] as VerificationPage);
     const target = `/pages/detail/index?id=${detailId}`;
+    let approved = false;
     reply = (request) => {
-      if (request.url.endsWith('/auth/wechat-login')) {
+      if (request.url.endsWith('/auth/login')) {
         request.success({
           statusCode: 200,
-          data: { data: { token: 'buyer-token', user: verified, nextStep: 'home' } },
+          data: { data: { token: 'pending-token', user: pending, nextStep: 'verification' } },
         });
+      } else if (request.url.endsWith('/verification/status')) {
+        request.success({
+          statusCode: 200,
+          data: { data: { status: approved ? 'VERIFIED' : 'PENDING', driver: 'manual', latest: null } },
+        });
+      } else if (request.url.endsWith('/me')) {
+        request.success({ statusCode: 200, data: { data: approved ? verified : pending } });
       } else {
         throw new Error(`Unexpected ${request.url}`);
       }
@@ -196,9 +184,23 @@ describe('safe deep-link return across login and verification', () => {
     await detail.onShow();
     expect(storage.get('shuxiang.auth.return-target')).toBe(target);
 
-    await login.performLogin('demo-buyer');
+    login.onStudentIdInput({ detail: { value: '20240001' } });
+    login.onPasswordInput({ detail: { value: 'Shuxiang2026' } });
+    await login.onLoginTap();
+    expect(reLaunches).toEqual(['/pages/index/index', '/pages/verification/index']);
+    expect(storage.get('shuxiang.auth.return-target')).toBe(target);
 
-    expect(reLaunches).toEqual(['/pages/index/index', target]);
+    await verification.onShow();
+    expect(verification.data).toMatchObject({ statusLabel: '审核中', loading: false });
+    expect(storage.get('shuxiang.auth.return-target')).toBe(target);
+
+    approved = true;
+    await verification.onShow();
+    expect(reLaunches).toEqual([
+      '/pages/index/index',
+      '/pages/verification/index',
+      target,
+    ]);
     expect(storage.has('shuxiang.auth.return-target')).toBe(false);
   });
 });

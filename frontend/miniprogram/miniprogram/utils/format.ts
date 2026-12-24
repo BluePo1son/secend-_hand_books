@@ -181,7 +181,14 @@ export function formatBeijingTime(iso: string | null | undefined): string {
 export interface ListingCardView extends PriceView {
   id: string;
   title: string;
+  author: string;
+  category: ListingCategory;
+  categoryLabel: string;
+  /** Reserved category fallback asset; cards render the per-listing platform cover component. */
   cover: string;
+  coverSource: 'PLATFORM' | 'SELLER';
+  coverImageKey: string;
+  conditionKey: BookCondition;
   conditionLabel: string;
   conditionIcon: string;
   sellerName: string;
@@ -191,8 +198,6 @@ export interface ListingCardView extends PriceView {
 
 export interface ListingDetailView extends ListingCardView {
   sellerId: string;
-  author: string;
-  categoryLabel: string;
   conditionDescription: string;
   conditionNote: string;
   status: ListingStatus;
@@ -207,7 +212,13 @@ export function toListingCardView(listing: Listing): ListingCardView {
   return {
     id: listing.id,
     title: listing.title,
+    author: listing.author,
+    category: listing.category,
+    categoryLabel: category.label,
     cover: category.cover,
+    coverSource: listing.coverSource === 'SELLER' ? 'SELLER' : 'PLATFORM',
+    coverImageKey: listing.coverImageKey ?? '',
+    conditionKey: listing.conditionLevel,
     conditionLabel: condition.label,
     conditionIcon: condition.icon,
     ...getPriceView(listing.priceCents, listing.originalPriceCents),
@@ -218,13 +229,10 @@ export function toListingCardView(listing: Listing): ListingCardView {
 }
 
 export function toListingDetailView(listing: Listing): ListingDetailView {
-  const category = getCategoryMeta(listing.category);
   const condition = getConditionMeta(listing.conditionLevel);
   return {
     ...toListingCardView(listing),
     sellerId: listing.seller.id,
-    author: listing.author,
-    categoryLabel: category.label,
     conditionDescription: condition.description,
     conditionNote: listing.conditionNote,
     status: listing.status,

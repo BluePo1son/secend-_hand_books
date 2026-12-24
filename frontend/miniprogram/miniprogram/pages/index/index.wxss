@@ -1,31 +1,115 @@
-.eyebrow {
-  display: inline-block;
-  margin-top: 24rpx;
-  padding: 8rpx 20rpx;
-  border-radius: 999rpx;
-  background: rgba(205, 152, 74, 0.2);
-  color: #7a4d0d;
-  font-size: 22rpx;
-  font-weight: 600;
+.auth-page {
+  min-height: 100vh;
+  background: #F6F2E8;
+}
+
+.auth-hero {
+  position: relative;
+  min-height: 300rpx;
+  padding: 36rpx 40rpx 0;
+  background: #1C4A3E;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.auth-wordmark {
+  font-size: 60rpx;
+  font-weight: 700;
+  letter-spacing: 8rpx;
+  color: #FFFDF7;
+  line-height: 1.2;
+}
+
+.auth-hero-line {
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  color: rgba(255, 253, 247, 0.82);
   letter-spacing: 1rpx;
 }
 
-.demo-button {
-  margin-top: 28rpx;
-  line-height: 84rpx;
-  font-size: 28rpx;
+.auth-hero-note {
+  margin-top: 20rpx;
+  font-size: 22rpx;
+  color: #D9B878;
+  letter-spacing: 2rpx;
 }
 
-.demo-hint {
-  margin: -12rpx 0 18rpx;
-  padding: 0 8rpx;
-  color: #6b7b74;
-  font-size: 24rpx;
-  line-height: 1.6;
+.bookplate {
+  position: absolute;
+  right: 36rpx;
+  top: 34rpx;
+  width: 132rpx;
+  height: 176rpx;
+  border: 1rpx solid rgba(217, 184, 120, 0.7);
+  padding: 8rpx;
+  box-sizing: border-box;
+  transform: rotate(2deg);
 }
 
-.mono {
-  font-family: Menlo, Consolas, monospace;
+.bookplate-frame {
+  height: 100%;
+  border: 1rpx solid rgba(217, 184, 120, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12rpx 0;
+  box-sizing: border-box;
+  color: #D9B878;
+}
+
+.bookplate-top,
+.bookplate-bottom {
+  font-size: 14rpx;
+  letter-spacing: 2rpx;
+}
+
+.bookplate-mark {
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 56rpx;
+  text-align: center;
+  border: 1rpx solid rgba(217, 184, 120, 0.6);
+  border-radius: 50%;
+  font-size: 32rpx;
+}
+
+.auth-body {
+  padding: 48rpx 40rpx 80rpx;
+  background: #F6F2E8;
+}
+
+.auth-title {
+  font-size: 46rpx;
   font-weight: 700;
-  color: #184f41;
+  color: #1B2924;
+  line-height: 1.3;
+}
+
+.auth-subtitle {
+  margin-top: 10rpx;
+  font-size: 28rpx;
+  color: #66756E;
+}
+
+.auth-submit {
+  margin-top: 48rpx;
+}
+
+.auth-links {
+  margin-top: 24rpx;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.auth-retry {
+  margin-top: 24rpx;
+  text-align: center;
+  font-size: 26rpx;
+  color: #1C4A3E;
+}
+
+.field {
+  margin-top: 32rpx;
 }

@@ -3,6 +3,7 @@ import { hash } from '@node-rs/argon2';
 import { BookCondition, ListingCategory, ListingStatus, PrismaClient } from '@prisma/client';
 import { normalizeTitleForSearch } from '../src/listings/title-search';
 import { hashInviteCode } from '../src/verification/invite-code.util';
+import { hashStudentId, maskStudentId } from '../src/auth/student-id.util';
 
 if (existsSync('.env')) {
   process.loadEnvFile('.env');
@@ -16,9 +17,21 @@ const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Shuxiang-Admin-2026!';
 const operatorPassword = process.env.SEED_OPERATOR_PASSWORD ?? 'Shuxiang-Admin-2026!';
 const demoInviteCode = process.env.SEED_INVITE_CODE ?? 'SHUXIANG-DEMO-2026';
 const demoTimestampBase = Date.parse('2026-12-22T00:00:00.000Z');
+const rosterSecret = process.env.ROSTER_HASH_SECRET ?? 'shuxiang-dev-roster-secret-change-me';
+const demoStudentPassword = process.env.SEED_STUDENT_PASSWORD ?? 'Shuxiang2026';
+const rosterSampleIds = ['20230001', '20230002', '20230003', '20230004', '20230005', '20240001'] as const;
 
 async function main(): Promise<void> {
   const adminHash = await hash(adminPassword);
+  const studentPasswordHash = await hash(demoStudentPassword);
+  for (const studentId of rosterSampleIds) {
+    const studentIdHash = hashStudentId(studentId, rosterSecret);
+    await prisma.studentRosterEntry.upsert({
+      where: { studentIdHash },
+      update: { eligible: true, source: 'seed', rosterVersion: '2026-fall-demo' },
+      create: { studentIdHash, eligible: true, source: 'seed', rosterVersion: '2026-fall-demo' },
+    });
+  }
   const admin = await prisma.adminUser.upsert({
     where: { username: 'admin' },
     update: { passwordHash: adminHash, role: 'SUPER_ADMIN', disabledAt: null },
@@ -31,9 +44,17 @@ async function main(): Promise<void> {
   });
 
   const verifiedAt = new Date();
+  const sellerStudentHash = hashStudentId('20230001', rosterSecret);
+  const buyerStudentHash = hashStudentId('20230002', rosterSecret);
   const seller = await prisma.user.upsert({
     where: { openid: 'fake:demo-seller' },
     update: {
+      studentIdHash: sellerStudentHash,
+      studentIdMasked: maskStudentId('20230001'),
+      passwordHash: studentPasswordHash,
+      passwordChangedAt: verifiedAt,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
       nickname: '林同学',
       campusVerificationStatus: 'VERIFIED',
       status: 'ACTIVE',
@@ -43,6 +64,10 @@ async function main(): Promise<void> {
     },
     create: {
       openid: 'fake:demo-seller',
+      studentIdHash: sellerStudentHash,
+      studentIdMasked: maskStudentId('20230001'),
+      passwordHash: studentPasswordHash,
+      passwordChangedAt: verifiedAt,
       nickname: '林同学',
       avatarKey: 'avatar_leaf',
       campusVerificationStatus: 'VERIFIED',
@@ -51,9 +76,24 @@ async function main(): Promise<void> {
   });
   const buyer = await prisma.user.upsert({
     where: { openid: 'fake:demo-buyer' },
-    update: { nickname: '陈同学', campusVerificationStatus: 'VERIFIED', status: 'ACTIVE', verifiedAt },
+    update: {
+      studentIdHash: buyerStudentHash,
+      studentIdMasked: maskStudentId('20230002'),
+      passwordHash: studentPasswordHash,
+      passwordChangedAt: verifiedAt,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      nickname: '陈同学',
+      campusVerificationStatus: 'VERIFIED',
+      status: 'ACTIVE',
+      verifiedAt,
+    },
     create: {
       openid: 'fake:demo-buyer',
+      studentIdHash: buyerStudentHash,
+      studentIdMasked: maskStudentId('20230002'),
+      passwordHash: studentPasswordHash,
+      passwordChangedAt: verifiedAt,
       nickname: '陈同学',
       avatarKey: 'avatar_sun',
       campusVerificationStatus: 'VERIFIED',
@@ -341,8 +381,9 @@ async function main(): Promise<void> {
 
   console.log('M2/M3 development seed complete:');
   console.log('  admins: admin (SUPER_ADMIN), operator (OPERATOR)');
-  console.log('  student fake login codes: demo-seller, demo-buyer (VERIFIED), demo-new (UNVERIFIED)');
-  console.log(`  invite code for demo-new: ${demoInviteCode}`);
+  console.log('  student accounts (学号+密码): 20230001 / 20230002, default password 由 SEED_STUDENT_PASSWORD 控制');
+  console.log('  unregistered eligible roster sample: 20230003, 20230004, 20230005, 20240001');
+  console.log(`  legacy invite code (admin/manual fixtures only): ${demoInviteCode}`);
   console.log(`  listings: ${listings.length} (${listings.filter((item) => !item.status || item.status === 'ON_SALE').length} ON_SALE)`);
   console.log(`  demo conversation: ${demoConversation.id} (buyer/seller have 3 seeded text messages; seller has 1 unread)`);
 }

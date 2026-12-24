@@ -1,15 +1,13 @@
 .publish-shell {
   padding: 32rpx 28rpx 96rpx;
-  background:
-    radial-gradient(circle at 96% 2%, rgba(205, 152, 74, 0.17), transparent 24%),
-    linear-gradient(180deg, #f7f4eb 0%, #eff4ef 44%, #f4f1e8 100%);
+  background: #F6F2E8;
 }
 
 .publish-heading {
   padding: 0 8rpx;
   font-size: 46rpx;
   font-weight: 800;
-  color: #163d32;
+  color: #1B2924;
   letter-spacing: 2rpx;
 }
 
@@ -24,8 +22,8 @@
   margin-top: 24rpx;
   padding: 20rpx 24rpx;
   border-radius: 18rpx;
-  background: #fbe7df;
-  color: #923b29;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 25rpx;
   line-height: 1.65;
 }
@@ -36,13 +34,12 @@
   border-radius: 26rpx;
   background: rgba(255, 255, 255, 0.94);
   border: 2rpx solid rgba(31, 111, 92, 0.09);
-  box-shadow: 0 10rpx 26rpx rgba(25, 58, 48, 0.045);
 }
 
 .field-label {
   font-size: 30rpx;
   font-weight: 700;
-  color: #203a31;
+  color: #1B2924;
   scroll-margin-top: 40rpx;
 }
 
@@ -79,7 +76,7 @@
   margin-top: 12rpx;
   font-size: 24rpx;
   line-height: 1.55;
-  color: #a53f29;
+  color: #B4452D;
   font-weight: 600;
 }
 
@@ -102,7 +99,7 @@
 .select-chip-active {
   background: #e0f0e9;
   color: #175545;
-  border-color: #1f6f5c;
+  border-color: #1C4A3E;
   font-weight: 700;
 }
 
@@ -110,7 +107,8 @@
   display: flex;
   align-items: center;
   gap: 24rpx;
-  background: linear-gradient(135deg, #f1f6f0 0%, #fbf2e2 100%);
+  background: #FFFDF7;
+  border: 1rpx solid #DDE3DA;
 }
 
 .publish-cover-preview {
@@ -118,7 +116,6 @@
   height: 176rpx;
   flex-shrink: 0;
   border-radius: 16rpx;
-  box-shadow: 0 12rpx 24rpx rgba(25, 58, 48, 0.12);
 }
 
 .preview-title {
@@ -193,7 +190,7 @@
 
 .condition-option-active {
   background: #e7f3ed;
-  border-color: #1f6f5c;
+  border-color: #1C4A3E;
 }
 
 .option-icon {
@@ -225,9 +222,9 @@
   height: 40rpx;
   flex-shrink: 0;
   border-radius: 50%;
-  background: #ffffff;
+  background: #FFFDF7;
   border: 2rpx solid rgba(31, 111, 92, 0.35);
-  color: #ffffff;
+  color: #FFFDF7;
   font-size: 25rpx;
   font-weight: 700;
   line-height: 40rpx;
@@ -235,8 +232,8 @@
 }
 
 .condition-option-active .option-radio {
-  background: #1f6f5c;
-  border-color: #1f6f5c;
+  background: #1C4A3E;
+  border-color: #1C4A3E;
 }
 
 .note-input {
@@ -299,4 +296,10 @@
 .publish-submit {
   margin-top: 30rpx;
   line-height: 92rpx;
+}
+
+/* v0.1 视觉统一：纸白底与统一页边距 */
+.page-shell {
+  background: #F6F2E8;
+  padding: 32rpx 32rpx 88rpx;
 }

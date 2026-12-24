@@ -28,6 +28,7 @@ enum VerificationMethod {
   FAKE
   INVITE
   MANUAL
+  ROSTER
 }
 
 enum ListingCategory {
@@ -43,6 +44,11 @@ enum BookCondition {
   LIKE_NEW_80
   GOOD_70
   FAIR_60_OR_BELOW
+}
+
+enum ListingCoverSource {
+  PLATFORM
+  SELLER
 }
 
 enum ListingStatus {
@@ -137,6 +143,12 @@ enum AppealStatus {
 model User {
   id                       String                    @id @default(uuid()) @db.Uuid
   openid                   String                    @unique
+  studentIdHash            String?                   @unique @map("student_id_hash") @db.Char(64)
+  studentIdMasked          String?                   @map("student_id_masked")
+  passwordHash             String?                   @map("password_hash")
+  failedLoginAttempts      Int                       @default(0) @map("failed_login_attempts")
+  lockedUntil              DateTime?                 @map("locked_until") @db.Timestamptz(3)
+  passwordChangedAt        DateTime?                 @map("password_changed_at") @db.Timestamptz(3)
   nickname                 String
   avatarKey                String                    @default("avatar_default") @map("avatar_key")
   campusVerificationStatus CampusVerificationStatus  @default(UNVERIFIED) @map("campus_verification_status")
@@ -160,6 +172,19 @@ model User {
   appealsMade              Appeal[]                  @relation("AppealAppellant")
 
   @@map("users")
+}
+
+model StudentRosterEntry {
+  id            String   @id @default(uuid()) @db.Uuid
+  studentIdHash String   @unique @map("student_id_hash") @db.Char(64)
+  eligible      Boolean  @default(true)
+  source        String   @default("csv_import")
+  rosterVersion String?  @map("roster_version")
+  syncedAt      DateTime @default(now()) @map("synced_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([eligible])
+  @@map("student_roster_entries")
 }
 
 model UserSession {
@@ -261,21 +286,24 @@ model InviteRedemption {
 }
 
 model Listing {
-  id                 String            @id @default(uuid()) @db.Uuid
-  sellerId           String            @map("seller_id") @db.Uuid
+  id                 String             @id @default(uuid()) @db.Uuid
+  sellerId           String             @map("seller_id") @db.Uuid
   category           ListingCategory
   title              String
-  titleSearch        String            @map("title_search")
+  titleSearch        String             @map("title_search")
   author             String
-  originalPriceCents Int               @map("original_price_cents")
-  priceCents         Int               @map("price_cents")
-  conditionLevel     BookCondition     @map("condition_level")
-  conditionNote      String            @map("condition_note")
-  status             ListingStatus     @default(ON_SALE)
-  firstPublishedAt   DateTime          @default(now()) @map("first_published_at") @db.Timestamptz(3)
-  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
-  seller             User              @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  originalPriceCents Int                @map("original_price_cents")
+  priceCents         Int                @map("price_cents")
+  conditionLevel     BookCondition      @map("condition_level")
+  conditionNote      String             @map("condition_note")
+  coverSource        ListingCoverSource @default(PLATFORM) @map("cover_source")
+  coverImageKey      String?            @map("cover_image_key")
+  imageKeys          Json               @default("[]") @map("image_keys")
+  status             ListingStatus      @default(ON_SALE)
+  firstPublishedAt   DateTime           @default(now()) @map("first_published_at") @db.Timestamptz(3)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  seller             User               @relation(fields: [sellerId], references: [id], onDelete: Restrict)
   conversations      Conversation[]
   reservations       Reservation[]
   enforcementCases   EnforcementCase[]

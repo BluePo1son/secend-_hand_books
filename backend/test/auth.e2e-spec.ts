@@ -68,7 +68,7 @@ describe('Fake WeChat login skeleton (e2e)', () => {
       .get('/api/v1/me')
       .set('Authorization', `Bearer ${login.body.data.token}`)
       .expect(200);
-    expect(me.body.data).toEqual(login.body.data.user);
+    expect(me.body.data).toEqual({ ...login.body.data.user, completedDeals: 0, onSaleCount: 0 });
   });
 
   it('requires a valid bearer token for /me', async () => {

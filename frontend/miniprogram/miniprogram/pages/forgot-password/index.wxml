@@ -1,0 +1,26 @@
+<view class="page-shell">
+  <view class="page-heading serif">找回密码</view>
+  <view class="page-subheading">当前版本需要通过校内运营人工核验后重置密码。</view>
+
+  <view class="card">
+    <view class="section-title">需要准备什么</view>
+    <view class="steps-copy">
+      1. 本人学生证或校园卡（仅用于当面核验，不拍照留存）。
+    </view>
+    <view class="steps-copy">
+      2. 注册时使用的学号；如记得昵称可一并告知，便于快速定位账号。
+    </view>
+    <view class="steps-copy">
+      3. 运营不会向你索要原密码、验证码或要求转账；核验项不使用公开可见的生日、姓名拼音。
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">后续方式</view>
+    <view class="card-copy">
+      微信绑定或手机号验证找回将作为账号辅助能力在后续版本开放；开放后仍以学号 + 密码为主，不强制绑定手机号。
+    </view>
+  </view>
+
+  <button class="primary-button" bindtap="onGoLoginTap">返回登录</button>
+</view>

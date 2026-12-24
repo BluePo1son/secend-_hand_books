@@ -1,20 +1,17 @@
-<view class="page-shell home-shell">
-  <view class="home-top">
+<view class="home-page">
+  <view class="home-hero">
     <view class="home-brand-row">
-      <view class="brand-badge mini-badge">书</view>
-      <view>
-        <view class="home-title">书巷</view>
-        <view class="home-slogan">校内闲置教材，遇见下一位同学</view>
-      </view>
+      <view class="home-wordmark serif">书巷</view>
+      <view class="home-tagline">本校学生的二手书流转</view>
     </view>
-    <view class="search-entry" bindtap="onSearchTap">
-      <text class="search-icon">⌕</text>
-      <text class="search-placeholder">搜索书名</text>
-      <text class="search-go">去搜索</text>
+    <view class="home-search" bindtap="onSearchTap" hover-class="home-search-hover">
+      <view class="icon-search"></view>
+      <text class="home-search-placeholder">搜索书名</text>
+      <text class="home-search-action">搜索</text>
     </view>
   </view>
 
-  <view class="category-tabs" role="tablist">
+  <view class="category-bar" role="tablist">
     <view
       wx:for="{{categories}}"
       wx:key="key"
@@ -27,72 +24,84 @@
     </view>
   </view>
 
-  <view class="readonly-banner" wx:if="{{readOnly}}">
-    账号已被封禁，当前仅可只读浏览，不能发布或管理书目。
-  </view>
-
-  <view class="state-card skeleton-list" wx:if="{{loading}}">
-    <view class="skeleton-row" wx:for="{{[1, 2, 3]}}" wx:key="*this">
-      <view class="skeleton-cover"></view>
-      <view class="skeleton-lines">
-        <view class="skeleton-line wide"></view>
-        <view class="skeleton-line"></view>
-        <view class="skeleton-line short"></view>
-      </view>
+  <view class="home-content">
+    <view class="list-heading">
+      <text class="list-heading-label">{{activeCategoryLabel}} · 在售</text>
+      <text class="list-heading-count" wx:if="{{!loading && !error && !empty && countText}}">{{countText}}</text>
     </view>
-    <view class="state-caption">正在整理书架…</view>
-  </view>
 
-  <view class="state-card error-card" wx:elif="{{error}}">
-    <view class="state-symbol">!</view>
-    <view class="state-title">书目没有加载成功</view>
-    <view class="state-copy">{{error}}</view>
-    <button class="primary-button state-button" bindtap="onRetryTap">重新加载</button>
-  </view>
+    <view class="readonly-banner" wx:if="{{readOnly}}">
+      账号当前为只读状态，可浏览书目与查看本人记录，暂不能发布、留言或预约。
+    </view>
 
-  <view class="state-card empty-card" wx:elif="{{empty}}">
-    <view class="state-symbol soft">书</view>
-    <view class="state-title">这个分类还没有在售的书</view>
-    <view class="state-copy">可以把闲置的旧书发布到这里，让下一位同学接着读。</view>
-    <button class="primary-button state-button" bindtap="onGoPublishTap">去发布</button>
-  </view>
-
-  <view class="listing-list" wx:elif="{{items.length > 0}}">
-    <view
-      wx:for="{{items}}"
-      wx:key="id"
-      class="book-card"
-      data-id="{{item.id}}"
-      bindtap="onCardTap"
-    >
-      <image class="book-cover" src="{{item.cover}}" mode="aspectFill" />
-      <view class="book-body">
-        <view class="book-condition">
-          <image class="condition-icon" src="{{item.conditionIcon}}" mode="aspectFit" />
-          <text>{{item.conditionLabel}}</text>
-        </view>
-        <view class="book-title">{{item.title}}</view>
-        <view class="price-row">
-          <text class="price-main">{{item.priceText}}</text>
-          <text class="price-original {{item.originalStruck ? 'price-struck' : ''}}">{{item.originalText}}</text>
-          <text class="price-tag {{item.belowOriginal ? 'price-tag-deal' : 'price-tag-plain'}}" wx:if="{{item.discountText}}">{{item.discountText}}</text>
-        </view>
-        <view class="seller-row">
-          <image class="seller-avatar" src="{{item.sellerAvatar}}" mode="aspectFill" />
-          <text class="seller-name">{{item.sellerName}}</text>
-          <text class="seller-verified" wx:if="{{item.sellerVerified}}">本校已认证</text>
+    <view class="skeleton-list" wx:if="{{loading}}">
+      <view class="skeleton-row" wx:for="{{[1, 2, 3]}}" wx:key="*this">
+        <view class="skeleton-cover skeleton-block"></view>
+        <view class="skeleton-lines">
+          <view class="skeleton-line skeleton-block short"></view>
+          <view class="skeleton-line skeleton-block wide"></view>
+          <view class="skeleton-line skeleton-block medium"></view>
+          <view class="skeleton-line skeleton-block narrow"></view>
         </view>
       </view>
     </view>
 
-    <view class="list-footer" wx:if="{{loadingMore}}">正在加载更多…</view>
-    <view class="list-footer list-footer-error" wx:elif="{{loadMoreError}}" bindtap="onLoadMoreRetryTap">
-      {{loadMoreError}} · 点击重试
+    <view class="state-card error-card" wx:elif="{{error}}">
+      <view class="state-symbol">!</view>
+      <view class="state-title">书目没有加载成功</view>
+      <view class="state-copy">{{error}}</view>
+      <button class="primary-button state-button" bindtap="onRetryTap">重新加载</button>
     </view>
-    <view class="list-footer" wx:elif="{{!hasMore}}">没有更多了</view>
-  </view>
 
-  <view class="footnote home-footnote">
-    所有书目均来自真实后端接口；卡片封面为分类示意图，非实物照片。
+    <view class="state-card empty-card" wx:elif="{{empty}}">
+      <view class="state-symbol soft">书</view>
+      <view class="state-title">{{activeCategoryLabel}}还没有在售的书</view>
+      <view class="state-copy">可以把闲置的旧书发布到这里</view>
+      <button class="primary-button state-button" bindtap="onGoPublishTap">去发布</button>
+    </view>
+
+    <view class="listing-list" wx:elif="{{items.length > 0}}">
+      <view
+        wx:for="{{items}}"
+        wx:key="id"
+        class="book-card"
+        data-id="{{item.id}}"
+        bindtap="onCardTap"
+        hover-class="book-card-hover"
+      >
+        <book-cover
+          class="book-cover-wrap"
+          title="{{item.title}}"
+          author="{{item.author}}"
+          category="{{item.category}}"
+          category-label="{{item.categoryLabel}}"
+          size="card"
+        />
+        <view class="book-body">
+          <view class="book-condition">
+            <image class="condition-icon" src="{{item.conditionIcon}}" mode="aspectFit" />
+            <text>{{item.conditionLabel}}</text>
+          </view>
+          <view class="book-title serif">{{item.title}}</view>
+          <view class="price-row">
+            <text class="price-main">{{item.priceText}}</text>
+            <text class="price-original price-struck" wx:if="{{item.originalStruck}}">原价 {{item.originalText}}</text>
+            <text class="price-plain" wx:elif="{{!item.belowOriginal}}">原价出让</text>
+            <text class="price-tag" wx:if="{{item.belowOriginal && item.discountText}}">{{item.discountText}}</text>
+          </view>
+          <view class="seller-row">
+            <image class="seller-avatar" src="{{item.sellerAvatar}}" mode="aspectFill" />
+            <text class="seller-name">{{item.sellerName}}</text>
+            <text class="seller-verified" wx:if="{{item.sellerVerified}}">本校已认证</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="list-footer" wx:if="{{loadingMore}}">正在加载…</view>
+      <view class="list-footer list-footer-error" wx:elif="{{loadMoreError}}" bindtap="onLoadMoreRetryTap">
+        加载失败，点击重试
+      </view>
+      <view class="list-footer" wx:elif="{{!hasMore}}">没有更多了</view>
+    </view>
   </view>
 </view>

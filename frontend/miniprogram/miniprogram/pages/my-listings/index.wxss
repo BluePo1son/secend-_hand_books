@@ -1,15 +1,13 @@
 .mine-shell {
   padding: 32rpx 28rpx 72rpx;
-  background:
-    radial-gradient(circle at 96% 2%, rgba(205, 152, 74, 0.14), transparent 25%),
-    linear-gradient(180deg, #f7f4eb 0%, #eff4ef 42%, #f4f1e8 100%);
+  background: #F6F2E8;
 }
 
 .mine-heading {
   padding: 0 8rpx;
   font-size: 46rpx;
   font-weight: 800;
-  color: #163d32;
+  color: #1B2924;
   letter-spacing: 2rpx;
 }
 
@@ -25,8 +23,8 @@
   margin-top: 24rpx;
   padding: 20rpx 24rpx;
   border-radius: 18rpx;
-  background: #fbe7df;
-  color: #923b29;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 25rpx;
   line-height: 1.65;
 }
@@ -45,29 +43,29 @@
   height: 86rpx;
   margin: 0 auto 22rpx;
   border-radius: 50%;
-  background: #fbe6dc;
-  color: #a9482d;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 42rpx;
   font-weight: 700;
   line-height: 86rpx;
 }
 
 .mine-state-symbol.soft {
-  background: #e3f0ea;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
 }
 
 .mine-state-title {
   font-size: 33rpx;
   font-weight: 700;
-  color: #263d34;
+  color: #1B2924;
 }
 
 .mine-state-copy {
   margin-top: 12rpx;
   font-size: 26rpx;
   line-height: 1.75;
-  color: #6b7c74;
+  color: #66756E;
 }
 
 .mine-state .primary-button {
@@ -84,7 +82,6 @@
   border-radius: 28rpx;
   background: rgba(255, 255, 255, 0.94);
   border: 2rpx solid rgba(31, 111, 92, 0.09);
-  box-shadow: 0 12rpx 30rpx rgba(25, 58, 48, 0.06);
 }
 
 .mine-card-top {
@@ -164,7 +161,7 @@
 .mine-price {
   font-size: 37rpx;
   font-weight: 800;
-  color: #b34a27;
+  color: #B4452D;
 }
 
 .mine-original {
@@ -189,20 +186,20 @@
 .row-action {
   padding: 12rpx 30rpx;
   border-radius: 999rpx;
-  background: #edf3ef;
+  background: #F6F2E8;
   color: #2d5b4e;
   font-size: 25rpx;
   font-weight: 600;
 }
 
 .row-action-primary {
-  background: #1f6f5c;
-  color: #ffffff;
+  background: #1C4A3E;
+  color: #FFFDF7;
 }
 
 .row-action-warn {
   background: #fff0e2;
-  color: #a24e18;
+  color: #B4452D;
 }
 
 .readonly-row {
@@ -216,9 +213,15 @@
   padding: 20rpx 0 8rpx;
   text-align: center;
   font-size: 24rpx;
-  color: #7f8e87;
+  color: #66756E;
 }
 
 .list-footer-error {
-  color: #a24e18;
+  color: #B4452D;
+}
+
+/* v0.1 视觉统一：纸白底与统一页边距 */
+.page-shell {
+  background: #F6F2E8;
+  padding: 32rpx 32rpx 88rpx;
 }

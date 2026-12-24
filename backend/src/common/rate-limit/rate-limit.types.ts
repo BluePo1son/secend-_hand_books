@@ -2,6 +2,9 @@ import { SetMetadata } from '@nestjs/common';
 
 export type RateLimitPolicyName =
   | 'wechatLogin'
+  | 'studentVerify'
+  | 'studentRegister'
+  | 'studentLogin'
   | 'conversationOpen'
   | 'messageSend'
   | 'readReport'
@@ -45,6 +48,9 @@ const MINUTE_MS = 60_000;
  */
 export const DEFAULT_RATE_LIMIT_POLICIES: RateLimitPolicies = {
   wechatLogin: { limit: 20, windowMs: MINUTE_MS },
+  studentVerify: { limit: 10, windowMs: MINUTE_MS },
+  studentRegister: { limit: 5, windowMs: MINUTE_MS },
+  studentLogin: { limit: 30, windowMs: MINUTE_MS },
   conversationOpen: { limit: 30, windowMs: MINUTE_MS },
   messageSend: { limit: 30, windowMs: MINUTE_MS },
   readReport: { limit: 120, windowMs: MINUTE_MS },
@@ -61,6 +67,9 @@ export const DEFAULT_RATE_LIMIT_POLICIES: RateLimitPolicies = {
  */
 export const TEST_RATE_LIMIT_POLICIES: RateLimitPolicies = {
   wechatLogin: { limit: 100_000, windowMs: MINUTE_MS },
+  studentVerify: { limit: 100_000, windowMs: MINUTE_MS },
+  studentRegister: { limit: 100_000, windowMs: MINUTE_MS },
+  studentLogin: { limit: 100_000, windowMs: MINUTE_MS },
   conversationOpen: { limit: 100_000, windowMs: MINUTE_MS },
   messageSend: { limit: 100_000, windowMs: MINUTE_MS },
   readReport: { limit: 100_000, windowMs: MINUTE_MS },

@@ -1,4 +1,5 @@
 {
-  "navigationBarTitleText": "校内认证 · 书巷",
-  "usingComponents": {}
+  "navigationBarTitleText": "待核验",
+  "navigationBarBackgroundColor": "#F6F2E8",
+  "navigationBarTextStyle": "black"
 }

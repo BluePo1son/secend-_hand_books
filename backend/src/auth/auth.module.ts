@@ -8,6 +8,7 @@ import {
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
+import { StudentRosterService } from './student-roster.service';
 import { TokenService } from './token.service';
 
 @Global()
@@ -17,6 +18,7 @@ import { TokenService } from './token.service';
     AuthService,
     AuthGuard,
     TokenService,
+    StudentRosterService,
     {
       provide: WECHAT_LOGIN_PROVIDER,
       inject: [ConfigService],

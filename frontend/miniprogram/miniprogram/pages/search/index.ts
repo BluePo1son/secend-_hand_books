@@ -30,6 +30,7 @@ interface SearchResultView extends ListingCardView {
 interface SearchData {
   keyword: string;
   normalizedKeyword: string;
+  resultCountText: string;
   history: string[];
   items: SearchResultView[];
   loading: boolean;
@@ -52,6 +53,8 @@ interface SearchMethods {
   onHide(): void;
   onUnload(): void;
   onKeywordInput(event: { detail: { value: string } }): void;
+  onClearKeywordTap(): void;
+  onFocusKeywordTap(): void;
   onSearchTap(): Promise<void>;
   onRetryTap(): Promise<void>;
   onReachBottom(): Promise<void>;
@@ -94,6 +97,7 @@ Page<SearchData, SearchMethods>({
   data: {
     keyword: '',
     normalizedKeyword: '',
+    resultCountText: '',
     history: [],
     items: [],
     loading: false,
@@ -130,6 +134,7 @@ Page<SearchData, SearchMethods>({
           history,
           keyword: '',
           normalizedKeyword: '',
+          resultCountText: '',
           items: [],
           loading: false,
           loadingMore: false,
@@ -176,6 +181,34 @@ Page<SearchData, SearchMethods>({
     this.setData({ keyword: event.detail.value, fieldError: '' });
   },
 
+  onClearKeywordTap() {
+    this.setData({
+      keyword: '',
+      fieldError: '',
+      loadToken: this.data.loadToken + 1,
+      searched: false,
+      items: [],
+      empty: false,
+      error: '',
+      loading: false,
+      loadingMore: false,
+      resultCountText: '',
+    });
+  },
+
+  onFocusKeywordTap() {
+    this.setData({
+      loadToken: this.data.loadToken + 1,
+      searched: false,
+      items: [],
+      empty: false,
+      error: '',
+      loading: false,
+      loadingMore: false,
+      resultCountText: '',
+    });
+  },
+
   async onSearchTap() {
     await this.performSearch(this.data.keyword, true);
   },
@@ -202,6 +235,7 @@ Page<SearchData, SearchMethods>({
     this.setData({
       loadToken,
       normalizedKeyword: validation.normalized,
+      resultCountText: '',
       history,
       fieldError: '',
       items: [],
@@ -232,6 +266,7 @@ Page<SearchData, SearchMethods>({
         items,
         nextCursor: page.nextCursor,
         hasMore: Boolean(page.nextCursor),
+        resultCountText: page.nextCursor ? `已显示 ${items.length} 本` : `${items.length} 本在售`,
         loading: false,
         initialized: true,
         searched: true,
@@ -327,10 +362,12 @@ Page<SearchData, SearchMethods>({
           appended.push(toSearchResultView(listing, query));
         }
       }
+      const merged = [...this.data.items, ...appended];
       this.setData({
-        items: [...this.data.items, ...appended],
+        items: merged,
         nextCursor: page.nextCursor,
         hasMore: Boolean(page.nextCursor),
+        resultCountText: page.nextCursor ? `已显示 ${merged.length} 本` : `${merged.length} 本在售`,
         loadingMore: false,
         loadMoreError: '',
       });

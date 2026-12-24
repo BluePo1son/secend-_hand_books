@@ -1,0 +1,59 @@
+<view class="page-shell">
+  <view class="page-heading serif">修改密码</view>
+  <view class="page-subheading">修改成功后，其他设备上的登录会自动退出。</view>
+
+  <view class="field">
+    <text class="field-label">当前密码</text>
+    <view class="input-wrap">
+      <input
+        class="input-inner"
+        value="{{currentPassword}}"
+        password="{{!showPassword}}"
+        maxlength="20"
+        placeholder="请输入当前密码"
+        bindinput="onCurrentInput"
+      />
+      <view class="input-accessory" bindtap="onTogglePassword">{{showPassword ? '隐藏' : '显示'}}</view>
+    </view>
+    <view class="field-error" wx:if="{{currentError}}">{{currentError}}</view>
+  </view>
+
+  <view class="field">
+    <text class="field-label">新密码</text>
+    <view class="input-wrap">
+      <input
+        class="input-inner"
+        value="{{newPassword}}"
+        password="{{!showPassword}}"
+        maxlength="20"
+        placeholder="8–20 位字母与数字组合"
+        bindinput="onNewInput"
+      />
+    </view>
+    <view class="field-error" wx:if="{{passwordError}}">{{passwordError}}</view>
+    <view class="field-hint" wx:else>8–20 位，需同时包含字母与数字</view>
+  </view>
+
+  <view class="field">
+    <text class="field-label">确认新密码</text>
+    <view class="input-wrap">
+      <input
+        class="input-inner"
+        value="{{confirmPassword}}"
+        password="{{!showPassword}}"
+        maxlength="20"
+        placeholder="再次输入新密码"
+        bindinput="onConfirmInput"
+      />
+    </view>
+    <view class="field-error" wx:if="{{confirmError}}">{{confirmError}}</view>
+  </view>
+
+  <view wx:if="{{feedback}}" class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}">
+    {{feedback}}
+  </view>
+
+  <button class="primary-button" loading="{{submitting}}" disabled="{{submitting}}" bindtap="onSubmitTap">
+    {{submitting ? '正在保存…' : '确认修改'}}
+  </button>
+</view>

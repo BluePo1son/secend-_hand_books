@@ -16,6 +16,7 @@ describe('parseEnv', () => {
       IDEMPOTENCY_TTL_HOURS: 24,
       TRUST_PROXY_HOPS: 0,
       APP_TIMEZONE: 'Asia/Shanghai',
+      ROSTER_HASH_SECRET: 'shuxiang-dev-roster-secret-change-me',
     });
   });
 

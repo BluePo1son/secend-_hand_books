@@ -1,10 +1,10 @@
-<view class="page-shell detail-shell">
-  <view wx:if="{{loading}}" class="state-card">
-    <view class="loading-cover"></view>
+<view class="detail-page">
+  <view wx:if="{{loading}}" class="state-card detail-state">
+    <view class="loading-cover skeleton-block"></view>
     <view class="state-caption">正在翻开这本书…</view>
   </view>
 
-  <view wx:elif="{{error}}" class="state-card error-card">
+  <view wx:elif="{{error}}" class="state-card detail-state">
     <view class="state-symbol">!</view>
     <view class="state-title">暂时看不到这本书</view>
     <view class="state-copy">{{error}}</view>
@@ -15,76 +15,76 @@
   <block wx:elif="{{listing}}">
     <view class="status-banner" wx:if="{{statusNotice}}">{{statusNotice}}</view>
     <view class="status-banner banned-banner" wx:if="{{readOnly}}">
-      账号已被封禁，当前仅可只读查看，无法进行发布或预约操作。
+      账号当前为只读状态，可查看书目与本人记录，暂不能留言或预约。
     </view>
 
     <view class="detail-hero">
-      <image class="detail-cover" src="{{listing.cover}}" mode="aspectFill" />
-      <view class="cover-caption">示意图，非实物照片</view>
+      <book-cover
+        title="{{listing.title}}"
+        author="{{listing.author}}"
+        category="{{listing.category}}"
+        category-label="{{listing.categoryLabel}}"
+        size="detail"
+      />
+      <view class="cover-caption">
+        {{listing.coverSource === 'SELLER' ? '卖家实拍' : '平台示意图 · 非实物照片'}}
+      </view>
     </view>
 
-    <view class="detail-card price-card">
+    <view class="detail-section title-section">
+      <view class="detail-title serif">{{listing.title}}</view>
+      <view class="meta-line">
+        <text class="meta-author">{{listing.author}}</text>
+        <text class="tag">{{listing.categoryLabel}}</text>
+        <text class="tag" wx:if="{{listing.status !== 'ON_SALE'}}">{{listing.statusLabel}}</text>
+      </view>
       <view class="price-line">
         <text class="detail-price">{{listing.priceText}}</text>
-        <text class="detail-original {{listing.originalStruck ? 'price-struck' : ''}}">{{listing.originalText}}</text>
-        <text class="detail-tag {{listing.belowOriginal ? 'deal-tag' : 'plain-tag'}}" wx:if="{{listing.discountText}}">{{listing.discountText}}</text>
+        <text class="detail-original price-struck" wx:if="{{listing.originalStruck}}">原价 {{listing.originalText}}</text>
+        <text class="price-plain" wx:elif="{{!listing.belowOriginal}}">原价出让</text>
+        <text class="detail-tag" wx:if="{{listing.belowOriginal && listing.discountText}}">{{listing.discountText}}</text>
       </view>
       <view class="price-note">原价为卖家填写，不代表平台核定市场价</view>
     </view>
 
-    <view class="detail-card">
-      <view class="detail-title">{{listing.title}}</view>
-      <view class="meta-row"><text class="meta-label">作者</text><text>{{listing.author}}</text></view>
-      <view class="meta-row">
-        <text class="meta-label">分类</text>
-        <text class="category-chip">{{listing.categoryLabel}}</text>
-      </view>
-      <view class="meta-row">
-        <text class="meta-label">状态</text><text>{{listing.statusLabel}}</text>
-      </view>
-      <view class="meta-row">
-        <text class="meta-label">首次发布</text><text>{{listing.publishedAt}}</text>
-      </view>
-    </view>
-
-    <view class="detail-card">
-      <view class="section-label">成色与书况</view>
+    <view class="detail-section">
+      <view class="section-title">成色与书况</view>
       <view class="condition-row">
         <image class="detail-condition-icon" src="{{listing.conditionIcon}}" mode="aspectFit" />
-        <view>
+        <view class="condition-main">
           <view class="condition-name">{{listing.conditionLabel}}</view>
           <view class="condition-desc">{{listing.conditionDescription}}</view>
         </view>
       </view>
-      <view class="condition-note">{{listing.conditionNote}}</view>
-      <view class="hint-box">成色为卖家自述，建议当面验书后再付款。</view>
+      <view class="condition-note-block">
+        <view class="condition-note">{{listing.conditionNote}}</view>
+      </view>
+      <view class="brass-hint">成色为卖家自述，建议当面验书</view>
+      <view class="meta-line secondary-meta">
+        <text>首次发布 {{listing.publishedAt}}</text>
+      </view>
     </view>
 
-    <view class="detail-card">
-      <view class="section-label">卖家信息</view>
-      <view class="seller-profile">
+    <view class="detail-section seller-section">
+      <view class="seller-row">
         <image class="detail-avatar" src="{{listing.sellerAvatar}}" mode="aspectFill" />
         <view class="seller-info">
           <view class="seller-nickname">{{listing.sellerName}}</view>
           <view class="seller-badges">
-            <text class="verified-badge" wx:if="{{listing.sellerVerified}}">本校已认证</text>
+            <text class="verified-text" wx:if="{{listing.sellerVerified}}">本校已认证</text>
             <text class="deal-count">已成交 {{listing.completedDeals}} 本</text>
           </view>
         </view>
-      </view>
-      <view class="privacy-note">公开页仅展示昵称、预设头像与认证标识，不展示联系方式或学号。</view>
-      <view class="report-entry-row" wx:if="{{!isOwner && !readOnly}}">
-        <text class="report-entry-link" bindtap="onReportListingTap">举报该书</text>
-        <text class="report-entry-link" bindtap="onReportSellerTap">举报卖家</text>
+        <view class="report-link" wx:if="{{!isOwner && !readOnly}}" bindtap="onReportTap">举报</view>
       </view>
     </view>
 
-    <view class="safety-note">
-      请在校内公共地点当面验书；确认书况无误后再付款。平台不收取任何费用，请勿提前转账或支付定金。
+    <view class="safety-strip">
+      在校内公共地点当面验书，确认无误再付款。平台不代收货款、不收取定金。
     </view>
 
     <view class="booking-availability-note" wx:if="{{bookingNotice}}">
-      预约交易：{{bookingNotice}}
+      {{bookingNotice}}
     </view>
 
     <view class="feedback feedback-error action-feedback" wx:if="{{actionFeedback}}">
@@ -95,20 +95,16 @@
 
     <view class="detail-action-bar" wx:if="{{!loading && !error}}">
       <block wx:if="{{isOwner && canManage}}">
-        <button class="secondary-button bar-button" bindtap="onMyListingsTap">我的发布</button>
-        <button class="primary-button bar-button" wx:if="{{canEdit}}" bindtap="onManageEditTap">管理书目 · 编辑</button>
+        <view class="bar-btn bar-secondary {{!canEdit ? 'bar-grow' : ''}}" bindtap="onMyListingsTap">我的发布</view>
+        <view class="bar-btn bar-primary" wx:if="{{canEdit}}" bindtap="onManageEditTap">管理书目</view>
       </block>
       <block wx:elif="{{showFutureActions}}">
-        <view class="future-action future-action-live" bindtap="onMessageTap">
-          <view class="future-action-title">{{openingChat ? '正在打开…' : '留言咨询'}}</view>
-          <view class="future-action-tag">文字沟通 · 查看消息</view>
+        <view class="bar-btn bar-secondary bar-secondary-wide" bindtap="onMessageTap">
+          {{openingChat ? '正在打开…' : '留言咨询'}}
         </view>
-        <view class="future-action future-action-booking" bindtap="onBookingTap">
-          <view class="future-action-title">预约交易</view>
-          <view class="future-action-tag">选时段 · 当面验书</view>
-        </view>
+        <view class="bar-btn bar-primary bar-primary-wide" bindtap="onBookingTap">预约交易</view>
       </block>
-      <view class="readonly-action" wx:elif="{{readOnly}}">只读模式 · 不可操作</view>
+      <view class="readonly-action" wx:elif="{{readOnly}}">账号当前为只读状态，暂不能留言或预约</view>
       <view class="readonly-action" wx:else>当前状态不支持交易操作</view>
     </view>
   </block>

@@ -1,8 +1,4 @@
-import {
-  DEMO_ACCOUNTS,
-  DEMO_INVITE_CODE,
-  ENABLE_DEMO_LOGIN,
-} from '../../config';
+import { ApiError } from '../../services/api-client';
 import type { PublicUser } from '../../services/api-client';
 import { api } from '../../services/runtime';
 import {
@@ -10,41 +6,50 @@ import {
   postAuthUrlFor,
   restoreSession,
   setSessionUser,
-  signOutAndGoLogin,
 } from '../../state/session';
 import { formatApiError } from '../../utils/errors';
-import { getVerificationLabel } from '../../utils/format';
+
+const STUDENT_ID_PATTERN = /^[A-Za-z0-9]{4,20}$/;
+
+function normalizeStudentId(raw: string): string {
+  return raw.replace(/\s+/g, '').toUpperCase();
+}
 
 interface IndexData {
   user: PublicUser | null;
-  verificationLabel: string;
+  studentId: string;
+  password: string;
+  showPassword: boolean;
   loading: boolean;
   feedback: string;
   feedbackKind: 'success' | 'error' | '';
-  showDemo: boolean;
-  demoAccounts: readonly { code: string; label: string; hint: string }[];
-  demoInviteCode: string;
+  studentIdError: string;
+  passwordError: string;
 }
 
 interface IndexMethods {
   onLoad(): Promise<void>;
   onRetryRestoreTap(): Promise<void>;
+  onStudentIdInput(event: { detail: { value: string } }): void;
+  onPasswordInput(event: { detail: { value: string } }): void;
+  onTogglePassword(): void;
   onLoginTap(): Promise<void>;
-  onDemoLoginTap(event: { currentTarget: { dataset: { code?: string } } }): Promise<void>;
-  onLogoutTap(): Promise<void>;
-  performLogin(code: string): Promise<void>;
+  onRegisterTap(): void;
+  onForgotPasswordTap(): void;
+  performLogin(): Promise<void>;
 }
 
 Page<IndexData, IndexMethods>({
   data: {
     user: null,
-    verificationLabel: '',
+    studentId: '',
+    password: '',
+    showPassword: false,
     loading: false,
     feedback: '',
     feedbackKind: '',
-    showDemo: ENABLE_DEMO_LOGIN,
-    demoAccounts: ENABLE_DEMO_LOGIN ? DEMO_ACCOUNTS : [],
-    demoInviteCode: ENABLE_DEMO_LOGIN ? DEMO_INVITE_CODE : '',
+    studentIdError: '',
+    passwordError: '',
   },
 
   async onLoad() {
@@ -58,12 +63,7 @@ Page<IndexData, IndexMethods>({
       if (!user) {
         return;
       }
-      this.setData({
-        user,
-        verificationLabel: getVerificationLabel(user.campusVerificationStatus),
-        feedback: '已恢复本机会话，正在进入书巷…',
-        feedbackKind: 'success',
-      });
+      this.setData({ user });
       wx.reLaunch({ url: postAuthUrlFor(user) });
     } catch (error) {
       this.setData({
@@ -80,68 +80,67 @@ Page<IndexData, IndexMethods>({
     await this.onLoad();
   },
 
+  onStudentIdInput(event) {
+    this.setData({ studentId: event.detail.value, studentIdError: '', feedback: '' });
+  },
+
+  onPasswordInput(event) {
+    this.setData({ password: event.detail.value, passwordError: '', feedback: '' });
+  },
+
+  onTogglePassword() {
+    this.setData({ showPassword: !this.data.showPassword });
+  },
+
   async onLoginTap() {
-    // Development-only fake login retained from M1. Real wx.login is an M5 integration.
-    const code = `dev-miniprogram-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-    await this.performLogin(code);
+    await this.performLogin();
   },
 
-  async onDemoLoginTap(event) {
-    const code = event.currentTarget.dataset.code;
-    if (!ENABLE_DEMO_LOGIN || !DEMO_ACCOUNTS.some((account) => account.code === code)) {
-      this.setData({ feedback: '演示账号仅在本地开发环境可用', feedbackKind: 'error' });
-      return;
-    }
-    await this.performLogin(code as string);
+  onRegisterTap() {
+    wx.navigateTo({ url: '/pages/register/index' });
   },
 
-  async onLogoutTap() {
+  onForgotPasswordTap() {
+    wx.navigateTo({ url: '/pages/forgot-password/index' });
+  },
+
+  async performLogin() {
     if (this.data.loading) {
       return;
     }
-    this.setData({ loading: true });
-    try {
-      await signOutAndGoLogin();
-      this.setData({
-        user: null,
-        verificationLabel: '',
-        feedback: '已退出登录，本机会话令牌已清除。',
-        feedbackKind: 'success',
-      });
-    } catch (error) {
-      this.setData({
-        user: null,
-        verificationLabel: '',
-        feedback: formatApiError(error, '退出登录失败，本地令牌已清除'),
-        feedbackKind: 'error',
-      });
-    } finally {
-      this.setData({ loading: false });
-    }
-  },
-
-  async performLogin(code: string) {
-    if (this.data.loading) {
+    const normalized = normalizeStudentId(this.data.studentId);
+    const studentIdError = !STUDENT_ID_PATTERN.test(normalized) ? '请输入正确的学号' : '';
+    const passwordError = !this.data.password ? '请输入密码' : '';
+    if (studentIdError || passwordError) {
+      this.setData({ studentIdError, passwordError, feedback: '', feedbackKind: '' });
       return;
     }
-    this.setData({ loading: true, feedback: '', feedbackKind: '' });
+    this.setData({ loading: true, feedback: '', feedbackKind: '', studentIdError: '', passwordError: '' });
     try {
-      const result = await api.loginWithWechatCode(code);
+      const result = await api.loginWithPassword(normalized, this.data.password);
       setSessionUser(result.user);
-      this.setData({
-        user: result.user,
-        verificationLabel: getVerificationLabel(result.user.campusVerificationStatus),
-        feedback: '开发环境模拟登录成功，正在进入书巷…',
-        feedbackKind: 'success',
-      });
+      this.setData({ user: result.user, password: '' });
       wx.reLaunch({ url: postAuthUrlFor(result.user) });
     } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.code === 'STUDENT_ID_INVALID') {
+          this.setData({ studentIdError: '请输入正确的学号', loading: false });
+          return;
+        }
+        if (error.code === 'AUTH_INVALID_CREDENTIALS') {
+          this.setData({ feedback: '学号或密码不正确', feedbackKind: 'error', loading: false });
+          return;
+        }
+        if (error.code === 'AUTH_ACCOUNT_LOCKED') {
+          this.setData({ feedback: error.message, feedbackKind: 'error', loading: false });
+          return;
+        }
+      }
       this.setData({
         feedback: formatApiError(error, '登录失败，请稍后重试'),
         feedbackKind: 'error',
+        loading: false,
       });
-    } finally {
-      this.setData({ loading: false });
     }
   },
 });

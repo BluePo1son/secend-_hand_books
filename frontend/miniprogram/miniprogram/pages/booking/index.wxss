@@ -1,8 +1,6 @@
 .booking-shell {
   padding: 24rpx 26rpx 88rpx;
-  background:
-    radial-gradient(circle at 94% 2%, rgba(205, 152, 74, 0.15), transparent 25%),
-    linear-gradient(180deg, #f7f4eb 0%, #eff4ef 42%, #f4f1e8 100%);
+  background: #F6F2E8;
 }
 
 .booking-head {
@@ -14,7 +12,7 @@
 
 .booking-back {
   width: 150rpx;
-  color: #1f6f5c;
+  color: #1C4A3E;
   font-size: 26rpx;
   font-weight: 600;
 }
@@ -26,7 +24,7 @@
 .booking-title {
   font-size: 36rpx;
   font-weight: 800;
-  color: #163d32;
+  color: #1B2924;
 }
 
 .booking-card {
@@ -35,17 +33,16 @@
   border-radius: 26rpx;
   background: rgba(255, 255, 255, 0.95);
   border: 2rpx solid rgba(31, 111, 92, 0.1);
-  box-shadow: 0 12rpx 28rpx rgba(25, 58, 48, 0.055);
 }
 
 .listing-summary {
-  border-left: 8rpx solid #1f6f5c;
+  border-left: 8rpx solid #1C4A3E;
 }
 
 .summary-title {
   font-size: 33rpx;
   font-weight: 800;
-  color: #203a31;
+  color: #1B2924;
 }
 
 .summary-author {
@@ -62,7 +59,7 @@
 }
 
 .summary-price {
-  color: #b34a27;
+  color: #B4452D;
   font-size: 36rpx;
   font-weight: 800;
 }
@@ -70,8 +67,8 @@
 .summary-status {
   padding: 4rpx 16rpx;
   border-radius: 999rpx;
-  background: #e6f2ed;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
   font-size: 23rpx;
   font-weight: 600;
 }
@@ -80,8 +77,8 @@
   margin-top: 16rpx;
   padding: 16rpx 18rpx;
   border-radius: 16rpx;
-  background: #fbe7df;
-  color: #923b29;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 25rpx;
   line-height: 1.6;
 }
@@ -93,7 +90,7 @@
 .rules-title {
   font-size: 27rpx;
   font-weight: 700;
-  color: #294138;
+  color: #1B2924;
 }
 
 .rules-copy {
@@ -112,8 +109,8 @@
 }
 
 .booking-banner-error {
-  background: #fff0eb;
-  color: #963f2d;
+  background: #FBF1EE;
+  color: #B4452D;
 }
 
 .booking-banner-warning {
@@ -122,8 +119,8 @@
 }
 
 .booking-banner-success {
-  background: #e5f3eb;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
 }
 
 .booking-state {
@@ -140,27 +137,27 @@
   height: 86rpx;
   margin: 0 auto 18rpx;
   border-radius: 50%;
-  background: #fbe6dc;
-  color: #a9482d;
+  background: #FBF1EE;
+  color: #B4452D;
   font-size: 40rpx;
   font-weight: 700;
   line-height: 86rpx;
 }
 
 .booking-state-symbol.soft {
-  background: #e3f0ea;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
 }
 
 .booking-state-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #263d34;
+  color: #1B2924;
 }
 
 .booking-state-copy {
   margin-top: 10rpx;
-  color: #6b7c74;
+  color: #66756E;
   font-size: 25rpx;
   line-height: 1.7;
 }
@@ -180,7 +177,7 @@
 .field-label {
   font-size: 29rpx;
   font-weight: 700;
-  color: #294138;
+  color: #1B2924;
 }
 
 .field-required {
@@ -212,7 +209,7 @@
 
 .date-chip-active {
   background: #e3f1ea;
-  border-color: #1f6f5c;
+  border-color: #1C4A3E;
 }
 
 .date-chip-day {
@@ -244,16 +241,16 @@
 }
 
 .slot-chip-active {
-  background: #1f6f5c;
-  border-color: #1f6f5c;
-  color: #ffffff;
+  background: #1C4A3E;
+  border-color: #1C4A3E;
+  color: #FFFDF7;
   font-weight: 700;
 }
 
 .selected-summary {
   margin-top: 16rpx;
   font-size: 24rpx;
-  color: #1f6f5c;
+  color: #1C4A3E;
   font-weight: 600;
 }
 
@@ -266,7 +263,7 @@
 
 .field-error {
   margin-top: 10rpx;
-  color: #a53f29;
+  color: #B4452D;
   font-size: 23rpx;
   font-weight: 600;
 }
@@ -288,8 +285,8 @@
 }
 
 .location-chip-active {
-  background: #dcefe6;
-  border-color: #1f6f5c;
+  background: #EEF4EF;
+  border-color: #1C4A3E;
   color: #164f41;
   font-weight: 700;
 }
@@ -302,7 +299,7 @@
   box-sizing: border-box;
   border-radius: 18rpx;
   border: 2rpx solid rgba(31, 111, 92, 0.16);
-  background: #fbfcf9;
+  background: #FFFDF7;
   font-size: 27rpx;
   line-height: 1.6;
   color: #223a31;
@@ -331,4 +328,10 @@
   color: #7c8d84;
   font-size: 23rpx;
   line-height: 1.65;
+}
+
+/* v0.1 视觉统一：纸白底与统一页边距 */
+.page-shell {
+  background: #F6F2E8;
+  padding: 32rpx 32rpx 88rpx;
 }

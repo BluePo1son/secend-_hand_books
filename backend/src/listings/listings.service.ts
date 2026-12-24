@@ -8,7 +8,14 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { BookCondition, ListingCategory, ListingStatus, Prisma, User } from '@prisma/client';
+import {
+  BookCondition,
+  ListingCategory,
+  ListingCoverSource,
+  ListingStatus,
+  Prisma,
+  User,
+} from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { decodeTimeIdCursor, encodeTimeIdCursor } from '../common/cursor';
 import {
@@ -46,6 +53,9 @@ export interface ListingView {
   createdAt: string;
   updatedAt: string;
   coverPlaceholder: string;
+  coverSource: ListingCoverSource;
+  /** Reserved for the future seller-photo flow; empty in the platform-cover-only phase. */
+  coverImageKey: string | null;
   seller: {
     id: string;
     nickname: string;
@@ -70,6 +80,8 @@ function toView(listing: ListingWithSeller, completedDeals = 0): ListingView {
     createdAt: listing.createdAt.toISOString(),
     updatedAt: listing.updatedAt.toISOString(),
     coverPlaceholder: coverPlaceholderFor(listing.category),
+    coverSource: listing.coverSource,
+    coverImageKey: listing.coverImageKey,
     seller: {
       id: listing.seller.id,
       nickname: listing.seller.nickname,

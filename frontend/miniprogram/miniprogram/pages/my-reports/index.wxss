@@ -1,19 +1,19 @@
-.reports-shell { padding: 30rpx 26rpx 80rpx; background: linear-gradient(180deg,#f7f4eb,#eff4ef 45%,#f4f1e8); }
+.reports-shell { padding: 30rpx 26rpx 80rpx; background: #F6F2E8; }
 .reports-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16rpx; }
-.reports-title { font-size: 44rpx; font-weight: 800; color: #163d32; }
-.reports-subtitle { margin-top: 8rpx; color: #6b7b74; font-size: 24rpx; line-height: 1.65; }
-.reports-total { flex-shrink: 0; padding: 8rpx 18rpx; border-radius: 999rpx; background: #e3f0ea; color: #1f6f5c; font-size: 23rpx; font-weight: 700; }
+.reports-title { font-size: 44rpx; font-weight: 800; color: #1B2924; }
+.reports-subtitle { margin-top: 8rpx; color: #66756E; font-size: 24rpx; line-height: 1.65; }
+.reports-total { flex-shrink: 0; padding: 8rpx 18rpx; border-radius: 999rpx; background: #EEF4EF; color: #1C4A3E; font-size: 23rpx; font-weight: 700; }
 .reports-state { margin-top: 26rpx; padding: 50rpx 30rpx; border-radius: 28rpx; background: rgba(255,255,255,.93); border: 2rpx solid rgba(31,111,92,.1); text-align: center; }
-.reports-state-title { font-size: 31rpx; font-weight: 700; color: #263d34; }
-.reports-state-copy { margin-top: 10rpx; color: #6b7c74; font-size: 25rpx; line-height: 1.7; }
+.reports-state-title { font-size: 31rpx; font-weight: 700; color: #1B2924; }
+.reports-state-copy { margin-top: 10rpx; color: #66756E; font-size: 25rpx; line-height: 1.7; }
 .reports-state .primary-button { margin-top: 22rpx; }
-.report-item { margin-top: 20rpx; padding: 24rpx; border-radius: 26rpx; background: rgba(255,255,255,.95); border: 2rpx solid rgba(31,111,92,.1); box-shadow: 0 12rpx 28rpx rgba(25,58,48,.055); }
+.report-item { margin-top: 20rpx; padding: 24rpx; border-radius: 26rpx; background: rgba(255,255,255,.95); border: 2rpx solid rgba(31,111,92,.1);  }
 .report-item-top { display: flex; justify-content: space-between; align-items: center; gap: 12rpx; flex-wrap: wrap; }
-.report-status { padding: 5rpx 16rpx; border-radius: 999rpx; background: #e8efe9; color: #385448; font-size: 23rpx; font-weight: 700; }
+.report-status { padding: 5rpx 16rpx; border-radius: 999rpx; background: #e8efe9; color: #1B2924; font-size: 23rpx; font-weight: 700; }
 .report-status-OPEN, .report-status-IN_REVIEW { background: #fff0d9; color: #8a5215; }
-.report-status-RESOLVED { background: #e3f0ea; color: #1f6f5c; }
+.report-status-RESOLVED { background: #EEF4EF; color: #1C4A3E; }
 .report-scan { color: #6f7f77; font-size: 23rpx; }
-.report-item-target { margin-top: 16rpx; color: #294138; font-size: 25rpx; font-weight: 700; word-break: break-all; }
+.report-item-target { margin-top: 16rpx; color: #1B2924; font-size: 25rpx; font-weight: 700; word-break: break-all; }
 .report-item-reason { margin-top: 8rpx; color: #4e6559; font-size: 25rpx; }
 .report-item-detail-label { margin-top: 16rpx; color: #83938b; font-size: 22rpx; }
 .report-item-detail { margin-top: 6rpx; padding: 16rpx 18rpx; border-radius: 16rpx; background: #f6f5ef; color: #354c42; font-size: 25rpx; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
@@ -21,5 +21,11 @@
 .report-item-meta { margin-top: 8rpx; color: #7f8e86; font-size: 22rpx; word-break: break-all; }
 .report-item-resolution { margin-top: 14rpx; padding-top: 14rpx; border-top: 2rpx solid #f0f1eb; color: #3e5449; font-size: 25rpx; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
 .resolution-label { margin-right: 12rpx; color: #83938b; font-size: 23rpx; }
-.list-footer { padding: 18rpx 0 8rpx; text-align: center; color: #7f8e87; font-size: 24rpx; }
-.list-footer-error { color: #a24e18; }
+.list-footer { padding: 18rpx 0 8rpx; text-align: center; color: #66756E; font-size: 24rpx; }
+.list-footer-error { color: #B4452D; }
+
+/* v0.1 视觉统一：纸白底与统一页边距 */
+.page-shell {
+  background: #F6F2E8;
+  padding: 32rpx 32rpx 88rpx;
+}

@@ -115,20 +115,20 @@ describe('native miniprogram project integrity', () => {
     expect(wxss).toContain('.title-hit');
   });
 
-  it('always renders the search history section with an empty state and conditionally hides clear', () => {
+  it('renders the recent-search initial state with an empty hint and conditionally hides clear', () => {
     const wxml = readFileSync(join(root, 'pages', 'search', 'index.wxml'), 'utf8');
     const wxss = readFileSync(join(root, 'pages', 'search', 'index.wxss'), 'utf8');
 
-    expect(wxml).toContain('<view class="history-card">');
-    expect(wxml).not.toContain('<view class="history-card" wx:if');
-    expect(wxml).toContain('<view class="history-title">搜索历史</view>');
+    expect(wxml).toContain('class="history-head"');
+    expect(wxml).toContain('<text class="history-title">最近搜索</text>');
+    expect(wxml).toContain('输入书名关键词开始找书');
     expect(wxml).toMatch(
-      /<view class="history-empty" wx:if="\{\{history\.length === 0\}\}">暂无搜索历史<\/view>/,
+      /<text class="history-clear" wx:if="\{\{history\.length > 0\}\}" bindtap="onClearHistoryTap">清空<\/text>/,
     );
-    expect(wxml).toMatch(
-      /<view class="history-clear" wx:if="\{\{history\.length > 0\}\}" bindtap="onClearHistoryTap">清空<\/view>/,
-    );
-    expect(wxss).toContain('.history-empty');
+    expect(wxml).toContain('autofocus');
+    expect(wxml).not.toContain('热搜');
+    expect(wxss).toContain('.history-chip');
+    expect(wxss).toContain('.search-empty-initial');
   });
 
   it('renders reject/cancel explanations in a fully wrapped in-page dialog instead of editable native showModal', () => {

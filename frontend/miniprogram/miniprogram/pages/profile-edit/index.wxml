@@ -1,0 +1,43 @@
+<view class="page-shell">
+  <view class="page-heading serif">个人资料</view>
+  <view class="page-subheading">公开页只展示昵称、预设头像与认证标识。</view>
+
+  <view class="field">
+    <text class="field-label">公开昵称</text>
+    <view class="input-wrap">
+      <input
+        class="input-inner"
+        value="{{nickname}}"
+        maxlength="12"
+        placeholder="2–12 个字"
+        bindinput="onNicknameInput"
+      />
+    </view>
+    <view class="field-error" wx:if="{{nicknameError}}">{{nicknameError}}</view>
+    <view class="field-hint" wx:else>2–12 个字，请勿使用学号或联系方式</view>
+  </view>
+
+  <view class="field">
+    <text class="field-label">预设头像</text>
+    <view class="avatar-choices">
+      <view
+        wx:for="{{avatarChoices}}"
+        wx:key="key"
+        class="avatar-choice {{avatarKey === item.key ? 'avatar-choice-active' : ''}}"
+        data-key="{{item.key}}"
+        bindtap="onAvatarTap"
+      >
+        <image class="avatar-choice-img" src="{{item.asset}}" mode="aspectFill" />
+        <text class="avatar-choice-label">{{item.label}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{feedback}}" class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}">
+    {{feedback}}
+  </view>
+
+  <button class="primary-button" loading="{{saving}}" disabled="{{saving}}" bindtap="onSaveTap">
+    {{saving ? '正在保存…' : '保存修改'}}
+  </button>
+</view>

@@ -12,6 +12,25 @@ export interface PublicUser {
   avatarKey: string;
   campusVerificationStatus: CampusVerificationStatus;
   status: UserStatus;
+  studentIdMasked?: string | null;
+  completedDeals?: number;
+  onSaleCount?: number;
+}
+
+export interface StudentVerifyResult {
+  verified: true;
+  ticket: string;
+  expiresAt: string;
+  message: string;
+}
+
+export interface RegisterAccountInput {
+  verificationTicket: string;
+  password: string;
+  confirmPassword: string;
+  nickname?: string;
+  avatarKey?: string;
+  agreeTerms: boolean;
 }
 
 export interface LoginResult {
@@ -163,6 +182,39 @@ export function createApiClient(options: {
       return options.storage.get(SESSION_TOKEN_KEY);
     },
 
+    async verifyStudentId(studentId: string): Promise<StudentVerifyResult> {
+      return request<StudentVerifyResult>('POST', '/auth/student-verify', {
+        data: { studentId },
+      });
+    },
+
+    async registerAccount(input: RegisterAccountInput): Promise<LoginResult> {
+      const result = await request<LoginResult>('POST', '/auth/register', { data: input });
+      options.storage.set(SESSION_TOKEN_KEY, result.token);
+      return result;
+    },
+
+    async loginWithPassword(studentId: string, password: string): Promise<LoginResult> {
+      const result = await request<LoginResult>('POST', '/auth/login', {
+        data: { studentId, password },
+      });
+      options.storage.set(SESSION_TOKEN_KEY, result.token);
+      return result;
+    },
+
+    async updateMe(input: { nickname?: string; avatarKey?: string }): Promise<PublicUser> {
+      return request<PublicUser>('PUT', '/me', { auth: true, data: input });
+    },
+
+    async changePassword(input: {
+      currentPassword: string;
+      newPassword: string;
+      confirmPassword: string;
+    }): Promise<void> {
+      await request<void>('POST', '/auth/change-password', { auth: true, data: input });
+    },
+
+    /** @deprecated Legacy development fixture adapter; not used by student-facing pages. */
     async loginWithWechatCode(code: string): Promise<LoginResult> {
       const result = await request<LoginResult>('POST', '/auth/wechat-login', { data: { code } });
       options.storage.set(SESSION_TOKEN_KEY, result.token);

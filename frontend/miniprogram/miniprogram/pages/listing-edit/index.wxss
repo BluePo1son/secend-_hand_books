@@ -4,14 +4,14 @@
   margin-top: 32rpx;
   padding: 44rpx 32rpx;
   text-align: center;
-  color: #6b7c74;
+  color: #66756E;
   font-size: 28rpx;
 }
 
 .edit-state-title {
   font-size: 34rpx;
   font-weight: 700;
-  color: #263d34;
+  color: #1B2924;
 }
 
 .edit-state-copy {
@@ -39,4 +39,10 @@
 
 .edit-cancel[disabled] {
   opacity: 0.5;
+}
+
+/* v0.1 视觉统一：纸白底与统一页边距 */
+.page-shell {
+  background: #F6F2E8;
+  padding: 32rpx 32rpx 88rpx;
 }

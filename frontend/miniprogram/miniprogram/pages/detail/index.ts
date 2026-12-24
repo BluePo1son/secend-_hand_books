@@ -48,6 +48,7 @@ interface DetailMethods {
   onBookingTap(): void;
   onReportListingTap(): void;
   onReportSellerTap(): void;
+  onReportTap(): void;
   onBackHomeTap(): void;
 }
 
@@ -293,6 +294,26 @@ Page<DetailData, DetailMethods>({
       return;
     }
     wx.navigateTo({ url: `/pages/booking/index?id=${encodeURIComponent(this.data.listingId)}` });
+  },
+
+  onReportTap() {
+    if (this.data.readOnly || this.data.isOwner) {
+      return;
+    }
+    if (typeof wx.showActionSheet !== 'function') {
+      this.onReportListingTap();
+      return;
+    }
+    wx.showActionSheet({
+      itemList: ['举报该书', '举报卖家'],
+      success: (result) => {
+        if (result.tapIndex === 0) {
+          this.onReportListingTap();
+        } else if (result.tapIndex === 1) {
+          this.onReportSellerTap();
+        }
+      },
+    });
   },
 
   onReportListingTap() {

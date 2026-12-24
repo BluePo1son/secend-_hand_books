@@ -4,12 +4,9 @@
 
 .placeholder-paper {
   padding: 56rpx 40rpx;
-  border-radius: 34rpx;
-  background:
-    radial-gradient(circle at 90% 4%, rgba(205, 152, 74, 0.2), transparent 30%),
-    rgba(255, 255, 255, 0.94);
-  border: 2rpx dashed rgba(31, 111, 92, 0.32);
-  box-shadow: 0 20rpx 46rpx rgba(25, 58, 48, 0.07);
+  border-radius: 24rpx;
+  background: #FFFDF7;
+  border: 1rpx solid #DDE3DA;
 }
 
 .future-seal {
@@ -34,7 +31,7 @@
   margin-top: 12rpx;
   font-size: 26rpx;
   font-weight: 600;
-  color: #1f6f5c;
+  color: #1C4A3E;
 }
 
 .placeholder-desc {
@@ -61,4 +58,10 @@
   margin-top: 26rpx;
   font-size: 23rpx;
   color: #86938d;
+}
+
+/* v0.1 视觉统一：纸白底与统一页边距 */
+.page-shell {
+  background: #F6F2E8;
+  padding: 32rpx 32rpx 88rpx;
 }

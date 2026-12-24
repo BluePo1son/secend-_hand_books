@@ -34,3 +34,6 @@ project.private.config.json
 
 # Local agent execution ledger
 .superpowers/
+
+# Workspace local agent data
+.workbuddy/

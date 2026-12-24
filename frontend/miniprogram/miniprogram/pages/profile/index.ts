@@ -16,6 +16,8 @@ interface ProfileView {
   avatar: string;
   verificationLabel: string;
   accountLabel: string;
+  studentIdMasked: string;
+  completedDeals: number;
 }
 
 interface ProfileData {
@@ -25,6 +27,7 @@ interface ProfileData {
   error: string;
   loggingOut: boolean;
   pendingReservationCount: number;
+  onSaleCount: number;
 }
 
 interface ProfileMethods {
@@ -37,6 +40,11 @@ interface ProfileMethods {
   onReservationsTap(): void;
   onMyReportsTap(): void;
   onAppealsTap(): void;
+  onProfileEditTap(): void;
+  onChangePasswordTap(): void;
+  onSafetyTap(): void;
+  onPrivacyTap(): void;
+  onDeleteAccountTap(): void;
 }
 
 const runtimes = new WeakMap<object, { generation: number }>();
@@ -58,6 +66,7 @@ Page<ProfileData, ProfileMethods>({
     error: '',
     loggingOut: false,
     pendingReservationCount: 0,
+    onSaleCount: 0,
   },
 
   async onShow() {
@@ -65,7 +74,7 @@ Page<ProfileData, ProfileMethods>({
     runtime.generation += 1;
     const generation = runtime.generation;
     const startGuard = currentSessionGuard();
-    this.setData({ loading: true, error: '', pendingReservationCount: 0 });
+    this.setData({ loading: true, error: '', pendingReservationCount: 0, onSaleCount: 0 });
     try {
       const user = await guardVerifiedPage();
       if (!user || runtime.generation !== generation) {
@@ -80,7 +89,10 @@ Page<ProfileData, ProfileMethods>({
           avatar: getAvatarAsset(user.avatarKey),
           verificationLabel: getVerificationLabel(user.campusVerificationStatus),
           accountLabel: user.status === 'ACTIVE' ? '正常' : '已封禁',
+          studentIdMasked: user.studentIdMasked ?? '',
+          completedDeals: user.completedDeals ?? 0,
         },
+        onSaleCount: user.onSaleCount ?? 0,
       });
       const requestGuard = currentSessionGuard();
       try {
@@ -134,10 +146,14 @@ Page<ProfileData, ProfileMethods>({
     if (this.data.loggingOut) {
       return;
     }
+    const confirmed = await confirmAction('退出登录', '退出后将清除本机登录态，需要重新输入学号和密码登录。', '退出');
+    if (!confirmed) {
+      return;
+    }
     this.setData({ loggingOut: true });
     try {
       await signOutAndGoLogin();
-      this.setData({ userView: null, pendingReservationCount: 0 });
+      this.setData({ userView: null, pendingReservationCount: 0, onSaleCount: 0 });
     } finally {
       this.setData({ loggingOut: false });
     }
@@ -158,4 +174,40 @@ Page<ProfileData, ProfileMethods>({
   onMyReportsTap() {
     wx.navigateTo({ url: '/pages/my-reports/index' });
   },
+
+  onProfileEditTap() {
+    wx.navigateTo({ url: '/pages/profile-edit/index' });
+  },
+
+  onChangePasswordTap() {
+    wx.navigateTo({ url: '/pages/change-password/index' });
+  },
+
+  onSafetyTap() {
+    wx.navigateTo({ url: '/pages/info/index?type=safety' });
+  },
+
+  onPrivacyTap() {
+    wx.navigateTo({ url: '/pages/info/index?type=privacy' });
+  },
+
+  onDeleteAccountTap() {
+    wx.navigateTo({ url: '/pages/info/index?type=delete' });
+  },
 });
+
+function confirmAction(title: string, content: string, confirmText: string): Promise<boolean> {
+  if (typeof wx.showModal !== 'function') {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    wx.showModal({
+      title,
+      content,
+      confirmText,
+      cancelText: '取消',
+      success: (result) => resolve(Boolean(result.confirm)),
+      fail: () => resolve(false),
+    });
+  });
+}

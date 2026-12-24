@@ -1,133 +1,487 @@
+/* 书巷设计系统 · 纸本学院 · 墨绿书封（v0.1 改版）
+   纸白 #F6F2E8 / 暖白 #FFFDF7 / 墨绿 #1C4A3E / 墨色 #1B2924 / 灰绿 #66756E / 朱砂 #B4452D / 黄铜 #8A682E / 细线 #DDE3DA */
 page {
   min-height: 100%;
-  background: #f4f1e8;
-  color: #21352f;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #F6F2E8;
+  color: #1B2924;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  font-size: 28rpx;
+  line-height: 1.6;
+}
+
+.serif {
+  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
 }
 
 .page-shell {
   min-height: 100vh;
-  padding: 64rpx 40rpx 80rpx;
+  padding: 40rpx 32rpx 88rpx;
   box-sizing: border-box;
-  background:
-    radial-gradient(circle at 88% 8%, rgba(205, 152, 74, 0.18), transparent 34%),
-    linear-gradient(160deg, #f7f3e9 0%, #edf3ed 100%);
+  background: #F6F2E8;
 }
 
+/* 品牌字 */
 .brand-badge {
-  width: 104rpx;
-  height: 104rpx;
-  border-radius: 28rpx 28rpx 28rpx 8rpx;
-  background: #1f6f5c;
-  color: #ffffff;
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 16rpx;
+  background: #1C4A3E;
+  color: #FFFDF7;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 52rpx;
+  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-size: 46rpx;
   font-weight: 700;
-  box-shadow: 0 16rpx 32rpx rgba(31, 111, 92, 0.22);
 }
 
 .brand-title {
-  margin-top: 32rpx;
-  font-size: 56rpx;
+  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-size: 60rpx;
   font-weight: 700;
-  letter-spacing: 4rpx;
-  color: #163d32;
+  letter-spacing: 6rpx;
+  color: #FFFDF7;
 }
 
 .brand-subtitle {
-  margin-top: 12rpx;
-  font-size: 28rpx;
-  color: #64756e;
+  margin-top: 8rpx;
+  font-size: 26rpx;
+  color: #66756E;
 }
 
-.skeleton-tag {
-  display: inline-block;
-  margin-top: 28rpx;
-  padding: 8rpx 20rpx;
-  border-radius: 999rpx;
-  background: rgba(205, 152, 74, 0.18);
-  color: #8b5b13;
-  font-size: 24rpx;
-  font-weight: 600;
-}
-
+/* 卡片与版式 */
 .card {
-  margin-top: 44rpx;
-  padding: 40rpx 36rpx;
-  border-radius: 32rpx;
-  background: rgba(255, 255, 255, 0.92);
-  border: 2rpx solid rgba(31, 111, 92, 0.12);
-  box-shadow: 0 20rpx 50rpx rgba(25, 58, 48, 0.08);
+  margin-top: 40rpx;
+  padding: 28rpx;
+  border-radius: 24rpx;
+  background: #FFFDF7;
+  border: 1rpx solid #DDE3DA;
 }
 
 .card-kicker {
   font-size: 24rpx;
-  color: #1f6f5c;
-  font-weight: 600;
+  color: #66756E;
   letter-spacing: 2rpx;
 }
 
 .card-title {
-  margin-top: 12rpx;
-  font-size: 38rpx;
+  margin-top: 8rpx;
+  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-size: 36rpx;
   font-weight: 700;
-  color: #1f2e29;
+  color: #1B2924;
 }
 
 .card-copy {
-  margin-top: 16rpx;
+  margin-top: 12rpx;
   font-size: 28rpx;
-  line-height: 1.8;
-  color: #5c6c65;
+  line-height: 1.75;
+  color: #66756E;
 }
 
-.primary-button {
-  margin-top: 36rpx;
-  border-radius: 20rpx;
-  background: #1f6f5c;
-  color: #ffffff;
+.page-heading {
+  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-size: 46rpx;
+  font-weight: 700;
+  color: #1B2924;
+}
+
+.page-subheading {
+  margin-top: 12rpx;
+  font-size: 28rpx;
+  color: #66756E;
+}
+
+.section-title {
+  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1B2924;
+}
+
+.muted {
+  color: #66756E;
+}
+
+.brass {
+  color: #8A682E;
+}
+
+.danger {
+  color: #B4452D;
+}
+
+.hairline {
+  height: 1rpx;
+  background: #DDE3DA;
+}
+
+/* 按钮 */
+.primary-button,
+.btn-primary {
+  margin-top: 32rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  padding: 0 32rpx;
+  border-radius: 16rpx;
+  background: #1C4A3E;
+  color: #FFFDF7;
   font-size: 30rpx;
   font-weight: 600;
-  line-height: 88rpx;
   text-align: center;
+  box-sizing: border-box;
 }
 
-.primary-button[disabled] {
+.primary-button[disabled],
+.btn-primary[disabled] {
   opacity: 0.55;
-  background: #1f6f5c;
-  color: #ffffff;
+  background: #1C4A3E;
+  color: #FFFDF7;
 }
 
-.secondary-button {
+.secondary-button,
+.btn-secondary {
   margin-top: 24rpx;
-  border-radius: 20rpx;
-  background: #edf3ef;
-  color: #2d5b4e;
+  height: 88rpx;
+  line-height: 86rpx;
+  padding: 0 32rpx;
+  border-radius: 16rpx;
+  background: #FFFDF7;
+  color: #1C4A3E;
+  border: 1rpx solid #1C4A3E;
   font-size: 28rpx;
-  line-height: 80rpx;
+  font-weight: 600;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.btn-text {
+  padding: 16rpx 8rpx;
+  font-size: 28rpx;
+  color: #1C4A3E;
+  font-weight: 600;
+}
+
+.btn-text-danger {
+  color: #B4452D;
+}
+
+button.primary-button,
+button.secondary-button,
+button.btn-primary,
+button.btn-secondary,
+button.logout-button {
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button.secondary-button,
+button.btn-secondary {
+  border: 1rpx solid #1C4A3E;
+}
+
+button::after {
+  border: none;
+}
+
+button.primary-button::after,
+button.secondary-button::after,
+button.btn-primary::after,
+button.btn-secondary::after,
+button.logout-button::after {
+  border: none;
+}
+
+.logout-button {
+  margin-top: 48rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  background: transparent;
+  color: #66756E;
+  font-size: 28rpx;
   text-align: center;
 }
 
-.feedback {
-  margin-top: 28rpx;
-  padding: 24rpx 28rpx;
-  border-radius: 20rpx;
+/* 表单 */
+.field {
+  margin-top: 32rpx;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 12rpx;
   font-size: 26rpx;
-  line-height: 1.7;
+  color: #1B2924;
+  font-weight: 600;
+}
+
+.text-input,
+.field-input {
+  width: 100%;
+  height: 88rpx;
+  padding: 0 24rpx;
+  border-radius: 16rpx;
+  border: 1rpx solid #DDE3DA;
+  background: #FFFDF7;
+  box-sizing: border-box;
+  font-size: 30rpx;
+  color: #1B2924;
+}
+
+.input-wrap {
+  display: flex;
+  align-items: center;
+  height: 88rpx;
+  padding: 0 24rpx;
+  border-radius: 16rpx;
+  border: 1rpx solid #DDE3DA;
+  background: #FFFDF7;
+  box-sizing: border-box;
+}
+
+.input-wrap:focus-within {
+  border-color: #1C4A3E;
+}
+
+.input-inner {
+  flex: 1;
+  height: 84rpx;
+  font-size: 30rpx;
+  color: #1B2924;
+}
+
+.input-accessory {
+  padding: 16rpx 4rpx 16rpx 16rpx;
+  font-size: 24rpx;
+  color: #66756E;
+}
+
+.field-error {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: #B4452D;
+}
+
+.field-hint {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #66756E;
+}
+
+.textarea-input {
+  width: 100%;
+  min-height: 180rpx;
+  margin-top: 16rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 16rpx;
+  border: 1rpx solid #DDE3DA;
+  background: #FFFDF7;
+  box-sizing: border-box;
+  font-size: 28rpx;
+  line-height: 1.75;
+  color: #1B2924;
+}
+
+.counter {
+  margin-top: 10rpx;
+  text-align: right;
+  font-size: 24rpx;
+  color: #66756E;
+}
+
+.text-link {
+  margin-top: 24rpx;
+  display: inline-block;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1C4A3E;
+  padding: 12rpx 4rpx;
+}
+
+/* 提示与反馈 */
+.feedback {
+  margin-top: 24rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 16rpx;
+  font-size: 26rpx;
+  line-height: 1.65;
+  border: 1rpx solid transparent;
 }
 
 .feedback-success {
-  background: #e8f4ee;
-  color: #195d4b;
+  background: #EEF4EF;
+  border-color: #DDE3DA;
+  color: #1C4A3E;
 }
 
 .feedback-error {
-  background: #fff1ed;
-  color: #9a3d2a;
+  background: #FBF1EE;
+  border-color: #EBD3CC;
+  color: #9A3D2A;
 }
 
+.feedback-warn {
+  background: #F7F2E8;
+  border-color: #E7DCC4;
+  color: #8A682E;
+}
+
+/* 状态块：加载 / 空 / 错误 */
+.state-card {
+  margin-top: 32rpx;
+  padding: 56rpx 32rpx;
+  border-radius: 24rpx;
+  background: #FFFDF7;
+  border: 1rpx solid #DDE3DA;
+  text-align: center;
+}
+
+.state-symbol {
+  width: 64rpx;
+  height: 64rpx;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 2rpx solid #B4452D;
+  color: #B4452D;
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 60rpx;
+  box-sizing: border-box;
+}
+
+.state-symbol.soft {
+  border-color: #1C4A3E;
+  color: #1C4A3E;
+}
+
+.state-title {
+  margin-top: 24rpx;
+  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #1B2924;
+}
+
+.state-copy {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  line-height: 1.7;
+  color: #66756E;
+}
+
+.state-button {
+  margin-top: 28rpx;
+}
+
+/* 标签 */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid #DDE3DA;
+  font-size: 22rpx;
+  color: #66756E;
+  line-height: 1.5;
+}
+
+.tag-brass {
+  border-color: #D9B878;
+  color: #8A682E;
+}
+
+.tag-ink {
+  border-color: #1C4A3E;
+  color: #1C4A3E;
+}
+
+/* 轻量线描图标（不依赖字符图标） */
+.icon-search {
+  position: relative;
+  width: 32rpx;
+  height: 32rpx;
+  flex-shrink: 0;
+  color: #66756E;
+}
+
+.icon-search::before {
+  content: '';
+  position: absolute;
+  left: 2rpx;
+  top: 2rpx;
+  width: 20rpx;
+  height: 20rpx;
+  border: 3rpx solid currentColor;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.icon-search::after {
+  content: '';
+  position: absolute;
+  right: 2rpx;
+  bottom: 3rpx;
+  width: 12rpx;
+  height: 3rpx;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+.icon-arrow {
+  position: relative;
+  width: 24rpx;
+  height: 24rpx;
+  flex-shrink: 0;
+  color: #66756E;
+}
+
+.icon-arrow::before {
+  content: '';
+  position: absolute;
+  left: 6rpx;
+  top: 6rpx;
+  width: 12rpx;
+  height: 12rpx;
+  border-top: 3rpx solid currentColor;
+  border-right: 3rpx solid currentColor;
+  transform: rotate(45deg);
+  box-sizing: border-box;
+}
+
+.icon-arrow-left::before {
+  left: 9rpx;
+  transform: rotate(-135deg);
+}
+
+.icon-close {
+  position: relative;
+  width: 32rpx;
+  height: 32rpx;
+  flex-shrink: 0;
+  color: #66756E;
+}
+
+.icon-close::before,
+.icon-close::after {
+  content: '';
+  position: absolute;
+  left: 4rpx;
+  top: 15rpx;
+  width: 24rpx;
+  height: 2rpx;
+  background: currentColor;
+}
+
+.icon-close::before { transform: rotate(45deg); }
+.icon-close::after { transform: rotate(-45deg); }
+
+/* 兼容旧页面的用户行样式 */
 .user-row {
   display: flex;
   align-items: center;
@@ -142,8 +496,8 @@ page {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #dcebe4;
-  color: #1f6f5c;
+  background: #EEF4EF;
+  color: #1C4A3E;
   font-size: 36rpx;
   font-weight: 700;
 }
@@ -156,77 +510,23 @@ page {
 .user-meta {
   margin-top: 6rpx;
   font-size: 24rpx;
-  color: #697a73;
+  color: #66756E;
 }
 
 .footnote {
-  margin-top: 40rpx;
+  margin-top: 32rpx;
   font-size: 24rpx;
   line-height: 1.75;
-  color: #78877f;
-}
-
-button.primary-button,
-button.secondary-button,
-button.logout-button {
-  width: 100%;
-  margin-left: 0;
-  margin-right: 0;
-  padding: 0 24rpx;
-  border: none;
-  box-sizing: border-box;
-}
-
-button.primary-button::after,
-button.secondary-button::after,
-button.logout-button::after {
-  border: none;
-}
-
-.text-input {
-  width: 100%;
-  height: 88rpx;
-  padding: 0 24rpx;
-  border-radius: 18rpx;
-  border: 2rpx solid rgba(31, 111, 92, 0.18);
-  background: #fbfcf9;
-  box-sizing: border-box;
-  font-size: 29rpx;
-  color: #20352d;
-}
-
-.textarea-input {
-  width: 100%;
-  min-height: 180rpx;
-  margin-top: 24rpx;
-  padding: 22rpx 24rpx;
-  border-radius: 18rpx;
-  border: 2rpx solid rgba(31, 111, 92, 0.18);
-  background: #fbfcf9;
-  box-sizing: border-box;
-  font-size: 28rpx;
-  line-height: 1.75;
-  color: #20352d;
-}
-
-.counter {
-  margin-top: 10rpx;
-  text-align: right;
-  font-size: 23rpx;
-  color: #829088;
-}
-
-.text-link {
-  margin-top: 24rpx;
-  display: inline-block;
-  font-size: 27rpx;
-  font-weight: 600;
-  color: #1f6f5c;
-  padding: 8rpx 4rpx;
+  color: #66756E;
 }
 
 .mono {
-  font-family: Menlo, Consolas, monospace;
-  font-weight: 700;
-  color: #184f41;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 600;
+  color: #1C4A3E;
+}
+
+.skeleton-block {
+  background: #ECE6D9;
+  border-radius: 12rpx;
 }

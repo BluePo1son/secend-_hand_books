@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Put,
   Post,
   Req,
   UseGuards,
@@ -11,7 +12,14 @@ import {
 import { AuthGuard, AuthenticatedRequest } from './auth.guard';
 import { AuthService, LoginResult } from './auth.service';
 import { WechatLoginDto } from './dto/wechat-login.dto';
-import { PublicUser, toPublicUser } from './public-user';
+import {
+  ChangePasswordDto,
+  PasswordLoginDto,
+  RegisterAccountDto,
+  StudentVerifyDto,
+  UpdateMeDto,
+} from './dto/account.dto';
+import { PublicUser } from './public-user';
 import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
 import { RateLimit } from '../common/rate-limit/rate-limit.types';
 
@@ -19,6 +27,31 @@ import { RateLimit } from '../common/rate-limit/rate-limit.types';
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
+  @Post('auth/student-verify')
+  @HttpCode(HttpStatus.OK)
+  @RateLimit('studentVerify')
+  @UseGuards(RateLimitGuard)
+  verifyStudent(@Body() dto: StudentVerifyDto) {
+    return this.auth.verifyStudent(dto.studentId).then((data) => ({ data }));
+  }
+
+  @Post('auth/register')
+  @HttpCode(HttpStatus.CREATED)
+  @RateLimit('studentRegister')
+  @UseGuards(RateLimitGuard)
+  register(@Body() dto: RegisterAccountDto) {
+    return this.auth.register(dto).then((data) => ({ data }));
+  }
+
+  @Post('auth/login')
+  @HttpCode(HttpStatus.OK)
+  @RateLimit('studentLogin')
+  @UseGuards(RateLimitGuard)
+  loginWithPassword(@Body() dto: PasswordLoginDto) {
+    return this.auth.loginWithPassword(dto.studentId, dto.password).then((data) => ({ data }));
+  }
+
+  /** @deprecated Development-only fixture adapter; the student client no longer calls it. */
   @Post('auth/wechat-login')
   @HttpCode(HttpStatus.OK)
   @RateLimit('wechatLogin')
@@ -36,7 +69,26 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(AuthGuard)
-  me(@Req() request: AuthenticatedRequest): { data: PublicUser } {
-    return { data: toPublicUser(request.user) };
+  async me(@Req() request: AuthenticatedRequest): Promise<{ data: PublicUser }> {
+    return { data: await this.auth.profileView(request.user) };
+  }
+
+  @Post('auth/change-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(AuthGuard)
+  async changePassword(
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<void> {
+    await this.auth.changePassword(request.user.id, request.sessionToken, dto);
+  }
+
+  @Put('me')
+  @UseGuards(AuthGuard)
+  async updateMe(
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: UpdateMeDto,
+  ): Promise<{ data: PublicUser }> {
+    return { data: await this.auth.updateMe(request.user.id, dto) };
   }
 }

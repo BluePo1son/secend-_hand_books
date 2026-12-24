@@ -1,82 +1,109 @@
-<view class="page-shell profile-shell">
-  <view class="profile-brand">
-    <view class="profile-brand-title">我的</view>
-    <view class="profile-brand-subtitle">书巷 · 校内二手书流转</view>
+<view class="profile-page">
+  <view wx:if="{{loading}}" class="state-card profile-state">
+    <view class="state-title">正在核对登录信息…</view>
   </view>
 
-  <view wx:if="{{loading}}" class="profile-card profile-loading">正在核对登录信息…</view>
-
-  <view wx:elif="{{error}}" class="profile-card profile-error">
-    <view class="profile-error-title">个人信息没有加载成功</view>
-    <view class="profile-error-copy">{{error}}</view>
-    <button class="primary-button" bindtap="onRetryTap">重新加载</button>
+  <view wx:elif="{{error}}" class="state-card profile-state">
+    <view class="state-symbol">!</view>
+    <view class="state-title">个人信息没有加载成功</view>
+    <view class="state-copy">{{error}}</view>
+    <button class="primary-button state-button" bindtap="onRetryTap">重新加载</button>
   </view>
 
   <block wx:elif="{{userView}}">
-    <view class="profile-card identity-card">
-      <image class="profile-avatar" src="{{userView.avatar}}" mode="aspectFill" />
-      <view class="identity-main">
-        <view class="profile-name">{{userView.nickname}}</view>
-        <view class="identity-badges">
-          <text class="verified-chip" wx:if="{{userView.verificationLabel === '已认证'}}">本校已认证</text>
-          <text class="status-chip">{{userView.accountLabel}}</text>
+    <view class="reader-card">
+      <view class="reader-card-top">
+        <text class="reader-card-label">书巷 · 读者证</text>
+        <text class="reader-card-status">本校在册</text>
+      </view>
+      <view class="reader-main">
+        <image class="reader-avatar" src="{{userView.avatar}}" mode="aspectFill" />
+        <view class="reader-info">
+          <view class="reader-name serif">{{userView.nickname}}</view>
+          <view class="reader-badges">
+            <text class="reader-verified" wx:if="{{userView.verificationLabel === '已认证'}}">本校已认证</text>
+            <text class="reader-deals" wx:if="{{userView.completedDeals > 0}}">已成交 {{userView.completedDeals}} 本</text>
+          </view>
+          <view class="reader-id" wx:if="{{userView.studentIdMasked}}">学号 {{userView.studentIdMasked}}</view>
         </view>
       </view>
     </view>
 
     <view class="banned-notice" wx:if="{{banned}}">
-      账号已被封禁，当前可只读浏览、查看本人预约/举报进度与处置记录并提交本人申诉；不能发布、编辑、下架、上架、留言、预约、处理预约或提交新举报。是否解封由运营人工决定，申诉不会自动解封或恢复书目。
+      账号当前为只读状态，可查看本人记录与申诉，暂不能发布、留言或预约。是否解封由运营人工决定，申诉不会自动解封或恢复书目。
     </view>
 
-    <view class="profile-card menu-card">
-      <view class="menu-row" bindtap="onMyListingsTap">
-        <view>
-          <view class="menu-title">我的发布</view>
-          <view class="menu-subtitle">查看全部状态，编辑 / 下架 / 重新上架</view>
+    <view class="task-grid">
+      <view class="task-block" bindtap="onMyListingsTap">
+        <view class="task-head">
+          <text class="task-title">我的发布</text>
+          <view class="icon-arrow"></view>
         </view>
-        <text class="menu-arrow">›</text>
-      </view>
-      <view class="menu-row" bindtap="onReservationsTap">
-        <view>
-          <view class="menu-title">我的预约</view>
-          <view class="menu-subtitle">我发起的 / 我收到的预约与处理</view>
-        </view>
-        <view class="menu-right">
-          <text class="reservation-pending-badge" wx:if="{{pendingReservationCount > 0}}">{{pendingReservationCount}} 个预约待确认</text>
-          <text class="menu-arrow">›</text>
+        <view class="task-summary">
+          <block wx:if="{{onSaleCount > 0}}">
+            <text class="task-count">{{onSaleCount}}</text><text class="task-unit"> 本在售</text>
+          </block>
+          <text wx:else>查看全部状态</text>
         </view>
       </view>
-      <view class="menu-row" bindtap="onAppealsTap">
-        <view>
-          <view class="menu-title">处置记录与申诉</view>
-          <view class="menu-subtitle">查看强制下架/永久移除原因、证据与申诉进度</view>
+      <view class="task-block" bindtap="onReservationsTap">
+        <view class="task-head">
+          <text class="task-title">我的预约</text>
+          <view class="icon-arrow"></view>
         </view>
-        <text class="menu-arrow">›</text>
-      </view>
-      <view class="menu-row" bindtap="onMyReportsTap">
-        <view>
-          <view class="menu-title">我的举报</view>
-          <view class="menu-subtitle">查看本人举报的受理、扫描标记与处理结果</view>
+        <view class="task-summary">
+          <block wx:if="{{pendingReservationCount > 0}}">
+            <text class="task-dot"></text><text class="task-count">{{pendingReservationCount}}</text><text class="task-unit"> 个待确认</text>
+          </block>
+          <text wx:else>我发起的 / 收到的</text>
         </view>
-        <text class="menu-arrow">›</text>
       </view>
     </view>
 
-    <view class="profile-card account-card">
-      <view class="account-line">
-        <text class="account-label">认证状态</text>
-        <text class="account-value">{{userView.verificationLabel}}</text>
+    <view class="group-title">记录与帮助</view>
+    <view class="group-list">
+      <view class="group-row" bindtap="onAppealsTap">
+        <view class="row-glyph glyph-record"></view>
+        <text class="row-title">处置记录与申诉</text>
+        <view class="icon-arrow"></view>
       </view>
-      <view class="account-line">
-        <text class="account-label">账号状态</text>
-        <text class="account-value">{{userView.accountLabel}}</text>
+      <view class="group-row" bindtap="onMyReportsTap">
+        <view class="row-glyph glyph-report"></view>
+        <text class="row-title">我的举报</text>
+        <view class="icon-arrow"></view>
       </view>
-      <view class="privacy-tip">公开页只展示昵称、预设头像和认证标识，不展示学号或联系方式。</view>
+      <view class="group-row" bindtap="onSafetyTap">
+        <view class="row-glyph glyph-safety"></view>
+        <view class="row-main">
+          <text class="row-title">交易安全须知</text>
+          <text class="row-summary">当面验书再付款，平台不代收货款或定金</text>
+        </view>
+        <view class="icon-arrow"></view>
+      </view>
+      <view class="group-row" bindtap="onPrivacyTap">
+        <view class="row-glyph glyph-privacy"></view>
+        <text class="row-title">隐私政策</text>
+        <view class="icon-arrow"></view>
+      </view>
     </view>
 
-    <view class="safety-card">
-      <view class="safety-title">交易安全须知</view>
-      <view class="safety-copy">请在校内公共地点当面验书；确认书况与版本无误后再付款。平台不收取费用，请勿提前转账或支付定金。</view>
+    <view class="group-title">账号</view>
+    <view class="group-list">
+      <view class="group-row" bindtap="onProfileEditTap">
+        <view class="row-glyph glyph-user"></view>
+        <text class="row-title">个人资料</text>
+        <view class="icon-arrow"></view>
+      </view>
+      <view class="group-row" bindtap="onChangePasswordTap">
+        <view class="row-glyph glyph-lock"></view>
+        <text class="row-title">修改密码</text>
+        <view class="icon-arrow"></view>
+      </view>
+      <view class="group-row" bindtap="onDeleteAccountTap">
+        <view class="row-glyph glyph-delete"></view>
+        <text class="row-title">账号注销与数据删除</text>
+        <view class="icon-arrow"></view>
+      </view>
     </view>
 
     <button

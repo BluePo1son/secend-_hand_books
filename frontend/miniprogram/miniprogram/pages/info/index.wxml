@@ -1,0 +1,11 @@
+<view class="page-shell">
+  <view class="page-heading serif">{{title}}</view>
+  <view class="info-updated" wx:if="{{updated}}">{{updated}}</view>
+
+  <view class="info-section" wx:for="{{sections}}" wx:key="heading">
+    <view class="section-title">{{item.heading}}</view>
+    <view class="info-paragraph" wx:for="{{item.paragraphs}}" wx:for-item="paragraph" wx:key="*this">
+      {{paragraph}}
+    </view>
+  </view>
+</view>

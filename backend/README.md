@@ -1,6 +1,6 @@
 # backend · 书巷独立后端
 
-> 当前状态：**M2/M3/M4A 已验收；M4B 治理前后端已完成，自动化与真实代理联调通过，产品负责人人工验收未完成**。在既有认证/书目/搜索/会话/预约基础上，M4B 新增举报受理与异步内容扫描 worker、平台强制下架/永久移除、账号封禁/解封、处置记录与申诉复核、运营审计查询及 RBAC；对接见 [M4B 对接说明](../docs/design/M4B-后端前端对接说明.md)、[M4A 对接说明](../docs/design/M4-后端前端对接说明.md)，运营后台现行状态与分阶段范围见 [运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)。
+> 当前状态：**M2/M3/M4A 已验收；M4B 治理前后端已完成，自动化与真实代理联调通过，产品负责人人工验收未完成；2026-12-24 已完成 PRD v0.4 账号与书封改版首轮实施（学号+密码登录/注册、加密在册名册核验、修改资料与密码、书目封面来源字段），自动化测试通过**。在既有认证/书目/搜索/会话/预约基础上，M4B 新增举报受理与异步内容扫描 worker、平台强制下架/永久移除、账号封禁/解封、处置记录与申诉复核、运营审计查询及 RBAC；对接见 [M4B 对接说明](../docs/design/M4B-后端前端对接说明.md)、[M4A 对接说明](../docs/design/M4-后端前端对接说明.md)，账号改版细节见 [改版方案 v0.1 实施说明](../docs/design/改版方案v0.1-实施说明.md)，运营后台现行状态与分阶段范围见 [运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)。
 
 ## 技术栈
 
@@ -33,13 +33,14 @@ docker compose -f backend/docker-compose.yml logs -f api
 
 | 类型 | 值 | 说明 |
 |---|---|---|
-| 学生 fake 登录 code | `demo-buyer`、`demo-seller` | 已认证，可直接访问业务接口 |
-| 学生 fake 登录 code | `demo-new` | 未认证，用于测试准入拦截/邀请码兑换 |
-| 演示邀请码 | `SHUXIANG-DEMO-2026` | 给 `demo-new` 兑换一次，账号变为 `VERIFIED` |
+| 学生账号（学号+密码） | `20230001` / `Shuxiang2026` | 对应 `demo-seller` 林同学，已认证，名下有示例书目 |
+| 学生账号（学号+密码） | `20230002` / `Shuxiang2026` | 对应 `demo-buyer` 陈同学，已认证，可直接访问业务接口 |
+| 名册中未注册样本 | `20230003`、`20230004`、`20230005`、`20240001` | 可用于走通「核验 → 注册 → 自动登录」 |
+| 演示邀请码 | `SHUXIANG-DEMO-2026` | 仅保留给 `demo-new` 等 admin/manual 夹具账号的降级认证 |
 | 管理员 | `admin` / `Shuxiang-Admin-2026!` | `SUPER_ADMIN`，可管理邀请码与审核 |
 | 管理员 | `operator` / `Shuxiang-Admin-2026!` | `OPERATOR`，可审核认证/管理地点与设置 |
 
-密码/邀请码可通过 `SEED_ADMIN_PASSWORD`、`SEED_OPERATOR_PASSWORD`、`SEED_INVITE_CODE` 覆盖。seed 只允许非生产环境运行。
+学生默认密码由 `SEED_STUDENT_PASSWORD` 覆盖（默认 `Shuxiang2026`）；管理员密码/邀请码可通过 `SEED_ADMIN_PASSWORD`、`SEED_OPERATOR_PASSWORD`、`SEED_INVITE_CODE` 覆盖。seed 会写入 6 条脱敏在册名册样本（`20230001–20230005、20240001`）。`POST /auth/wechat-login` 已标注 `@deprecated`，仅作开发夹具适配器，`production` 返回 404，学生端不再调用。seed 只允许非生产环境运行。
 
 ### 连通性 smoke
 
@@ -71,7 +72,8 @@ pnpm start:dev
 | `DATABASE_URL` | 本地 PostgreSQL 连接串 | 必填 |
 | `WECHAT_LOGIN_DRIVER` | `fake` | 当前开发联调仅 fake；生产拒绝 fake，真实微信登录 M5 |
 | `CONTENT_SECURITY_DRIVER` | `fake` | 当前内容安全端口默认通过；真实微信内容安全 M5 |
-| `CAMPUS_VERIFIER_DRIVER` | `invite` | `invite / manual / fake`；本地/Compose 用 `invite` |
+| `CAMPUS_VERIFIER_DRIVER` | `invite` | `invite / manual / fake`；本地/Compose 用 `invite`，仅用于旧账号/D1 降级人工复核 |
+| `ROSTER_HASH_SECRET` | `replace-with-a-long-random-secret` | 名册学号与核验票据的 HMAC 密钥；缺省回退开发默认值，**生产必须覆盖为长随机值** |
 | `SESSION_TTL_HOURS` | `168` | 学生会话时长 |
 | `ADMIN_SESSION_TTL_MINUTES` | `120` | 管理员会话绝对时长 |
 | `IDEMPOTENCY_TTL_HOURS` | `24` | `POST /listings` 发布幂等记录保留时长 |
@@ -90,7 +92,8 @@ pnpm start:dev
 | `pnpm prisma:generate` | 生成 Prisma Client |
 | `pnpm prisma:migrate:dev --name <name>` | 新建并应用开发迁移 |
 | `pnpm prisma:migrate:deploy` | 应用既有迁移 |
-| `pnpm db:seed` | 导入/重置本地演示数据（幂等） |
+| `pnpm db:seed` | 导入/重置本地演示数据（幂等，含 6 条脱敏名册样本） |
+| `pnpm roster:import -- --file <csv> --version <版本> [--replace]` | 导入在册名册 CSV（列 `studentId,eligible`），只写学号 HMAC；样例见 `prisma/roster/students.sample.csv` |
 | `pnpm smoke:m2` | 对运行中 API 做 13 项 HTTP 连通性验证 |
 | `pnpm smoke:m3` | 对运行中 API 做 M3 非破坏性业务数据连通性验证（会登录创建会话记录；不改写书目、消息或已读游标） |
 
@@ -98,7 +101,7 @@ pnpm start:dev
 
 ```text
 src/
-├─ auth/                    # 学生 fake 登录、bearer 会话、/me、登出
+├─ auth/                    # 学号核验/注册/密码登录、bearer 会话、/me、修改资料与密码、登出（wechat-login 仅开发夹具）
 ├─ verification/            # 邀请码/人工/fake 校内认证、管理员审核
 ├─ admin-auth/              # 管理员 Argon2id 登录、HttpOnly Cookie、RBAC、CSRF 头
 ├─ listings/                # 发布/编辑/下架/重上架/我的发布/四类列表/详情/书名搜索
@@ -117,6 +120,8 @@ src/
 ### 权限与安全要点
 
 - 业务读接口要求学生 `campusVerificationStatus=VERIFIED`；写接口额外要求 `status=ACTIVE`；封禁用户只读。
+- 学生账号：学号只保存 `HMAC-SHA256(ROSTER_HASH_SECRET, 规范化学号)` 与脱敏形式（前4后2），密码只保存 Argon2id 哈希；登录失败统一返回 401 `AUTH_INVALID_CREDENTIALS`「学号或密码不正确」，连续 5 次失败锁定 15 分钟并返回 429 `AUTH_ACCOUNT_LOCKED`；核验票据 HMAC 签名、10 分钟有效，注册时 `timingSafeEqual` 验签并复查名册；`POST /auth/change-password` 成功后吊销其他会话。
+- 新增限流策略：`studentVerify` 10 次/分、`studentRegister` 5 次/分、`studentLogin` 30 次/分（测试环境放宽到 100000 以覆盖锁定逻辑）。
 - 学生 token 与管理员 token 都只存 SHA-256 哈希；管理员会话使用 `HttpOnly; SameSite=Strict; Path=/api/v1/admin` Cookie（生产才 Secure），M2 本地 HTTP 因联调需要不设 Secure。
 - 所有管理员写请求（含登录）需 `x-requested-with: shuxiang-admin`；连续 5 次密码错误锁定 15 分钟，未知/禁用账号也执行 dummy Argon2 校验以降低时间枚举。`SUPER_ADMIN` 才能创建/停用邀请码，其他管理员接口由 `AdminAuthGuard + RolesGuard` 保护。
 - 邀请码只存哈希，明文只在创建/seed 输出出现一次；兑换事务用行锁与唯一约束防超额/重复。
@@ -146,6 +151,14 @@ src/
 
 > **验收状态：** M4A 预约交易已通过自动化、真实联调与人工验收；M4B 举报/处置/申诉/封禁/审计查询后端与运营后台真实页面已完成，自动化与真实代理联调通过，**产品负责人人工验收未完成**。运营后台归 `frontend/admin/`，其现行能力、确认的 Phase 2 扩展与权限矩阵见[运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)。
 
+### 学号账号与平台书封要点（2026-12-24）
+
+- 接口（前缀 `/api/v1`）：`POST /auth/student-verify`（200，票据 10 分钟）、`POST /auth/register`（201，事务内创建用户 + `ROSTER` 核验记录并自动签发会话）、`POST /auth/login`（200）、`GET /me`（新增 `studentIdMasked/completedDeals/onSaleCount`）、`PUT /me`（改昵称/预设头像；小程序 `wx.request` 不支持 PATCH 故用 PUT）、`POST /auth/change-password`（204，吊销其他会话）。错误码与提示见 [实施说明 §3.3](../docs/design/改版方案v0.1-实施说明.md)。
+- 名册：`StudentRosterService` 查询 `student_roster_entries`，为空或异常抛 503 `VERIFY_SERVICE_UNAVAILABLE`；该服务即学校官方接口适配位。`scripts/import-roster.mjs` 按 CSV `studentId,eligible` 导入，只写 HMAC，`--replace` 做整批同步。
+- 校验规则（`src/auth/student-id.util.ts`）：学号去空白/大写/保留前导零、4–20 位字母数字；密码 8–20 位含字母与数字且不得与学号相同；昵称 2–12 字，默认「同学+4 位随机」；头像限定 `avatar_default|avatar_leaf|avatar_sun`。
+- 书封：`ListingsService` 的 `ListingView` 输出 `coverSource` 与 `coverImageKey`；`coverSource` 默认 `PLATFORM`，为卖家实拍预留 `SELLER`，本期无上传接口。
+- 验证记录：单测 13 suites / 73 tests（含 `student-id.util.spec.ts` 13 项）、真实 PostgreSQL e2e 14 suites / 71 tests（新增 `account.e2e-spec.ts`）全部通过。
+
 ### 当前明确未做
 
 - 真实微信 `jscode2session`、真实微信内容安全、对象存储（M5，依赖 AppID）。
@@ -160,6 +173,7 @@ src/
 - `20261223014521_m3_search_conversations`：会话/参与者/entry 表、BIGSERIAL 条目、幂等唯一键、类型/长度/摘要 CHECK 与未读覆盖索引。
 - `20261223064252_m4a_reservations`：`reservations` 表/枚举、外键、列表与到期索引、部分唯一 active 预约索引、时间/文本/状态一致性 CHECK；不改 M1–M3 历史迁移或数据。
 - `20261223084337_m4b_governance`：新增 `reports`、`content_scan_tasks`、`enforcement_cases`、`appeals` 与治理枚举、外键/索引、文本/证据/生命周期 CHECK、未决举报/未决申诉部分唯一索引及扫描任务 `UNIQUE(target_type,target_id)`；保持 M1–M4A 历史迁移、数据与 M3 覆盖索引不变。
+- `20261224060000_account_student_roster_cover`：`VerificationMethod` 加 `ROSTER`；新增 `ListingCoverSource { PLATFORM, SELLER }`；`users` 加学号哈希/脱敏学号/密码哈希/失败计数/锁定截止/改密时间；`listings` 加 `cover_source/cover_image_key/image_keys`；新建 `student_roster_entries` 及其索引。注：本机 Windows `prisma migrate dev` 的 schema-engine 连库失败（退出码 5），该迁移为手写 SQL 经 `psql` 应用并登记 `_prisma_migrations`；正常环境应使用 `prisma migrate deploy`。
 
 ### M4B 治理后端要点
 

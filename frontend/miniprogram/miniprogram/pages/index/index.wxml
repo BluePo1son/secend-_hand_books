@@ -1,70 +1,73 @@
-<view class="page-shell login-shell">
-  <view class="brand-badge">书</view>
-  <view class="brand-title">书巷</view>
-  <view class="brand-subtitle">在校内，把一本闲置的书，交到下一个需要它的人手里。</view>
-  <view class="eyebrow">M2 本地前端演示 · FAKE 登录</view>
+<view class="auth-page">
+  <view class="auth-hero">
+    <view class="auth-wordmark serif">书巷</view>
+    <view class="auth-hero-line">本校学生的二手书流转</view>
+    <view class="auth-hero-note">仅限本校在册学生</view>
+    <view class="bookplate" aria-hidden="true">
+      <view class="bookplate-frame">
+        <text class="bookplate-top">EX LIBRIS</text>
+        <view class="bookplate-mark serif">巷</view>
+        <text class="bookplate-bottom">SHUXIANG</text>
+      </view>
+    </view>
+  </view>
 
-  <view class="card" wx:if="{{!user}}">
-    <view class="card-kicker">校内二手书流转</view>
-    <view class="card-title">登录后完成校内认证，开始浏览与发布</view>
-    <view class="card-copy">
-      当前为本地联调环境：微信登录、内容安全和邀请码认证均使用后端开发适配器，不代表真实微信身份或生产环境。
+  <view class="auth-body">
+    <view class="auth-title serif">欢迎回来</view>
+    <view class="auth-subtitle">使用学号和密码登录</view>
+
+    <view class="field">
+      <text class="field-label">学号</text>
+      <view class="input-wrap">
+        <input
+          class="input-inner"
+          value="{{studentId}}"
+          placeholder="请输入学号"
+          maxlength="32"
+          autocapitalize="characters"
+          bindinput="onStudentIdInput"
+        />
+      </view>
+      <view class="field-error" wx:if="{{studentIdError}}">{{studentIdError}}</view>
     </view>
 
-    <block wx:if="{{showDemo}}">
-      <block wx:for="{{demoAccounts}}" wx:key="code">
-      <button
-        class="primary-button demo-button"
-        loading="{{loading}}"
-        disabled="{{loading}}"
-        data-code="{{item.code}}"
-        bindtap="onDemoLoginTap"
-      >
-        {{item.label}}
-      </button>
-      <view class="demo-hint">{{item.hint}}</view>
-      </block>
-    </block>
+    <view class="field">
+      <text class="field-label">密码</text>
+      <view class="input-wrap">
+        <input
+          class="input-inner"
+          value="{{password}}"
+          password="{{!showPassword}}"
+          placeholder="请输入密码"
+          maxlength="20"
+          bindinput="onPasswordInput"
+          bindconfirm="onLoginTap"
+        />
+        <view class="input-accessory" bindtap="onTogglePassword">{{showPassword ? '隐藏' : '显示'}}</view>
+      </view>
+      <view class="field-error" wx:if="{{passwordError}}">{{passwordError}}</view>
+    </view>
+
+    <view wx:if="{{feedback}}" class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}">
+      {{feedback}}
+    </view>
 
     <button
-      class="secondary-button"
+      class="primary-button auth-submit"
       loading="{{loading}}"
       disabled="{{loading}}"
       bindtap="onLoginTap"
     >
-      以全新开发账号模拟登录
+      {{loading ? '正在登录…' : '登录'}}
     </button>
-    <view class="footnote">
-      新账号进入后将被认证守卫拦截，请使用邀请码完成校内认证。演示邀请码仅限本地：
-      <text class="mono">{{demoInviteCode}}</text>。真实微信登录将在 M5 接入，不在本轮伪造。
+
+    <view class="auth-links">
+      <view class="btn-text" bindtap="onRegisterTap">注册账号</view>
+      <view class="btn-text muted" bindtap="onForgotPasswordTap">忘记密码？</view>
     </view>
-  </view>
 
-  <view class="card" wx:if="{{user}}">
-    <view class="card-kicker">已登录 / FAKE SESSION</view>
-    <view class="card-title">欢迎，{{user.nickname}}</view>
-    <view class="user-row">
-      <view class="avatar">书</view>
-      <view>
-        <view class="user-name">{{user.nickname}}</view>
-        <view class="user-meta">{{verificationLabel}} · {{user.status}}</view>
-      </view>
+    <view wx:if="{{feedbackKind === 'error' && !user}}" class="auth-retry" bindtap="onRetryRestoreTap">
+      重新检查登录状态
     </view>
-    <view class="secondary-button" bindtap="onLogoutTap">退出登录</view>
-  </view>
-
-  <view
-    wx:if="{{feedback}}"
-    class="feedback {{feedbackKind === 'error' ? 'feedback-error' : 'feedback-success'}}"
-  >
-    {{feedback}}
-  </view>
-
-  <view wx:if="{{feedbackKind === 'error' && !user}}" class="text-link" bindtap="onRetryRestoreTap">
-    重新检查登录状态
-  </view>
-
-  <view class="footnote">
-    书巷仅面向本校已认证学生，不提供游客浏览；书款由双方线下当面结清，平台不代收货款或定金。
   </view>
 </view>

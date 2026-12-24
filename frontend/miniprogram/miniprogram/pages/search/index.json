@@ -1,4 +1,8 @@
 {
-  "navigationBarTitleText": "搜索 · 书巷",
-  "usingComponents": {}
+  "navigationBarTitleText": "搜索",
+  "usingComponents": {
+    "book-cover": "/components/book-cover/index"
+  },
+  "navigationBarBackgroundColor": "#F6F2E8",
+  "navigationBarTextStyle": "black"
 }
