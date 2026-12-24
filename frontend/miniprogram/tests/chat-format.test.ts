@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ConversationEntryView, ConversationView } from '../miniprogram/services/api';
 import {
   canSendForConversation,
+  formatConversationTime,
   getSendBlockNotice,
   toChatEntryView,
   toConversationHeaderView,
@@ -37,7 +38,8 @@ const conversation: ConversationView = {
 
 describe('conversation and chat view models', () => {
   it('maps a conversation list item from real API fields', () => {
-    expect(toConversationItemView(conversation)).toMatchObject({
+    const now = new Date('2026-12-23T02:30:00.000Z');
+    expect(toConversationItemView(conversation, now)).toMatchObject({
       id: 'conversation-1',
       counterpartName: '林同学',
       counterpartAvatar: '/assets/avatars/avatar_leaf.png',
@@ -46,16 +48,26 @@ describe('conversation and chat view models', () => {
       listingPriceText: '¥28.00',
       listingStatusLabel: '在售',
       preview: '好的，今晚七点方便吗？',
-      timeText: '2026-12-23 10:00',
+      timeText: '10:00',
       unreadCount: 1,
       unreadText: '1',
       hasUnread: true,
     });
-    expect(toConversationItemView({ ...conversation, unreadCount: 0 })).toMatchObject({
+    expect(toConversationItemView({ ...conversation, unreadCount: 0 }, now)).toMatchObject({
       unreadCount: 0,
       hasUnread: false,
     });
-    expect(toConversationItemView({ ...conversation, unreadCount: 120 }).unreadText).toBe('99+');
+    expect(toConversationItemView({ ...conversation, unreadCount: 120 }, now).unreadText).toBe('99+');
+  });
+
+  it('formats conversation list time relatively in Beijing time', () => {
+    const now = new Date('2026-12-23T02:30:00.000Z'); // 北京时间 2026-12-23 10:30
+    expect(formatConversationTime('2026-12-23T02:00:00.000Z', now)).toBe('10:00');
+    expect(formatConversationTime('2026-12-22T15:00:00.000Z', now)).toBe('昨天');
+    expect(formatConversationTime('2026-12-01T02:00:00.000Z', now)).toBe('12-01');
+    expect(formatConversationTime('2025-12-23T02:00:00.000Z', now)).toBe('2025-12-23');
+    expect(formatConversationTime(null, now)).toBe('—');
+    expect(formatConversationTime('not-a-date', now)).toBe('—');
   });
 
   it('maps header info and send availability from listing status and account read-only state', () => {

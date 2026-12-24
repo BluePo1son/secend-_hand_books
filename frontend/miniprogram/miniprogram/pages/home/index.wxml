@@ -1,13 +1,14 @@
 <view class="home-page">
-  <view class="home-hero">
-    <view class="home-brand-row">
-      <view class="home-wordmark serif">书巷</view>
+  <view class="home-masthead">
+    <view class="home-brand">
+      <view class="home-wordmark">书巷</view>
+      <view class="home-brand-divider"></view>
       <view class="home-tagline">本校学生的二手书流转</view>
     </view>
     <view class="home-search" bindtap="onSearchTap" hover-class="home-search-hover">
-      <view class="icon-search"></view>
+      <view class="icon-search home-search-icon"></view>
       <text class="home-search-placeholder">搜索书名</text>
-      <text class="home-search-action">搜索</text>
+      <view class="home-search-action">搜索</view>
     </view>
   </view>
 

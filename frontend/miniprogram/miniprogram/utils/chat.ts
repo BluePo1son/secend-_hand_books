@@ -43,6 +43,58 @@ export interface ConversationItemView {
   hasUnread: boolean;
 }
 
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+function beijingDateParts(milliseconds: number) {
+  const date = new Date(milliseconds + BEIJING_OFFSET_MS);
+  return {
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
+    hours: date.getUTCHours(),
+    minutes: date.getUTCMinutes(),
+  };
+}
+
+/**
+ * 会话列表用的相对时间：今天显示 HH:mm，昨天显示“昨天”，
+ * 同年显示 MM-DD，跨年显示 YYYY-MM-DD；始终按北京时间计算。
+ */
+export function formatConversationTime(
+  iso: string | null | undefined,
+  now: Date = new Date(),
+): string {
+  if (!iso) {
+    return '—';
+  }
+  const milliseconds = Date.parse(iso);
+  if (Number.isNaN(milliseconds)) {
+    return '—';
+  }
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const target = beijingDateParts(milliseconds);
+  const current = beijingDateParts(now.getTime());
+  if (
+    target.year === current.year &&
+    target.month === current.month &&
+    target.day === current.day
+  ) {
+    return `${pad(target.hours)}:${pad(target.minutes)}`;
+  }
+  const dayDiff = Math.round(
+    (Date.UTC(current.year, current.month - 1, current.day) -
+      Date.UTC(target.year, target.month - 1, target.day)) /
+      86400000,
+  );
+  if (dayDiff === 1) {
+    return '昨天';
+  }
+  if (target.year === current.year) {
+    return `${pad(target.month)}-${pad(target.day)}`;
+  }
+  return `${target.year}-${pad(target.month)}-${pad(target.day)}`;
+}
+
 export interface ConversationHeaderView {
   id: string;
   listingId: string;
@@ -84,7 +136,10 @@ function unreadText(count: number): string {
   return count > 99 ? '99+' : String(count);
 }
 
-export function toConversationItemView(conversation: ConversationView): ConversationItemView {
+export function toConversationItemView(
+  conversation: ConversationView,
+  now: Date = new Date(),
+): ConversationItemView {
   return {
     id: conversation.id,
     counterpartName: conversation.counterpart.nickname,
@@ -97,7 +152,7 @@ export function toConversationItemView(conversation: ConversationView): Conversa
     preview:
       conversation.lastEntryPreview ??
       (conversation.lastEntryKind === 'RESERVATION_CARD' ? '预约卡片' : '暂无消息'),
-    timeText: formatBeijingTime(conversation.lastEntryAt),
+    timeText: formatConversationTime(conversation.lastEntryAt, now),
     unreadCount: conversation.unreadCount,
     unreadText: unreadText(conversation.unreadCount),
     hasUnread: conversation.unreadCount > 0,

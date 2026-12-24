@@ -1,6 +1,9 @@
 {
-  "navigationBarTitleText": "消息 · 书巷",
+  "navigationBarTitleText": "消息",
   "enablePullDownRefresh": true,
   "backgroundTextStyle": "dark",
-  "usingComponents": {}
+  "usingComponents": {},
+  "navigationBarBackgroundColor": "#F6F2E8",
+  "navigationBarTextStyle": "black",
+  "backgroundColor": "#F6F2E8"
 }

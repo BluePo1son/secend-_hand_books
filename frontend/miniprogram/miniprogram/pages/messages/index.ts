@@ -37,6 +37,7 @@ interface MessagesMethods {
   onHide(): void;
   onUnload(): void;
   loadPage(reset?: boolean): Promise<void>;
+  refreshQuietly(): Promise<void>;
   onRetryTap(): Promise<void>;
   onReachBottom(): Promise<void>;
   onLoadMoreRetryTap(): Promise<void>;
@@ -92,7 +93,11 @@ Page<MessagesData, MessagesMethods>({
         return;
       }
       this.setData({ readOnly: user.status === 'BANNED' });
-      await this.loadPage(true);
+      if (this.data.initialized && this.data.items.length > 0) {
+        await this.refreshQuietly();
+      } else {
+        await this.loadPage(true);
+      }
     } catch (error) {
       if (runtime.generation !== generation || !isSessionGuardCurrent(startGuard)) {
         return;
@@ -148,7 +153,7 @@ Page<MessagesData, MessagesMethods>({
       ) {
         return;
       }
-      const items = page.items.map(toConversationItemView);
+      const items = page.items.map((conversation) => toConversationItemView(conversation));
       this.setData({
         items,
         nextCursor: page.nextCursor,
@@ -189,6 +194,61 @@ Page<MessagesData, MessagesMethods>({
         hasMore: false,
         error: formatApiError(error, '消息列表加载失败，请稍后重试'),
       });
+    }
+  },
+
+  /**
+   * 已在列表页有数据时，再次回到 Tab 只做静默刷新：
+   * 不置 loading、不清空当前列表，避免骨架闪烁和滚动位置跳回顶部；
+   * 成功则原地替换并刷新未读角标，失败保留现有列表，用户仍可下拉重试。
+   */
+  async refreshQuietly() {
+    const runtime = runtimeFor(this);
+    const generation = runtime.generation;
+    const requestGuard = currentSessionGuard();
+    const requestToken = this.data.loadToken + 1;
+    this.setData({ loadToken: requestToken });
+    try {
+      const page = await api.listConversations(undefined, PAGE_SIZE);
+      if (
+        !isRequestLocal(this, generation, requestToken) ||
+        !isSessionGuardCurrent(requestGuard)
+      ) {
+        return;
+      }
+      const items = page.items.map((conversation) => toConversationItemView(conversation));
+      this.setData({
+        items,
+        nextCursor: page.nextCursor,
+        hasMore: Boolean(page.nextCursor),
+        initialized: true,
+        empty: items.length === 0,
+        error: '',
+        loadMoreError: '',
+        loading: false,
+        loadingMore: false,
+        totalUnread: page.totalUnread,
+      });
+      applyMessagesTabBadge(page.totalUnread);
+    } catch (error) {
+      if (!isRequestLocal(this, generation, requestToken)) {
+        return;
+      }
+      if (!isSessionGuardCurrent(requestGuard)) {
+        return;
+      }
+      if (error instanceof ApiError) {
+        if (error.status === 401) {
+          clearSessionState(true);
+          wx.reLaunch({ url: LOGIN_ROUTE });
+          return;
+        }
+        if (error.code === 'VERIFICATION_REQUIRED') {
+          wx.redirectTo({ url: VERIFICATION_ROUTE });
+          return;
+        }
+      }
+      // 静默刷新失败不做打断式提示，保留当前列表。
     }
   },
 

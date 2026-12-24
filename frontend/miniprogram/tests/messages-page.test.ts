@@ -414,6 +414,74 @@ describe('messages tab conversation list', () => {
     expect(removeBadge).not.toHaveBeenCalled();
   });
 
+  it('refreshes in place on re-entry without clearing the list or flashing loading', async () => {
+    let round = 0;
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      round += 1;
+      request.success(
+        conversationsResponse(
+          [
+            makeConversation(`c${round}`, {
+              unreadCount: round === 1 ? 2 : 0,
+              lastEntryPreview: round === 1 ? '第一条' : '补充的新回复',
+            }),
+          ],
+          round === 1 ? 2 : 0,
+        ),
+      );
+    };
+    const page = createPage();
+    await page.onShow();
+    expect(page.data.items.map((item) => item.id)).toEqual(['c1']);
+    expect(page.data.totalUnread).toBe(2);
+
+    const patches: Record<string, unknown>[] = [];
+    const baseSetData = page.setData;
+    page.setData = (patch) => {
+      patches.push(patch);
+      baseSetData(patch);
+    };
+
+    await page.onShow();
+
+    expect(patches.every((patch) => patch.loading !== true)).toBe(true);
+    expect(
+      patches.every((patch) => !(Array.isArray(patch.items) && patch.items.length === 0)),
+    ).toBe(true);
+    expect(page.data.items).toHaveLength(1);
+    expect(page.data.items[0]).toMatchObject({
+      id: 'c2',
+      preview: '补充的新回复',
+      hasUnread: false,
+    });
+    expect(page.data.totalUnread).toBe(0);
+    expect(removeBadge).toHaveBeenCalledWith(expect.objectContaining({ index: 2 }));
+  });
+
+  it('keeps the current list when a quiet refresh fails', async () => {
+    let round = 0;
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      round += 1;
+      if (round === 1) {
+        request.success(conversationsResponse([makeConversation('c1')], 1));
+      } else {
+        request.success({
+          statusCode: 503,
+          data: { error: { code: 'SERVICE_UNAVAILABLE', message: '维护中', requestId: 'rid-quiet' } },
+        });
+      }
+    };
+    const page = createPage();
+    await page.onShow();
+
+    await page.onShow();
+
+    expect(page.data.items.map((item) => item.id)).toEqual(['c1']);
+    expect(page.data).toMatchObject({ loading: false, error: '', totalUnread: 1 });
+  });
+
   it('still clears the current session and redirects when the active token gets a 401', async () => {
     reply = (request) => {
       if (serveMe()(request)) return;

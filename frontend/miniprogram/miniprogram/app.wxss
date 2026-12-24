@@ -332,6 +332,17 @@ button.logout-button::after {
   color: #8A682E;
 }
 
+.readonly-banner {
+  margin-top: 24rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 16rpx;
+  border: 1rpx solid #E7DCC4;
+  background: #F7F2E8;
+  color: #8A682E;
+  font-size: 26rpx;
+  line-height: 1.6;
+}
+
 /* 状态块：加载 / 空 / 错误 */
 .state-card {
   margin-top: 32rpx;

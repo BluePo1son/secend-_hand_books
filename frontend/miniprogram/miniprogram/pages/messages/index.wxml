@@ -1,34 +1,39 @@
-<view class="page-shell messages-shell">
-  <view class="messages-header">
-    <view>
-      <view class="messages-heading">消息</view>
-      <view class="messages-subheading">围绕每本旧书的留言，都在这里继续。</view>
+<view class="messages-page">
+  <view class="messages-summary">
+    <text class="messages-tagline">围绕每本旧书的留言，都在这里继续。</text>
+    <view class="unread-pill" wx:if="{{totalUnread > 0}}">
+      <view class="unread-pill-dot"></view>
+      <text>{{totalUnread}} 条未读</text>
     </view>
-    <view class="unread-summary" wx:if="{{totalUnread > 0}}">{{totalUnread}} 条未读</view>
   </view>
 
   <view class="readonly-banner" wx:if="{{readOnly}}">
     账号已被封禁，当前仅可只读查看会话与历史消息，不能发送新消息。
   </view>
 
-  <view wx:if="{{loading}}" class="messages-state">
-    <view class="messages-state-symbol soft">信</view>
-    <view class="messages-state-title">正在整理会话…</view>
-    <view class="messages-state-copy">加载中，请稍候。</view>
+  <view class="skeleton-list" wx:if="{{loading}}">
+    <view class="skeleton-row" wx:for="{{[1, 2, 3]}}" wx:key="*this">
+      <view class="skeleton-avatar skeleton-block"></view>
+      <view class="skeleton-lines">
+        <view class="skeleton-line skeleton-block short"></view>
+        <view class="skeleton-line skeleton-block wide"></view>
+        <view class="skeleton-chip skeleton-block"></view>
+      </view>
+    </view>
   </view>
 
-  <view wx:elif="{{error}}" class="messages-state">
-    <view class="messages-state-symbol">!</view>
-    <view class="messages-state-title">消息列表没有加载成功</view>
-    <view class="messages-state-copy">{{error}}</view>
-    <button class="primary-button" bindtap="onRetryTap">重新加载</button>
+  <view class="state-card error-card" wx:elif="{{error}}">
+    <view class="state-symbol">!</view>
+    <view class="state-title">消息列表没有加载成功</view>
+    <view class="state-copy">{{error}}</view>
+    <button class="primary-button state-button" bindtap="onRetryTap">重新加载</button>
   </view>
 
-  <view wx:elif="{{empty}}" class="messages-state">
-    <view class="messages-state-symbol soft">信</view>
-    <view class="messages-state-title">还没有留言</view>
-    <view class="messages-state-copy">去首页看看书吧。遇到想了解的书，可以在详情页给卖家留言。</view>
-    <button class="primary-button" bindtap="onGoHomeTap">去首页看看书</button>
+  <view class="state-card empty-card" wx:elif="{{empty}}">
+    <view class="state-symbol soft">信</view>
+    <view class="state-title">还没有留言</view>
+    <view class="state-copy">去首页看看书吧。遇到想了解的书，可以在详情页给卖家留言。</view>
+    <button class="primary-button state-button" bindtap="onGoHomeTap">去首页看看书</button>
   </view>
 
   <block wx:else>
@@ -39,6 +44,7 @@
         class="conversation-card {{item.hasUnread ? 'conversation-unread' : ''}}"
         data-id="{{item.id}}"
         bindtap="onCardTap"
+        hover-class="conversation-card-hover"
       >
         <view class="conversation-avatar-wrap">
           <image class="conversation-avatar" src="{{item.counterpartAvatar}}" mode="aspectFill" />
@@ -59,7 +65,7 @@
                 <text class="conversation-status">{{item.listingStatusLabel}}</text>
               </view>
             </view>
-            <text class="conversation-arrow">›</text>
+            <view class="icon-arrow conversation-arrow"></view>
           </view>
         </view>
       </view>
