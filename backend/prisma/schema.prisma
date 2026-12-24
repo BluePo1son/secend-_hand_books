@@ -438,7 +438,7 @@ model Report {
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   handledAt        DateTime?        @map("handled_at") @db.Timestamptz(3)
   reporter         User             @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Restrict)
-  handledByAdmin   AdminUser?       @relation("ReportHandler", fields: [handledByAdminId], references: [id], onDelete: SetNull)
+  handledByAdmin   AdminUser?       @relation("ReportHandler", fields: [handledByAdminId], references: [id], onDelete: Restrict)
 
   @@index([status, createdAt(sort: Desc), id(sort: Desc)])
   @@index([reporterId, createdAt(sort: Desc), id(sort: Desc)])
@@ -479,7 +479,7 @@ model EnforcementCase {
   restorationStatus     RestorationStatus?    @map("restoration_status")
   listing               Listing               @relation(fields: [listingId], references: [id], onDelete: Restrict)
   createdByAdmin        AdminUser             @relation("CaseCreator", fields: [createdByAdminId], references: [id], onDelete: Restrict)
-  revokedByAdmin        AdminUser?            @relation("CaseRevoker", fields: [revokedByAdminId], references: [id], onDelete: SetNull)
+  revokedByAdmin        AdminUser?            @relation("CaseRevoker", fields: [revokedByAdminId], references: [id], onDelete: Restrict)
   appeals               Appeal[]
 
   @@index([listingId, createdAt(sort: Desc), id(sort: Desc)])
@@ -502,7 +502,7 @@ model Appeal {
   decidedAt         DateTime?          @map("decided_at") @db.Timestamptz(3)
   case              EnforcementCase    @relation(fields: [caseId], references: [id], onDelete: Restrict)
   appellant         User               @relation("AppealAppellant", fields: [appellantUserId], references: [id], onDelete: Restrict)
-  reviewedByAdmin   AdminUser?         @relation("AppealReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+  reviewedByAdmin   AdminUser?         @relation("AppealReviewer", fields: [reviewedByAdminId], references: [id], onDelete: Restrict)
 
   @@index([status, createdAt(sort: Desc), id(sort: Desc)])
   @@index([appellantUserId, createdAt(sort: Desc), id(sort: Desc)])

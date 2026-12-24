@@ -123,8 +123,12 @@ describe('M4B governance (real PostgreSQL e2e)', () => {
 
   it('B1/B2 report MESSAGE is accepted during provider outage, async retries/backoff, preserves original, admin only sees it, resolve validates state', async () => {
     const listing = await createListing('消息举报');
-    const conversation = await prisma.conversation.create({ data: { listingId: listing.id, buyerId: other.id, sellerId: seller.id } });
-    const entry = await prisma.conversationEntry.create({ data: { conversationId: conversation.id, kind: 'TEXT', actorUserId: other.id, body: '<script>alert(1)</script> https://evil.example 原文', clientMessageId: `m4b-${suffix}` } });
+    const conversation = await prisma.conversation.create({ data: { listingId: listing.id, buyerId: buyer.id, sellerId: seller.id } });
+    await prisma.conversationParticipant.createMany({ data: [
+      { conversationId: conversation.id, userId: buyer.id, role: 'BUYER' },
+      { conversationId: conversation.id, userId: seller.id, role: 'SELLER' },
+    ] });
+    const entry = await prisma.conversationEntry.create({ data: { conversationId: conversation.id, kind: 'TEXT', actorUserId: seller.id, body: '<script>alert(1)</script> https://evil.example 原文', clientMessageId: `m4b-${suffix}` } });
     providerMode = 'fail';
     const key = randomUUID();
     const body = { targetType: 'MESSAGE', targetId: entry.id.toString(), reasonCode: 'HARASSMENT', detail: '原文举报说明 https://example.test' };
@@ -136,6 +140,8 @@ describe('M4B governance (real PostgreSQL e2e)', () => {
     await request(app.getHttpServer()).post('/api/v1/reports').set('Authorization', `Bearer ${buyer.token}`).set('Idempotency-Key', randomUUID()).send(body).expect(409);
     await request(app.getHttpServer()).post('/api/v1/reports').set('Authorization', `Bearer ${buyer.token}`).send(body).expect(400);
     await request(app.getHttpServer()).post('/api/v1/reports').set('Authorization', `Bearer ${buyer.token}`).set('Idempotency-Key', randomUUID()).send({ ...body, targetId: '999999999' }).expect(404);
+    // MESSAGE ids are sequential: a verified outsider must get the same 404 as a missing message.
+    await request(app.getHttpServer()).post('/api/v1/reports').set('Authorization', `Bearer ${other.token}`).set('Idempotency-Key', randomUUID()).send(body).expect(404);
     await request(app.getHttpServer()).post('/api/v1/reports').set('Authorization', `Bearer ${buyer.token}`).set('Idempotency-Key', randomUUID()).send({ ...body, detail: 'x'.repeat(501) }).expect(422);
     await request(app.getHttpServer()).post('/api/v1/reports').set('Authorization', `Bearer ${buyer.token}`).set('Idempotency-Key', randomUUID()).send({ ...body, status: 'RESOLVED' }).expect(400);
     expect(await prisma.contentScanTask.count({ where: { targetType: 'REPORT', targetId: created.body.data.id } })).toBe(1);
@@ -169,11 +175,28 @@ describe('M4B governance (real PostgreSQL e2e)', () => {
     const forbidden = await adminPost(operatorCookie, `/api/v1/admin/reports/${report.id}/resolve`, { status: 'RESOLVED', resolutionNote: '已核实处理' });
     expect(forbidden.status).toBe(200);
     expect(forbidden.body.data.status).toBe('RESOLVED');
+    expect(forbidden.body.data).toMatchObject({
+      handledByAdminId: operatorId,
+      reporter: { id: buyer.id, nickname: expect.any(String) },
+      needsPriorityReview: false,
+      target: { type: 'MESSAGE', id: entry.id.toString(), message: { id: entry.id.toString(), body: entry.body } },
+    });
     await adminPost(operatorCookie, `/api/v1/admin/reports/${report.id}/resolve`, { status: 'DISMISSED', resolutionNote: '重复处理' }).expect(409);
+    const staleEnforcement = await adminPost(superCookie, `/api/v1/admin/listings/${listing.id}/permanently-remove`, { ...fields, reportId: report.id }, randomUUID());
+    expect(staleEnforcement.status).toBe(404);
+    expect(staleEnforcement.body.error.code).toBe('REPORT_TARGET_NOT_FOUND');
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: listing.id } })).toMatchObject({ status: 'ON_SALE' });
+    expect(await prisma.enforcementCase.count({ where: { listingId: listing.id } })).toBe(0);
     providerMode = 'flag';
     const flagged = await request(app.getHttpServer()).post('/api/v1/reports').set('Authorization', `Bearer ${other.token}`).set('Idempotency-Key', randomUUID()).send({ targetType: 'LISTING', targetId: listing.id, reasonCode: 'OTHER', detail: '需优先复核文本' }).expect(201);
     await scan.processDueTasks(new Date(Date.now() + 60_000), 100);
     expect(await prisma.report.findUniqueOrThrow({ where: { id: flagged.body.data.id } })).toMatchObject({ status: 'OPEN', scanStatus: 'FLAGGED' });
+    await adminPost(operatorCookie, `/api/v1/admin/reports/${flagged.body.data.id}/resolve`, { status: 'DISMISSED', resolutionNote: '另一运营已判定不成立' }).expect(200);
+    const staleListingEnforcement = await adminPost(operatorCookie, `/api/v1/admin/listings/${listing.id}/force-delist`, { ...fields, reportId: flagged.body.data.id }, randomUUID());
+    expect(staleListingEnforcement.status).toBe(409);
+    expect(staleListingEnforcement.body.error.code).toBe('INVALID_STATE_TRANSITION');
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: listing.id } })).toMatchObject({ status: 'ON_SALE' });
+    expect(await prisma.enforcementCase.count({ where: { listingId: listing.id } })).toBe(0);
     providerMode = 'ok';
   });
 
@@ -204,6 +227,8 @@ describe('M4B governance (real PostgreSQL e2e)', () => {
     await request(app.getHttpServer()).get(`/api/v1/listings/${listing.id}`).set('Authorization', `Bearer ${other.token}`).expect(404);
     const caseRow = await prisma.enforcementCase.findUniqueOrThrow({ where: { id: caseId } });
     expect(Array.isArray(caseRow.evidenceRefs)).toBe(true);
+    const reservationAudit = await prisma.auditLog.findFirst({ where: { targetType: 'RESERVATION', targetId: reservationRow.id, action: 'RESERVATION_CANCELLED' } });
+    expect(reservationAudit?.metadata).toMatchObject({ cancelledBy: 'PLATFORM', cancelReason: '平台处置', caseId });
   });
 
   it('B4 permanent remove must be SUPER_ADMIN, cancels overdue CONFIRMED without resale, hidden public, visible seller record/appeal; reject/maintain and accept restoration branches', async () => {
@@ -230,6 +255,8 @@ describe('M4B governance (real PostgreSQL e2e)', () => {
     const appeal = await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${caseId}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '这是误判，附原文 https://example.test', evidenceRefs: ['ISBN 引用'] }).expect(201);
     expect(appeal.body.data).toMatchObject({ status: 'SUBMITTED', scanStatus: 'PENDING', caseId });
     const appealId = appeal.body.data.id as string;
+    const caseDetailAfterAppeal = await request(app.getHttpServer()).get(`/api/v1/me/enforcement-cases/${caseId}`).set('Authorization', `Bearer ${seller.token}`).expect(200);
+    expect(caseDetailAfterAppeal.body.data.latestAppeal).toMatchObject({ id: appealId, case: { id: caseId, listingId: listing.id, caseType: 'PERMANENT_REMOVE' }, listing: { id: listing.id, status: 'REMOVED' } });
     await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${caseId}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '重复未决申诉' }).expect(409);
     await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${caseId}/appeals`).set('Authorization', `Bearer ${other.token}`).send({ statement: '越权申诉' }).expect(404);
     await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${caseId}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '   ' }).expect(422);
@@ -278,9 +305,53 @@ describe('M4B governance (real PostgreSQL e2e)', () => {
     const oldAppeal = await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${oldCase.body.data.id}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '仅针对旧强制下架申诉' }).expect(201);
     const blockedRestore = await adminPost(superCookie, `/api/v1/admin/appeals/${oldAppeal.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '旧单恢复应被新永久移除阻止', restorationStatus: 'FORCE_DELISTED' }).expect(409);
     expect(blockedRestore.body.error.code).toBe('LISTING_HAS_OTHER_ACTIVE_ENFORCEMENT');
+
+    const sold = await createListing('已成交不得恢复在售');
+    const completedReservation = await reservation(sold, 'CONFIRMED');
+    await prisma.reservation.update({ where: { id: completedReservation.id }, data: { status: 'COMPLETED', completedAt: new Date() } });
+    await prisma.listing.update({ where: { id: sold.id }, data: { status: 'SOLD' } });
+    const removedSold = await adminPost(superCookie, `/api/v1/admin/listings/${sold.id}/permanently-remove`, fields, randomUUID()).expect(201);
+    const soldAppeal = await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${removedSold.body.data.id}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '已售出误判申请复核' }).expect(201);
+    const soldOnSale = await adminPost(superCookie, `/api/v1/admin/appeals/${soldAppeal.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '误判但已成交不可恢复在售', restorationStatus: 'ON_SALE' }).expect(422);
+    expect(soldOnSale.body.error.code).toBe('SOLD_LISTING_CANNOT_RESTORE_ON_SALE');
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: sold.id } })).toMatchObject({ status: 'REMOVED' });
+    expect(await prisma.enforcementCase.findUniqueOrThrow({ where: { id: removedSold.body.data.id } })).toMatchObject({ status: 'ACTIVE' });
+    const soldDelisted = await adminPost(superCookie, `/api/v1/admin/appeals/${soldAppeal.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '仅恢复为强制下架，不重新公开', restorationStatus: 'FORCE_DELISTED' }).expect(200);
+    expect(soldDelisted.body.data).toMatchObject({ status: 'ACCEPTED', resultingStatus: 'FORCE_DELISTED' });
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: sold.id } })).toMatchObject({ status: 'FORCE_DELISTED' });
+    const soldRectification = await prisma.enforcementCase.findFirstOrThrow({ where: { listingId: sold.id, status: 'ACTIVE', caseType: 'FORCE_DELIST' } });
+    const soldRectificationAppeal = await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${soldRectification.id}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '整改后再请复核' }).expect(201);
+    const soldAgain = await adminPost(superCookie, `/api/v1/admin/appeals/${soldRectificationAppeal.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '已成交，整改也不能重新公开', restorationStatus: 'ON_SALE' }).expect(422);
+    expect(soldAgain.body.error.code).toBe('SOLD_LISTING_CANNOT_RESTORE_ON_SALE');
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: sold.id } })).toMatchObject({ status: 'FORCE_DELISTED' });
+
+    const covered = await createListing('覆盖处置与未决申诉');
+    const coveredOldCase = await adminPost(operatorCookie, `/api/v1/admin/listings/${covered.id}/force-delist`, fields, randomUUID()).expect(201);
+    const pendingOld = await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${coveredOldCase.body.data.id}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '旧处置单未决申诉' }).expect(201);
+    const coveredNewCase = await adminPost(superCookie, `/api/v1/admin/listings/${covered.id}/permanently-remove`, fields, randomUUID()).expect(201);
+    const pendingNew = await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${coveredNewCase.body.data.id}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '新永久移除处置单申诉' }).expect(201);
+    const blockedByOldAppeal = await adminPost(superCookie, `/api/v1/admin/appeals/${pendingNew.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '先处理旧未决申诉', restorationStatus: 'ON_SALE' }).expect(409);
+    expect(blockedByOldAppeal.body.error.code).toBe('OTHER_PENDING_APPEALS_EXIST');
+    expect(await prisma.appeal.findUniqueOrThrow({ where: { id: pendingOld.body.data.id } })).toMatchObject({ status: 'SUBMITTED' });
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: covered.id } })).toMatchObject({ status: 'REMOVED' });
+    await adminPost(operatorCookie, `/api/v1/admin/appeals/${pendingOld.body.data.id}/decide`, { decision: 'REJECTED', decisionNote: '旧单申诉不成立，维持' }).expect(200);
+    const acceptedCovered = await adminPost(superCookie, `/api/v1/admin/appeals/${pendingNew.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '旧单已复核完毕，撤销全部生效处置', restorationStatus: 'ON_SALE' }).expect(200);
+    expect(acceptedCovered.body.data).toMatchObject({ status: 'ACCEPTED', resultingStatus: 'ON_SALE', case: { id: coveredNewCase.body.data.id, status: 'REVOKED', restorationStatus: 'ON_SALE' } });
+    expect(await prisma.enforcementCase.findMany({ where: { listingId: covered.id }, orderBy: { createdAt: 'asc' } })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: coveredOldCase.body.data.id, status: 'REVOKED', restorationStatus: 'ON_SALE' }),
+      expect.objectContaining({ id: coveredNewCase.body.data.id, status: 'REVOKED', restorationStatus: 'ON_SALE' }),
+    ]));
+    expect(await prisma.appeal.findUniqueOrThrow({ where: { id: pendingOld.body.data.id } })).toMatchObject({ status: 'REJECTED' });
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: covered.id } })).toMatchObject({ status: 'ON_SALE' });
+    expect(blockedRestore.body.error.code).toBe('LISTING_HAS_OTHER_ACTIVE_ENFORCEMENT');
     expect((await prisma.listing.findUniqueOrThrow({ where: { id: listing3.id } })).status).toBe('REMOVED');
     const newCase = await prisma.enforcementCase.findFirstOrThrow({ where: { listingId: listing3.id, status: 'ACTIVE', caseType: 'PERMANENT_REMOVE' } });
     const newAppeal = await request(app.getHttpServer()).post(`/api/v1/enforcement-cases/${newCase.id}/appeals`).set('Authorization', `Bearer ${seller.token}`).send({ statement: '针对新的永久移除处置申诉' }).expect(201);
+    const blockedOldPending = await adminPost(superCookie, `/api/v1/admin/appeals/${newAppeal.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '旧单未决，不能直接撤销', restorationStatus: 'ON_SALE' });
+    expect(blockedOldPending.status).toBe(409);
+    expect(blockedOldPending.body.error.code).toBe('OTHER_PENDING_APPEALS_EXIST');
+    expect((await prisma.appeal.findUniqueOrThrow({ where: { id: oldAppeal.body.data.id } })).status).toBe('SUBMITTED');
+    await adminPost(operatorCookie, `/api/v1/admin/appeals/${oldAppeal.body.data.id}/decide`, { decision: 'REJECTED', decisionNote: '旧处置单申诉不成立，维持' }).expect(200);
     const superseded = await adminPost(superCookie, `/api/v1/admin/appeals/${newAppeal.body.data.id}/decide`, { decision: 'ACCEPTED', decisionNote: '永久移除误判，恢复在售', restorationStatus: 'ON_SALE' }).expect(200);
     expect(superseded.body.data.case.status).toBe('REVOKED');
     expect(await prisma.enforcementCase.count({ where: { listingId: listing3.id, status: 'ACTIVE' } })).toBe(0);

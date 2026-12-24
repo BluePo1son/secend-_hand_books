@@ -1,6 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID,
+  IsArray, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID,
   Matches, Max, MaxLength, Min, ValidateIf,
 } from 'class-validator';
 import { AppealStatus, EnforcementCaseStatus, ReportStatus, ReportTargetType, ReasonCode, ScanStatus } from '@prisma/client';
@@ -23,42 +23,40 @@ export class CreateReportDto {
   @Transform(trim)
   @ValidateIf((_o, v) => v !== undefined)
   @IsString()
-  @MaxLength(1000)
   detail?: string;
 }
 
 export class CreateAppealDto {
   @Transform(trim)
   @IsString()
-  @MaxLength(5000)
   statement!: string;
 
   @Transform(trim)
   @ValidateIf((_o, v) => v !== undefined)
   @IsArray()
-  @ArrayMaxSize(20)
   @IsString({ each: true })
   evidenceRefs?: string[];
 }
 
 export class EnforcementFieldsDto {
+  @IsOptional()
+  @IsUUID()
+  reportId?: string;
+
   @IsEnum(ReasonCode)
   reasonCode!: ReasonCode;
 
   @Transform(trim)
   @IsString()
-  @MaxLength(2000)
   reasonDetail!: string;
 
   @Transform(trim)
   @IsString()
-  @MaxLength(1000)
   ruleBasis!: string;
 
   @Transform(({ value }) => Array.isArray(value) ? value.map((item) => typeof item === 'string' ? item.trim() : item) : value)
   @ValidateIf((_o, v) => v !== undefined)
   @IsArray()
-  @ArrayMaxSize(20)
   @IsString({ each: true })
   evidenceRefs?: string[];
 }
@@ -71,7 +69,6 @@ export class ResolveReportDto {
 
   @Transform(trim)
   @IsString()
-  @MaxLength(1000)
   resolutionNote!: string;
 }
 
@@ -81,7 +78,6 @@ export class DecideAppealDto {
 
   @Transform(trim)
   @IsString()
-  @MaxLength(1000)
   decisionNote!: string;
 
   @ValidateIf((_o, v) => v !== undefined)

@@ -138,9 +138,20 @@ export class GovernanceService {
         if (!(await tx.user.findUnique({ where: { id: targetId }, select: { id: true } }))) throw new NotFoundException({ code: 'REPORT_TARGET_NOT_FOUND', message: '举报目标不存在' });
       } else {
         if (!/^\d{1,19}$/.test(targetId)) throw new NotFoundException({ code: 'REPORT_TARGET_NOT_FOUND', message: '举报目标不存在' });
-        let found = false;
-        try { found = Boolean(await tx.conversationEntry.findUnique({ where: { id: BigInt(targetId) }, select: { id: true } })); } catch { found = false; }
-        if (!found) throw new NotFoundException({ code: 'REPORT_TARGET_NOT_FOUND', message: '举报目标不存在' });
+        let visible = false;
+        try {
+          const entry = await tx.conversationEntry.findUnique({ where: { id: BigInt(targetId) }, select: { conversationId: true } });
+          if (entry) {
+            const participant = await tx.conversationParticipant.findUnique({
+              where: { conversationId_userId: { conversationId: entry.conversationId, userId: actor.id } },
+              select: { userId: true },
+            });
+            visible = Boolean(participant);
+          }
+        } catch {
+          visible = false;
+        }
+        if (!visible) throw new NotFoundException({ code: 'REPORT_TARGET_NOT_FOUND', message: '举报目标不存在' });
       }
       const open = await tx.report.findFirst({
         where: { reporterId: actor.id, targetType: dto.targetType, targetId, status: { in: ['OPEN', 'IN_REVIEW'] } },
@@ -216,7 +227,7 @@ export class GovernanceService {
       evidenceRefs: Array.isArray(c.evidenceRefs) ? c.evidenceRefs : [], previousListingStatus: c.previousListingStatus,
       createdAt: c.createdAt.toISOString(), revokedAt: c.revokedAt?.toISOString() ?? null, restorationStatus: c.restorationStatus,
       listing: c.listing ? { id: c.listing.id, title: c.listing.title, priceCents: c.listing.priceCents, status: c.listing.status, coverPlaceholder: coverPlaceholderFor(c.listing.category) } : undefined,
-      latestAppeal: latestAppeal ? this.appealView({ ...latestAppeal, listing: c.listing }) : null,
+      latestAppeal: latestAppeal ? this.appealView({ ...latestAppeal, case: c, listing: c.listing }) : null,
       ...(cancelledReservationId !== undefined ? { cancelledReservationId } : {}),
     };
   }
@@ -225,7 +236,11 @@ export class GovernanceService {
     const statement = trim(dto.statement);
     if (chars(statement) < 1 || chars(statement) > 2000) throw new UnprocessableEntityException({ code: 'APPEAL_STATEMENT_INVALID', message: '申诉说明 1–2000 字必填' });
     const evidenceRefs = this.validateEvidence(dto.evidenceRefs);
+    const preCase = await this.prisma.enforcementCase.findUnique({ where: { id: caseId }, select: { listingId: true } });
+    if (!preCase) throw new NotFoundException({ code: 'ENFORCEMENT_CASE_NOT_FOUND', message: '处置记录不存在' });
     return this.prisma.$transaction(async (tx) => {
+      // Same listing-first lock order as enforcement/ban/decision prevents a new appeal racing a revoke.
+      await tx.$queryRaw`SELECT id FROM listings WHERE id = ${preCase.listingId}::uuid FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM enforcement_cases WHERE id = ${caseId}::uuid FOR UPDATE`;
       const c = await tx.enforcementCase.findUnique({ where: { id: caseId }, include: { listing: { select: { sellerId: true } } } });
       if (!c || c.listing.sellerId !== actor.id) throw new NotFoundException({ code: 'ENFORCEMENT_CASE_NOT_FOUND', message: '处置记录不存在' });
@@ -278,13 +293,15 @@ export class GovernanceService {
     if (listing.status === 'REMOVED') conflict('LISTING_ALREADY_REMOVED', '书目已被永久移除，不重复创建处置单', { latestStatus: listing.status });
     if (action === 'FORCE_DELIST' && listing.status === 'FORCE_DELISTED') conflict('LISTING_ALREADY_FORCE_DELISTED', '书目已被强制下架，不重复创建处置单', { latestStatus: listing.status });
     if (disallowed) conflict('LISTING_NOT_ELIGIBLE_FOR_FORCE_DELIST', '已售出书目不可强制下架，可按规则永久移除', { latestStatus: listing.status });
-    const activeReservation = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM reservations WHERE listing_id = ${listingId}::uuid AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED')
+    const activeReservation = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+      SELECT id, status::text AS status FROM reservations WHERE listing_id = ${listingId}::uuid AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED')
       ORDER BY id LIMIT 1 FOR UPDATE
     `;
     let cancelledReservationId: string | null = null;
+    let previousReservationStatus: string | null = null;
     if (activeReservation[0]) {
       cancelledReservationId = activeReservation[0].id;
+      previousReservationStatus = activeReservation[0].status;
       await tx.reservation.update({
         where: { id: cancelledReservationId },
         data: { status: 'CANCELLED', cancelledAt: now, cancelledBy: 'PLATFORM', cancelReason: '平台处置' },
@@ -294,6 +311,12 @@ export class GovernanceService {
       data: { listingId, caseType: action, status: 'ACTIVE', reasonCode: fields.reasonCode, reasonDetail: fields.reasonDetail, ruleBasis: fields.ruleBasis, evidenceRefs: fields.evidenceRefs as unknown as Prisma.InputJsonValue, previousListingStatus: listing.status, createdByAdminId: admin.id, createdAt: now },
       include: { listing: true },
     });
+    if (cancelledReservationId) {
+      await this.audit.record({
+        actorType: 'ADMIN', actorId: admin.id, action: 'RESERVATION_CANCELLED', targetType: 'RESERVATION', targetId: cancelledReservationId,
+        metadata: { previousStatus: previousReservationStatus, status: 'CANCELLED', cancelledBy: 'PLATFORM', cancelReason: '平台处置', caseId: c.id, listingId }, requestId: requestId ?? requestIdForAudit,
+      }, tx);
+    }
     const newStatus = action === 'FORCE_DELIST' ? 'FORCE_DELISTED' : 'REMOVED';
     await tx.listing.update({ where: { id: listingId }, data: { status: newStatus } });
     await this.audit.record({
@@ -306,12 +329,25 @@ export class GovernanceService {
   async enforceListing(listingId: string, action: 'FORCE_DELIST' | 'PERMANENT_REMOVE', admin: AdminUser, dto: EnforcementFieldsDto, rawKey: string | undefined, requestId?: string) {
     const key = this.requireIdempotencyKey(rawKey);
     const fields = this.validateEnforcementFields(dto);
-    const requestHash = hash({ listingId, action, ...fields });
+    const reportId = dto.reportId;
+    const requestHash = hash({ listingId, action, ...fields, reportId: reportId ?? null });
     const scope = 'admin.enforcement';
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${admin.id}:${scope}:${key}`}))`;
       const replay = await this.idempotencyReplay(tx, admin.id, scope, key, requestHash, await this.dbNow(tx));
       if (replay) return replay as { data: ReturnType<GovernanceService['caseView']> };
+      if (reportId) {
+        const reportRows = await tx.$queryRaw<Array<{ status: string; targetType: string; targetId: string }>>`
+          SELECT status::text AS status, target_type::text AS "targetType", target_id AS "targetId" FROM reports WHERE id = ${reportId}::uuid FOR UPDATE
+        `;
+        const report = reportRows[0];
+        if (!report || report.targetType !== 'LISTING' || report.targetId !== listingId) {
+          throw new NotFoundException({ code: 'REPORT_TARGET_NOT_FOUND', message: '举报不存在或与书目不匹配' });
+        }
+        if (!['OPEN', 'IN_REVIEW'].includes(report.status)) {
+          conflict('INVALID_STATE_TRANSITION', '举报已被处理，不能基于过期举报执行处置', { latestStatus: report.status });
+        }
+      }
       const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM listings WHERE id = ${listingId}::uuid FOR UPDATE`;
       if (!locked[0]) throw new NotFoundException({ code: 'LISTING_NOT_FOUND', message: '书目不存在' });
       const result = await this.enforceListingInTx(tx, listingId, action, admin, fields, requestId);
@@ -325,6 +361,7 @@ export class GovernanceService {
   }
 
   async banUser(userId: string, admin: AdminUser, dto: EnforcementFieldsDto, requestId?: string) {
+    if (dto.reportId !== undefined) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: '封禁请求不接受 reportId' });
     const fields = this.validateEnforcementFields(dto);
     return this.prisma.$transaction(async (tx) => {
       const lockedUsers = await tx.$queryRaw<Array<{ id: string; status: string; nickname: string }>>`
@@ -369,27 +406,44 @@ export class GovernanceService {
   async adminReports(query: AdminReportQueryDto) {
     const page = await this.paginate(this.prisma, 'report', { ...(query.status ? { status: query.status } : {}), ...(query.scanStatus ? { scanStatus: query.scanStatus } : {}) }, query);
     const total = await this.prisma.report.count({ where: { ...(query.status ? { status: query.status } : {}), ...(query.scanStatus ? { scanStatus: query.scanStatus } : {}) } });
-    const items = [];
-    for (const row of page.rows) {
-      const reporter = await this.prisma.user.findUnique({ where: { id: row.reporterId }, select: { id: true, nickname: true } });
+    return { data: { items: await this.adminReportViews(page.rows), nextCursor: page.nextCursor }, meta: { total } };
+  }
+
+  private async adminReportViews(
+    rows: Prisma.ReportGetPayload<Record<string, never>>[],
+    client: PrismaService | Prisma.TransactionClient = this.prisma,
+  ) {
+    const ids = (values: string[]) => [...new Set(values)];
+    const reporterIds = ids(rows.map((row) => row.reporterId));
+    const listingIds = ids(rows.filter((row) => row.targetType === 'LISTING' && UUID_RE.test(row.targetId)).map((row) => row.targetId));
+    const userIds = ids(rows.filter((row) => row.targetType === 'USER' && UUID_RE.test(row.targetId)).map((row) => row.targetId));
+    const messageIds = rows.filter((row) => row.targetType === 'MESSAGE' && /^\d{1,19}$/.test(row.targetId)).flatMap((row) => {
+      try { return [BigInt(row.targetId)]; } catch { return []; }
+    });
+    const [reporters, listings, users, entries] = await Promise.all([
+      reporterIds.length ? client.user.findMany({ where: { id: { in: reporterIds } }, select: { id: true, nickname: true } }) : Promise.resolve([]),
+      listingIds.length ? client.listing.findMany({ where: { id: { in: listingIds } }, select: { id: true, title: true, status: true, sellerId: true } }) : Promise.resolve([]),
+      userIds.length ? client.user.findMany({ where: { id: { in: userIds } }, select: { id: true, nickname: true, status: true } }) : Promise.resolve([]),
+      messageIds.length ? client.conversationEntry.findMany({ where: { id: { in: messageIds } }, select: { id: true, conversationId: true, actorUserId: true, kind: true, body: true, createdAt: true } }) : Promise.resolve([]),
+    ]);
+    const reporterMap = new Map(reporters.map((row) => [row.id, row]));
+    const listingMap = new Map(listings.map((row) => [row.id, row]));
+    const userMap = new Map(users.map((row) => [row.id, row]));
+    const entryMap = new Map(entries.map((row) => [row.id.toString(), row]));
+    return rows.map((row) => {
+      const reporter = reporterMap.get(row.reporterId) ?? null;
       let target: Record<string, unknown>;
       if (row.targetType === 'LISTING') {
-        const listing = UUID_RE.test(row.targetId) ? await this.prisma.listing.findUnique({ where: { id: row.targetId }, select: { id: true, title: true, status: true, sellerId: true } }) : null;
-        target = { type: 'LISTING', id: row.targetId, listing };
+        target = { type: 'LISTING', id: row.targetId, listing: listingMap.get(row.targetId) ?? null };
       } else if (row.targetType === 'USER') {
-        const user = UUID_RE.test(row.targetId) ? await this.prisma.user.findUnique({ where: { id: row.targetId }, select: { id: true, nickname: true, status: true } }) : null;
-        target = { type: 'USER', id: row.targetId, user };
+        target = { type: 'USER', id: row.targetId, user: userMap.get(row.targetId) ?? null };
       } else {
-        let message = null;
-        try {
-          const entry = /^\d{1,19}$/.test(row.targetId) ? await this.prisma.conversationEntry.findUnique({ where: { id: BigInt(row.targetId) }, select: { id: true, conversationId: true, actorUserId: true, kind: true, body: true, createdAt: true } }) : null;
-          if (entry) message = { id: entry.id.toString(), conversationId: entry.conversationId, actorUserId: entry.actorUserId, kind: entry.kind, body: entry.body, createdAt: entry.createdAt.toISOString() };
-        } catch { message = null; }
+        const entry = entryMap.get(row.targetId);
+        const message = entry ? { id: entry.id.toString(), conversationId: entry.conversationId, actorUserId: entry.actorUserId, kind: entry.kind, body: entry.body, createdAt: entry.createdAt.toISOString() } : null;
         target = { type: 'MESSAGE', id: row.targetId, message };
       }
-      items.push({ ...this.reportView(row), reporter, handledByAdminId: row.handledByAdminId, target, needsPriorityReview: row.scanStatus === 'FLAGGED' });
-    }
-    return { data: { items, nextCursor: page.nextCursor }, meta: { total } };
+      return { ...this.reportView(row), reporter, handledByAdminId: row.handledByAdminId, target, needsPriorityReview: row.scanStatus === 'FLAGGED' };
+    });
   }
 
   async resolveReport(id: string, admin: AdminUser, dto: ResolveReportDto, requestId?: string) {
@@ -403,7 +457,8 @@ export class GovernanceService {
       const now = await this.dbNow(tx);
       const updated = await tx.report.update({ where: { id }, data: { status: dto.status, handledByAdminId: admin.id, resolutionNote: note, handledAt: now } });
       await this.audit.record({ actorType: 'ADMIN', actorId: admin.id, action: dto.status === 'RESOLVED' ? 'REPORT_RESOLVED' : 'REPORT_DISMISSED', targetType: 'REPORT', targetId: id, metadata: { status: dto.status }, requestId }, tx);
-      return { data: this.reportView(updated) };
+      const [view] = await this.adminReportViews([updated], tx);
+      return { data: view };
     });
   }
 
@@ -462,7 +517,10 @@ export class GovernanceService {
         sellerOpenid = sellers[0]?.openid ?? '';
       }
       await tx.$queryRaw`SELECT id FROM listings WHERE id = ${listingId}::uuid FOR UPDATE`;
-      await tx.$queryRaw`SELECT id FROM enforcement_cases WHERE id = ${pre.caseId}::uuid FOR UPDATE`;
+      // Lock every active case of this listing in stable order before reading/revoking coverage.
+      const lockedCases = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM enforcement_cases WHERE listing_id = ${listingId}::uuid AND status = 'ACTIVE' ORDER BY id FOR UPDATE
+      `;
       await tx.$queryRaw`SELECT id FROM appeals WHERE id = ${id}::uuid FOR UPDATE`;
       const appeal = await tx.appeal.findUniqueOrThrow({ where: { id } });
       const c = await tx.enforcementCase.findUniqueOrThrow({ where: { id: pre.caseId }, include: { listing: true } });
@@ -483,8 +541,19 @@ export class GovernanceService {
       if (otherActive && c.caseType !== 'PERMANENT_REMOVE') {
         conflict('LISTING_HAS_OTHER_ACTIVE_ENFORCEMENT', '该书目仍有其他生效处置，不能通过旧处置单申诉恢复', { caseId: otherActive.id });
       }
-      const coveredCases = await tx.enforcementCase.findMany({ where: { listingId, status: 'ACTIVE' }, select: { id: true } });
+      const coveredCases = lockedCases;
+      const pendingOther = await tx.appeal.findFirst({
+        where: { caseId: { in: coveredCases.map((row) => row.id) }, id: { not: id }, status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } },
+        select: { id: true, caseId: true }, orderBy: { createdAt: 'asc' },
+      });
+      if (pendingOther) {
+        conflict('OTHER_PENDING_APPEALS_EXIST', '该书目另有未决申诉，请先处理后再接受本申诉', { appealId: pendingOther.id, caseId: pendingOther.caseId });
+      }
       if (restore === 'ON_SALE') {
+        const completed = await tx.reservation.findFirst({ where: { listingId, status: 'COMPLETED' }, select: { id: true } });
+        if (completed || c.listing.status === 'SOLD') {
+          throw new UnprocessableEntityException({ code: 'SOLD_LISTING_CANNOT_RESTORE_ON_SALE', message: '该预约已完成成交，不能恢复在售；仅可恢复为强制下架' });
+        }
         try {
           const result = await withProviderTimeout(this.contentSecurity.checkText({ scene: 'listing_restore', openid: sellerOpenid, text: [c.listing.title, c.listing.author, c.listing.conditionNote].join('\n') }));
           if (result && typeof result === 'object' && result.flagged) {
@@ -505,7 +574,7 @@ export class GovernanceService {
         });
         rectificationCaseId = rectification.id;
       }
-      await this.audit.record({ actorType: 'ADMIN', actorId: admin.id, action: 'APPEAL_ACCEPTED', targetType: 'APPEAL', targetId: id, metadata: { caseId: c.id, listingId, resultingStatus: restore, revokedCaseIds: coveredCases.map((row) => row.id), rectificationCaseId }, requestId }, tx);
+      await this.audit.record({ actorType: 'ADMIN', actorId: admin.id, action: 'APPEAL_ACCEPTED', targetType: 'APPEAL', targetId: id, metadata: { appealId: id, caseId: c.id, listingId, resultingStatus: restore, revokedCaseIds: coveredCases.map((row) => row.id), rectificationCaseId }, requestId }, tx);
       return { row: updated } as const;
     }, { timeout: 15_000, maxWait: 10_000 });
     if ('conflict' in outcome) conflict('INVALID_STATE_TRANSITION', '该申诉已处理或处置单已撤销', { latestStatus: outcome.latestStatus, caseStatus: outcome.caseStatus });
