@@ -1,8 +1,10 @@
 # 运营后台 · 准入配置与治理工作台
 
-仅限本校授权运营人员使用的内部 Web。管理员登录/登出/会话恢复、认证审核、邀请码管理、预约地点与预约设置保持；举报队列/详情与纯文本原文、处置（强制下架/永久移除按角色）、申诉复核（运营人员驳回；超级管理员接受并恢复在售/强制下架）、账号封禁/解封（仅超级管理员）与只读审计日志均接入真实后端。**当前 M4B 运营后台自动化与真实代理联调通过，产品负责人人工验收未完成；**现行页面、权限、业务域目标与 Phase 2 待合同范围统一见[运营后台产品基线与信息架构](../../docs/design/运营后台产品基线与信息架构.md)。
+仅限本校授权运营人员使用的内部 Web。管理员登录/登出/会话恢复、认证审核、邀请码管理、预约地点与预约设置保持；举报队列/详情与纯文本原文、处置（强制下架/永久移除按角色）、申诉复核（运营人员驳回；超级管理员接受并恢复在售/强制下架）、账号封禁/解封（仅超级管理员）与只读审计日志均接入真实后端。**当前 M4B 运营后台自动化与真实代理联调通过，产品负责人人工验收未完成；Phase 2 扩展（运营总览、书目/用户/预约只读查询、账号治理用户搜索、审计扩展筛选与 CSV 导出）已按合同 v1.0 完成前后端实现与自动化检查，真实浏览器/代理 live 联调与人工验收未完成。**现行页面、权限、业务域目标与 Phase 2 范围统一见[运营后台产品基线与信息架构](../../docs/design/运营后台产品基线与信息架构.md)，接口细节见[Phase 2 API 合同](../../docs/design/运营后台-Phase2-API合同.md)。
 
 Phase 1 已完成体验与测试加固：菜单按业务域分组并移除里程碑/演示文案；筛选、已加载页数与详情 ID 写入 hash URL；列表/配置请求收敛到统一 hook 与加载/空/错误态，全局 ErrorBoundary 兜底；高危操作补齐二次确认；审计客户端不再伪造 total；路由级懒加载并拆分 React vendor（构建无 chunk 告警）；后端管理员登录增加 IP 级限流；新增 jsdom 组件测试与真实浏览器冒烟并接入 CI。
+
+Phase 2 已按合同 v1.0 接入：新增运营总览（`#/overview`）、用户管理（`#/users`）、书目管理（`#/listings`）、预约查询（`#/reservations`）4 页；账号治理页支持只读搜索用户、设为目标与 `?id=` 深链摘要；审计日志支持操作者/动作/关键词/日期筛选与 CSV 导出（确认弹窗、≤31 自然日、错误码映射）；认证审核/邀请码/预约地点改用 keyset 游标分页并显示 `meta.total` 与「加载更多」。菜单分组为：总览 / 用户与准入 / 内容与交易 / 风险与治理 / 审计。
 
 ## 本地运行
 
@@ -34,23 +36,31 @@ pnpm dev
 
 Hash 路径后支持 `?query`，保持 `#/` 与 base `/admin/`。URL 只保存枚举筛选、已加载游标页数 `pages`（1–20）与 UUID `id`，不保存举报/申诉原文、昵称、token 等敏感数据；非法枚举回退默认值，非法 UUID 忽略。
 
-- 举报：`#/reports?status=OPEN&scanStatus=ALL&pages=2&id=<uuid>`；申诉：`#/appeals?status=SUBMITTED&scanStatus=ALL&pages=2&id=<uuid>`；审计：`#/audit?targetType=REPORT&pages=2`；认证：`#/verifications?status=PENDING`。
+- 举报：`#/reports?status=OPEN&scanStatus=ALL&pages=2&id=<uuid>`；申诉：`#/appeals?status=SUBMITTED&scanStatus=ALL&pages=2&id=<uuid>`；认证：`#/verifications?status=PENDING&pages=2`；邀请码/地点：`?pages=2`。
+- 运营总览：`#/overview?range=7|30|90`（默认 7 天，按上海自然日计算 `from/to`）。
+- 用户管理：`#/users?q=&status=&verification=&pages=2&id=<uuid>`；书目管理：`#/listings?q=&status=&category=&sellerId=<uuid>&from=YYYY-MM-DD&to=YYYY-MM-DD&pages=2&id=<uuid>`；预约查询：`#/reservations?status=&listingId=&buyerId=&sellerId=&from=&to=&slotDate=&pages=2&id=<uuid>`。非 UUID 的 `sellerId/listingId/buyerId/sellerId` 会被忽略且不应用该筛选。
+- 审计：`#/audit?targetType=REPORT&actorType=ADMIN&actorId=<uuid>&action=USER_BANNED&keyword=&from=&to=&pages=2`；导出使用当前筛选，`from/to` 缺省最近 7 天，跨度 >31 自然日在确认前拦截，命中 >5000 行由后端 422 `EXPORT_ROW_LIMIT_EXCEEDED` 提示缩小范围。
 - 加载更多会追加真实下一页并以 `pages` 替换当前历史项，刷新/分享恢复前 N 个游标页；筛选变化重置 `pages=1` 并关闭详情。`pages` 仅是已加载页数，不是后端页码。
-- 账号治理：`#/enforcement?id=<uuid>&source=report-user|report-seller|appeal|manual`。昵称/当时状态只在同标签页 `history.state` 中作为摘要提示，不写 URL；刷新同标签可保留，直接分享到新标签或状态变化后只确认 UUID，最新状态以服务端响应/审计为准，待 Phase 2 用户查询接入。
+- 账号治理：`#/enforcement?id=<uuid>&source=report-user|report-seller|appeal|search|manual`。`?id=` 存在时调用 `GET /admin/users/:id` 读取服务端最新摘要（昵称、脱敏学号、账号状态、封禁时间/原因与统计）；昵称/状态摘要仍不写 URL。页面内可按昵称/脱敏学号/完整 UUID 只读搜索并「设为目标」（最多 10 条）。
 - 举报/申诉 `id` 从当前筛选与已加载的真实列表结果中匹配打开详情；不在当前结果时显示可恢复提示，不伪造详情、不新增按 ID 查询接口。
+- 用户/书目/预约详情只读展示服务端数据；书目详情内处置/预约/举报为最近 20 条并明确标注，不新增编辑、删除、主动处置或预约状态修改入口。
 
 | Hash 路由 | 页面 | 真实接口 |
 |---|---|---|
 | `#/login` | 管理员登录 + M1 `/health/ready` 检查 | `POST /api/v1/admin/auth/login`、`GET /health/ready` |
 | 全局 | 会话恢复/退出 | `GET /api/v1/admin/auth/me`、`POST /api/v1/admin/auth/logout` |
-| `#/verifications` | 认证审核：状态筛选、通过、填写原因驳回 | `GET /api/v1/admin/verifications?status=`、`POST …/:id/approve`、`POST …/:id/reject` |
-| `#/invite-codes` | 邀请码创建/列表/启停（仅 SUPER_ADMIN） | `GET/POST /api/v1/admin/invite-codes`、`PATCH …/:id` |
-| `#/locations` | 地点列表、新建、编辑、启停、排序 | `GET/POST /api/v1/admin/locations`、`PATCH …/:id` |
+| `#/overview` | 运营总览：实时快照指标、待办队列（跳认证/举报/申诉）、按日趋势（7/30/90 天） | `GET /api/v1/admin/overview?from=&to=` |
+| `#/users` | 用户管理：昵称/脱敏学号/用户 ID 搜索、状态/认证/日期筛选、只读详情（不含认证说明原文） | `GET /api/v1/admin/users`、`GET /api/v1/admin/users/:id` |
+| `#/listings` | 书目管理：仅书名搜索、状态/分类/卖家/日期筛选、只读详情（成色说明、实拍图、最近 20 条处置/预约/举报） | `GET /api/v1/admin/listings`、`GET /api/v1/admin/listings/:id` |
+| `#/reservations` | 预约查询：状态/书目/买家/卖家/创建日期/面交日期筛选、只读详情（地点快照、备注、取消/拒绝原因、脱敏学号） | `GET /api/v1/admin/reservations`、`GET /api/v1/admin/reservations/:id` |
+| `#/verifications` | 认证审核：状态筛选、keyset 分页（总数 + 加载更多）、通过、填写原因驳回 | `GET /api/v1/admin/verifications?status=&cursor=&limit=`、`POST …/:id/approve`、`POST …/:id/reject` |
+| `#/invite-codes` | 邀请码创建/列表/启停（仅 SUPER_ADMIN；keyset 分页） | `GET/POST /api/v1/admin/invite-codes`、`PATCH …/:id` |
+| `#/locations` | 地点列表（keyset 分页）、新建、编辑、启停、排序 | `GET/POST /api/v1/admin/locations`、`PATCH …/:id` |
 | `#/booking` | 预约参数读取/校验/保存 | `GET/PATCH /api/v1/admin/settings/booking` |
 | `#/reports` | 举报队列/详情：状态与 scanStatus 筛选、FLAGGED 优先标记、纯文本原文/目标公开摘要、处理结论、按角色强制下架/永久移除并归档 | `GET /api/v1/admin/reports`、`POST …/reports/:id/resolve`、`POST …/listings/:id/force-delist\|permanently-remove`（UUID `Idempotency-Key`） |
 | `#/appeals` | 申诉列表/详情与处置依据/证据文本；OPERATOR 驳回，SUPER_ADMIN 接受并恢复；FLAGGED 仅优先复核 | `GET /api/v1/admin/appeals`、`POST …/appeals/:id/decide` |
-| `#/enforcement` | 账号治理（仅 SUPER_ADMIN；OPERATOR 直达 403 不发请求）：从举报目标/申诉人摘要或手动 UUID 进入，封禁必填原因/依据/引用，解封二次确认且不恢复书目 | `POST /api/v1/admin/users/:id/ban`、`POST …/users/:id/unban` |
-| `#/audit` | 只读审计：targetType/游标分页，显示时间、actor/action、target、requestId、metadata 纯文本摘要；无编辑/删除/导出 | `GET /api/v1/admin/audit-logs?targetType=&cursor=&limit=` |
+| `#/enforcement` | 账号治理（仅 SUPER_ADMIN；OPERATOR 直达 403 不发请求）：页内搜索用户并设为目标、`?id=` 深链读取服务端摘要，封禁必填原因/依据/引用，解封二次确认且不恢复书目 | `GET /api/v1/admin/users?q=`、`GET /api/v1/admin/users/:id`、`POST /api/v1/admin/users/:id/ban`、`POST …/users/:id/unban` |
+| `#/audit` | 只读审计：目标/操作者/动作/关键词/日期筛选、游标加载更多、CSV 导出（确认弹窗 + 留痕说明）；无编辑/删除 | `GET /api/v1/admin/audit-logs?...`、`GET /api/v1/admin/audit-logs/export?...` |
 
 ## 检查与测试
 
@@ -62,7 +72,7 @@ pnpm test
 pnpm build
 ```
 
-- Vitest 单元与组件测试（`src/**/*.test.ts|tsx`）覆盖同源 API 客户端/错误码/requestId、契约分页映射（审计无 total、举报/申诉缺 total 报错而非伪造）、表单校验、hash/query/history 状态、角色可见性、请求竞态、ErrorBoundary、加载/空/错误态、AuthProvider 会话失效、登录页、举报/申诉/账号治理/预约设置/邀请码/地点/认证审核交互和高危确认取消/提交。jsdom 测试使用 Testing Library 与受控 API 替身验证 UI 逻辑，不冒充真实联调；普通 `pnpm test` 继续跳过 3 个可选 live 文件。
+- Vitest 单元与组件测试（`src/**/*.test.ts|tsx`）覆盖同源 API 客户端/错误码/requestId、契约分页映射（审计无 total、列表 `meta.total` 缺失报错而非伪造）、表单校验、hash/query/history 状态、角色可见性、请求竞态、ErrorBoundary、加载/空/错误态、AuthProvider 会话失效、登录页、举报/申诉/账号治理/预约设置/邀请码/地点/认证审核交互、运营总览/用户管理/书目管理/预约查询、审计扩展筛选与 CSV 导出确认/区间拦截/错误映射，以及高危确认取消/提交。jsdom 测试使用 Testing Library 与受控 API 替身验证 UI 逻辑，不冒充真实联调；普通 `pnpm test` 继续跳过 3 个可选 live 文件。Phase 2 本轮实测：27 个测试文件、**62 项通过 / 3 项 live 跳过**，`pnpm build` 无 chunk 告警（最大 JS 417.32 kB，gzip 140.22 kB）。
 - **M4B 真实代理全流程（可选）**：保持当前 M4B 后端与 `pnpm dev --host 127.0.0.1 --port 5173` 运行，在当前 PowerShell 设置 `LIVE_M4B=1`、`LIVE_ADMIN_PASSWORD`、`LIVE_OPERATOR_PASSWORD`（仅本地 seed 演示口令，不写入仓库；可用 `LIVE_INVITE_CODE` 覆盖默认邀请码），运行 `pnpm exec vitest run src/services/live-m4b-proxy.test.ts`。实际经 Vite 同源 `/api` 代理与 HttpOnly Cookie 验证：学生真实举报（`Idempotency-Key` 重放/冲突/未决防重/HTML+链接按纯文本）→ 角色权限 → OPERATOR 强制下架但不能永久移除/封禁/解封/接受恢复 → SUPER 永久移除并归档 → 学生只读记录/跨用户404/提交申诉（重复409、申诉期间仍隐藏）→ OPERATOR 驳回且处置维持 → 再次申诉 → SUPER 接受恢复在售 → SUPER 封禁级联下架/幂等/封禁用户可读且可申诉但不能新举报 → 解封不恢复书目/幂等 → 审计 targetType/requestId/非法游标400 → 退出。**残留数据**：每次创建一次性认证学生、两条 `M4B联调 ...` 测试书目、举报/申诉/处置/封禁解封审计；无删除接口，主书目最后被强制下架、第二条运营强制下架，均不在公开列表，留在本地开发库；失败重试可能额外留下一次性用户/测试书。
 - **M2 真实代理回归（可选）**：设置 `LIVE_ADMIN=1` 与两个管理员口令后运行 `pnpm exec vitest run src/services/live-proxy.test.ts`，经同一 Vite 代理验证 Cookie、认证列表、邀请码、地点、预约设置恢复与 OPERATOR RBAC；会留下临时停用邀请码/地点/审计记录，无删除接口。
 - **审核通过/驳回真实成功路径**：默认 Compose 是 `CAMPUS_VERIFIER_DRIVER=invite`，无法创建 `PENDING` 人工申请。验收时按用户授权短暂用同一后端镜像、`CAMPUS_VERIFIER_DRIVER=manual` 环境变量启动临时实例，由 `src/services/live-manual.test.ts` 经真实 Vite 代理提交两条文字认证并验证通过/驳回及学生侧状态；结束后移除临时实例并恢复默认主 API。该可选用例仅设置 `LIVE_MANUAL=1`、`LIVE_ADMIN_PASSWORD` 时运行，不属于普通单测。
@@ -109,6 +119,8 @@ pnpm test:e2e
 
 **M4B 治理增补**：① `admin` 登录后逐个打开“举报与处置 / 申诉复核 / 账号治理 / 审计日志”，无“后续开放”占位；`operator` 登录应看不到“账号治理”，直达 `#/enforcement` 只显示 403 且 Network 无 ban/unban 请求。② 学生举报书目/用户/消息后，后台“举报与处置”按待处理/FLAGGED 筛选找到记录，核对公开摘要、举报人昵称/ID、原因说明与消息原文为纯文本（含 `<script>`/链接字样不执行、不可点，无附件上传/富文本），显示举报ID/时间；FLAGGED 只提示优先复核。③ `operator` 处理 LISTING 举报只见“强制下架”，不显示永久移除；填写结论 1–500 字、原因类别、具体原因 1–1000 字、规则依据 1–500 字、可选逐行文本引用，二次确认后执行；成功刷新权威队列，学生“我的发布”只读可见类型/原因/依据/时间/引用/申诉入口，公开页不可见、既有预约变“已取消（平台处置）”、聊天只读。直调永久移除应 403 `FORBIDDEN`。④ `admin` 永久移除/归档；卖家只读记录提交申诉，反馈受理编号/异步扫描/处置继续生效；重复提交提示已有未决，书目仍不可见。⑤ `operator` 在“申诉复核”查看申诉、处置原因/依据/证据与扫描标记，填写 1–500 字说明驳回；只有“驳回”，直调接受应 403。学生原记录显示“已驳回”及说明，仍生效且可再次申诉。⑥ `admin` 接受新申诉，在确认弹窗选择恢复 `ON_SALE` 或 `FORCE_DELISTED` 并填写说明；422/503（内容安全/卖家封禁等）保留错误码/requestId 并刷新权威状态；成功后处置单已撤销/恢复结果、学生记录/公开书目按结果更新并留审计。⑦ 从举报目标/申诉人摘要进入“账号治理”带入当前状态；`admin` 封禁必填原因/依据/引用并确认，响应后状态 BANNED，关联书目 FORCE_DELISTED、预约取消、会话只读；重复封禁幂等；被封学生仍可只读与提交本人申诉，但发布/留言/预约/处理预约/新举报被拒；解封确认后 ACTIVE，书目不自动恢复；429/503/401 按码处理，Cookie 过期回登录清内存态。⑧ “审计日志”只读分页/加载更多与 targetType 筛选，显示 requestId、actor/action/target/metadata 纯文本摘要，无编辑删除；错误保留 requestId。⑨ 回归认证审核/邀请码/地点/预约设置与 M4A/M3 学生预约/搜索/聊天。**合同限制**：无管理员用户搜索/查询接口，封禁/解封响应不含 `bannedAt`；账号治理从举报目标/申诉人摘要或已知 UUID 进入，状态取自来源摘要/操作响应，封禁时间到审计日志看 `USER_BANNED.createdAt`，未自造接口或伪造状态时间。
 
+**Phase 2 扩展验收要点**：① 菜单出现“总览 / 用户与准入 / 内容与交易 / 风险与治理 / 审计”五组，`operator` 看不到邀请码与账号治理。② 运营总览默认最近 7 天，切 30/90 天写入 `range` 且数字与数据库一致，待办卡可跳认证/举报/申诉筛选页。③ 用户管理可按昵称/脱敏学号/完整 UUID 搜索、按状态与认证筛选、加载更多写入 `pages`；详情不出现认证说明原文、openid、哈希；SUPER_ADMIN 可跳账号治理。④ 书目管理仅按书名搜索，按状态/分类/卖家/日期筛选；详情显示成色说明、实拍图与“仅显示最近 20 条”的处置/预约/举报表，无处置按钮，跳举报与处置/申诉复核。⑤ 预约查询按状态/书目/买家/卖家/创建日期/面交日期筛选；详情显示地点快照、备注、取消/拒绝原因与脱敏学号，无修改/取消入口。⑥ 账号治理可按昵称/脱敏学号/UUID 搜索并设为目标，`?id=` 深链刷新后从服务端恢复摘要；封禁/解封确认与 RBAC 不变。⑦ 审计日志按操作者类型/ID、动作、关键词、日期筛选（URL 可刷新分享）；点“导出 CSV”先弹确认（说明区间/上限/留痕），成功下载 `audit-logs-<from>_<to>.csv` 并提示已记 `AUDIT_LOG_EXPORTED`；>31 天在确认前拦截，>5000 行显示后端错误；导出后可在审计列表看到 `AUDIT_LOG_EXPORTED` 记录。⑧ 认证审核/邀请码/地点列表显示总数与“加载更多”，刷新保留已加载页数。
+
 1. 启动默认后端与 `pnpm dev`，打开 `http://localhost:5173/admin/`。登录页应显示“服务连通性检查”为“服务运行正常”，无联调/演示/M1/M2 文案。账号口令从对接说明读取；不要向聊天或截图外泄。
 2. 用 `admin` 登录，浏览器 Network 查看登录请求带 `x-requested-with`、响应 `Set-Cookie` 含 `HttpOnly; SameSite=Strict; Path=/api/v1/admin`；Application/DevTools 中 localStorage/sessionStorage 不应出现管理员 token。刷新页面仍留在后台（`/auth/me` 200）。
 3. “认证审核”：默认待审核可能为空（默认 invite 不产生 pending）；切到已通过可见邀请码自动认证记录。通过/驳回表单只在 `PENDING` 记录出现。要有真实待审核记录，用 `manual` driver 临时实例按上述方式验收。
@@ -120,9 +132,11 @@ pnpm test:e2e
 
 ## 已知限制
 
-- 已用真实 Edge（本地）与 CI 计划的 Chromium 覆盖四条浏览器关键路径；其他页面组合、响应式布局、视觉细节、键盘焦点/读屏体验及真实微信/第三方环境仍需按[运营后台 Phase 1 人工验收清单](../../docs/testing/运营后台-Phase1人工验收清单.md)人工确认；本地通过不代表远端 CI 已运行。
-- 认证审核列表/邀请码/地点/设置无分页（后端最多返回 200 条/全量）；错误、空态、加载态分别呈现。
-- Vite 已按路由懒加载页面并按 React vendor 分包；本地构建最大共享 chunk 约 414 kB，已恢复 Vite 默认 500 kB 警告阈值且无告警。后续引入页面/依赖需继续守住该阈值，不通过调高阈值掩盖。
-- 详情深链边界：举报/申诉只从当前筛选与已加载页结果定位；账号治理 URL 只保留 UUID 与来源，不保留昵称/状态摘要，刷新同标签可借 `history.state` 恢复摘要，新标签/分享仅确认 UUID；均不新增后端接口，待 Phase 2 查询合同接入。
+- 已用真实 Edge（本地）与 CI 计划的 Chromium 覆盖四条浏览器关键路径；其他页面组合、响应式布局、视觉细节、键盘焦点/读屏体验及真实微信/第三方环境仍需按[运营后台 Phase 1 人工验收清单](../../docs/testing/运营后台-Phase1人工验收清单.md)人工确认；本地通过不代表远端 CI 已运行。Phase 2 新增页面/改造的真实浏览器与 live 代理联调本轮未重跑，验收清单待补。
+- 认证审核/邀请码/预约地点已改为服务端 keyset 分页（默认 20/最大 50，显示 `meta.total` 与「加载更多」，URL `pages` 恢复前 N 页）；预约设置为单对象。错误、空态、加载态分别呈现。
+- 运营总览为全量实时快照 + 按上海自然日趋势，不缓存、不 mock；因书目无成交时间字段，不提供按日成交趋势。用户/书目/预约详情为只读，不提供编辑、删除、主动处置或预约状态修改；书目详情内处置/预约/举报仅返回最近 20 条并标注。列表/详情/总览不写审计，仅审计导出写 `AUDIT_LOG_EXPORTED`。
+- 审计导出为同步 CSV（UTF-8 BOM、CRLF、公式注入中和），`from/to` 必填且 ≤31 自然日、命中 ≤5000 行；超出由后端 422 提示缩小范围，不静默截断；不提供 JSON/XLSX、异步导出或全文搜索。
+- Vite 已按路由懒加载页面并按 React vendor 分包；Phase 2 构建最大 JS 约 417 kB（gzip 140 kB），保持 Vite 默认 500 kB 警告阈值且无告警。后续引入页面/依赖需继续守住该阈值，不通过调高阈值掩盖。
+- 详情深链边界：用户/书目/预约详情 `?id=` 直接调用服务端详情接口；举报/申诉仍只从当前筛选与已加载页结果定位（不新增按 ID 查询）；账号治理 `?id=` 读取服务端用户摘要，URL 不保留昵称/状态摘要。
 - 既有页面仍使用 Ant Design 6 已弃用的 `Alert.message`、`Space.direction`、`maskClosable` 等属性，开发/测试控制台会产生弃用提示（不影响本阶段功能与自动化结果），清理列入后续工程加固。
-- 合同未提供管理员用户搜索/查询或管理员处置单独立列表接口：账号治理从举报目标/申诉人摘要或已知 UUID 进入，处置单详情通过申诉关联 case 与操作响应展示；封禁时间需看审计 `USER_BANNED.createdAt`。审计只支持 targetType+游标，无操作者/动作/时间筛选、全文搜索、导出或编辑删除；不做附件上传/外部链接抓取/大屏报表。
+- 管理员处置单仍无独立列表/详情路由（不在 Phase 2 确认清单），处置单详情通过申诉关联 case、操作响应与书目/用户详情内最近 20 条处置记录展示；不做附件上传/外部链接抓取/大屏报表。

@@ -11,7 +11,7 @@ interface CursorListOptions<T, F extends CursorFilters> {
   pages: number;
   pageSize: number;
   getKey: (item: T) => string;
-  fetchPage: (params: F & { cursor?: string; limit: number }) => Promise<CursorPage<T>>;
+  fetchPage: (params: F & { cursor?: string; limit: number }) => Promise<CursorPage<T> & { total?: number }>;
   onSessionError: (error: unknown) => boolean;
   loadErrorMessage: string;
   loadMoreErrorMessage: string;
@@ -20,6 +20,7 @@ interface CursorListOptions<T, F extends CursorFilters> {
 interface CursorListState<T> {
   items: T[];
   nextCursor: string | null;
+  total: number | null;
   loadedPages: number;
   loading: boolean;
   loadingMore: boolean;
@@ -69,6 +70,7 @@ export function useCursorList<T, F extends CursorFilters>({
   const [reloadKey, setReloadKey] = useState(0);
   const [items, setItems] = useState<T[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -128,6 +130,7 @@ export function useCursorList<T, F extends CursorFilters>({
       loadedPagesRef.current = 0;
       setItems([]);
       setCursor(null);
+      setTotal(null);
       setLoadingMore(false);
       setLoadedPages(0);
       setLoadMoreError('');
@@ -150,6 +153,9 @@ export function useCursorList<T, F extends CursorFilters>({
             return;
           }
           loaded = mergeUnique(loaded, page.items, getKeyRef.current);
+          if (typeof page.total === 'number') {
+            setTotal(page.total);
+          }
           cursor = page.nextCursor ?? undefined;
           currentLoaded += 1;
         }
@@ -177,6 +183,7 @@ export function useCursorList<T, F extends CursorFilters>({
           setLoadedPages(0);
           setItems([]);
           setCursor(null);
+          setTotal(null);
         }
         setLoadError(formatAdminError(error, loadErrorMessage));
       }
@@ -218,6 +225,9 @@ export function useCursorList<T, F extends CursorFilters>({
         return null;
       }
       setItems((previous) => mergeUnique(previous, page.items, getKeyRef.current));
+      if (typeof page.total === 'number') {
+        setTotal(page.total);
+      }
       setCursor(page.nextCursor ?? null);
       loadedPagesRef.current += 1;
       setLoadedPages(loadedPagesRef.current);
@@ -241,6 +251,7 @@ export function useCursorList<T, F extends CursorFilters>({
   return {
     items,
     nextCursor,
+    total,
     loadedPages,
     loading,
     loadingMore,

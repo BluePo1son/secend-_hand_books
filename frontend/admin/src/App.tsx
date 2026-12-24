@@ -12,6 +12,10 @@ import {
 import { AuthProvider, useAuth } from './state/AuthContext';
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then((module) => ({ default: module.LoginPage })));
+const OverviewPage = lazy(() => import('./pages/OverviewPage').then((module) => ({ default: module.OverviewPage })));
+const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })));
+const ListingsPage = lazy(() => import('./pages/ListingsPage').then((module) => ({ default: module.ListingsPage })));
+const ReservationsPage = lazy(() => import('./pages/ReservationsPage').then((module) => ({ default: module.ReservationsPage })));
 const VerificationsPage = lazy(() => import('./pages/VerificationsPage').then((module) => ({ default: module.VerificationsPage })));
 const InviteCodesPage = lazy(() => import('./pages/InviteCodesPage').then((module) => ({ default: module.InviteCodesPage })));
 const LocationsPage = lazy(() => import('./pages/LocationsPage').then((module) => ({ default: module.LocationsPage })));
@@ -47,12 +51,20 @@ function renderAuthenticatedRoute(
   query: RouteQuery,
 ): ReactNode {
   switch (route) {
+    case '/overview':
+      return <OverviewPage query={query} />;
+    case '/users':
+      return <UsersPage query={query} />;
+    case '/listings':
+      return <ListingsPage query={query} />;
+    case '/reservations':
+      return <ReservationsPage query={query} />;
     case '/verifications':
       return <VerificationsPage query={query} />;
     case '/invite-codes':
-      return canAccessRoute(route, role) ? <InviteCodesPage /> : <ForbiddenPage title="无权限访问邀请码管理" description="邀请码的创建、列表与启停仅超级管理员可见和操作。当前账号无权访问，本页不会请求邀请码接口。" />;
+      return canAccessRoute(route, role) ? <InviteCodesPage query={query} /> : <ForbiddenPage title="无权限访问邀请码管理" description="邀请码的创建、列表与启停仅超级管理员可见和操作。当前账号无权访问，本页不会请求邀请码接口。" />;
     case '/locations':
-      return <LocationsPage />;
+      return <LocationsPage query={query} />;
     case '/booking':
       return <BookingSettingsPage />;
     case '/reports':

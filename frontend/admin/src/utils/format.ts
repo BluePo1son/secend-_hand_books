@@ -11,6 +11,7 @@ const METHOD_LABELS: Record<VerificationMethod, string> = {
   INVITE: '邀请码',
   MANUAL: '文字说明',
   FAKE: '开发模拟',
+  ROSTER: '学号名册',
 };
 
 const ROLE_LABELS: Record<AdminRole, string> = {

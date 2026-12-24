@@ -127,20 +127,27 @@ describe('admin same-origin API client', () => {
     });
   });
 
-  it('uses query parameters for verification status filters', async () => {
+  it('uses query parameters for verification status filters and returns meta.total', async () => {
     const fetchImpl = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>(
-      async () => jsonResponse({ data: { items: [] } }),
+      async () =>
+        jsonResponse({ data: { items: [], nextCursor: 'cursor-1' }, meta: { total: 7 } }),
     );
     const api = createAdminApi({ baseUrl: '', fetchImpl });
 
-    await api.listVerifications('PENDING');
+    await expect(api.listVerifications('PENDING')).resolves.toEqual({
+      items: [],
+      nextCursor: 'cursor-1',
+      total: 7,
+    });
     await api.listVerifications();
     expect(fetchImpl.mock.calls[0][0]).toBe('/api/v1/admin/verifications?status=PENDING');
     expect(fetchImpl.mock.calls[1][0]).toBe('/api/v1/admin/verifications');
   });
 
   it('sends CSRF-protected writes for review, invite codes, locations and booking settings', async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse({ data: {} }));
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ data: { items: [], nextCursor: null }, meta: { total: 0 } }),
+    );
     const api = createAdminApi({ baseUrl: '', fetchImpl });
 
     await api.approveVerification('verification-1');
@@ -187,5 +194,118 @@ describe('admin same-origin API client', () => {
     await api.listInviteCodes();
     await api.listLocations();
     await api.getBookingSettings();
+  });
+
+  it('calls Phase 2 read-only query endpoints with filters and returns meta.total pages', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ data: { items: [], nextCursor: 'next-1' }, meta: { total: 3 } }),
+    );
+    const api = createAdminApi({ baseUrl: '', fetchImpl });
+
+    await api.getOverview({ from: '2026-12-18', to: '2026-12-24' });
+    await expect(
+      api.listAdminListings({
+        q: '数学',
+        status: 'ON_SALE',
+        category: 'TEXTBOOK',
+        sellerId: 'seller-1',
+        from: '2026-12-01',
+        to: '2026-12-24',
+        cursor: 'c1',
+        limit: 20,
+      }),
+    ).resolves.toEqual({ items: [], nextCursor: 'next-1', total: 3 });
+    await api.listAdminUsers({ q: '同学', status: 'BANNED', verification: 'VERIFIED', limit: 20 });
+    await api.listAdminReservations({
+      status: 'CONFIRMED',
+      listingId: 'l1',
+      buyerId: 'b1',
+      sellerId: 's1',
+      from: '2026-12-01',
+      to: '2026-12-24',
+      slotDate: '2026-12-24',
+      limit: 20,
+    });
+    await api.getAdminListing('listing-1');
+    await api.getAdminUser('user-1');
+    await api.getAdminReservation('reservation-1');
+    await api.listAuditLogs({
+      targetType: 'USER',
+      actorType: 'ADMIN',
+      actorId: 'admin-1',
+      action: 'USER_BANNED',
+      keyword: '诈骗',
+      from: '2026-12-01',
+      to: '2026-12-24',
+      cursor: '123',
+      limit: 20,
+    });
+
+    const calls = fetchImpl.mock.calls as unknown as Array<[string, RequestInit]>;
+    const urls = calls.map(([url]) => url);
+    expect(urls[0]).toBe('/api/v1/admin/overview?from=2026-12-18&to=2026-12-24');
+    expect(urls[1]).toBe(
+      `/api/v1/admin/listings?q=${encodeURIComponent('数学')}&status=ON_SALE&category=TEXTBOOK&sellerId=seller-1&from=2026-12-01&to=2026-12-24&cursor=c1&limit=20`,
+    );
+    expect(urls[2]).toBe(
+      `/api/v1/admin/users?q=${encodeURIComponent('同学')}&status=BANNED&verification=VERIFIED&limit=20`,
+    );
+    expect(urls[3]).toBe(
+      '/api/v1/admin/reservations?status=CONFIRMED&listingId=l1&buyerId=b1&sellerId=s1&from=2026-12-01&to=2026-12-24&slotDate=2026-12-24&limit=20',
+    );
+    expect(urls[4]).toBe('/api/v1/admin/listings/listing-1');
+    expect(urls[5]).toBe('/api/v1/admin/users/user-1');
+    expect(urls[6]).toBe('/api/v1/admin/reservations/reservation-1');
+    expect(urls[7]).toBe(
+      `/api/v1/admin/audit-logs?targetType=USER&actorType=ADMIN&actorId=admin-1&action=USER_BANNED&keyword=${encodeURIComponent('诈骗')}&from=2026-12-01&to=2026-12-24&cursor=123&limit=20`,
+    );
+    for (const [, init] of calls) {
+      expect(init.method).toBe('GET');
+      expect(init.credentials).toBe('include');
+      expect((init.headers as Record<string, string>)[ADMIN_CSRF_HEADER]).toBeUndefined();
+    }
+  });
+
+  it('downloads audit log exports as CSV blobs and maps export errors to ApiError', async () => {
+    const csv = '\uFEFFid,createdAt\r\n1,2026-12-24T00:00:00.000Z\r\n';
+    const fetchImpl = vi.fn(async () =>
+      new Response(csv, {
+        status: 200,
+        headers: {
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': 'attachment; filename="audit-logs-2026-12-18_2026-12-24.csv"',
+        },
+      }),
+    );
+    const api = createAdminApi({ baseUrl: '', fetchImpl });
+
+    const result = await api.exportAuditLogs({
+      from: '2026-12-18',
+      to: '2026-12-24',
+      targetType: 'USER',
+    });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/api/v1/admin/audit-logs/export?from=2026-12-18&to=2026-12-24&targetType=USER',
+      { method: 'GET', headers: { Accept: 'text/csv' }, credentials: 'include' },
+    );
+    expect(result.filename).toBe('audit-logs-2026-12-18_2026-12-24.csv');
+    expect(await result.blob.text()).toContain('id,createdAt');
+
+    const errorApi = createAdminApi({
+      baseUrl: '',
+      fetchImpl: vi.fn(async () =>
+        jsonResponse(
+          { error: { code: 'EXPORT_RANGE_REQUIRED', message: '缺少日期范围', requestId: 'req-export-1' } },
+          422,
+        ),
+      ),
+    });
+    await expect(
+      errorApi.exportAuditLogs({ from: '2026-12-18', to: '2026-12-24' }),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'EXPORT_RANGE_REQUIRED',
+      requestId: 'req-export-1',
+    });
   });
 });

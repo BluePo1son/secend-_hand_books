@@ -36,6 +36,11 @@ const MESSAGES: Record<string, string> = {
   CONTENT_SECURITY_UNAVAILABLE: '内容安全服务暂时不可用，请稍后重试',
   LISTING_HAS_OTHER_ACTIVE_ENFORCEMENT: '书目仍有其他生效处置，不能通过旧处置单恢复',
   USER_NOT_FOUND: '用户不存在，请核对来源用户 UUID',
+  RESERVATION_NOT_FOUND: '预约不存在，请核对预约 ID',
+  OVERVIEW_RANGE_TOO_LARGE: '总览统计区间最多 90 天，请缩小日期范围',
+  EXPORT_RANGE_REQUIRED: '导出必须同时指定起始与截止日期',
+  EXPORT_RANGE_TOO_LARGE: '导出区间最多 31 个自然日，请缩小日期范围',
+  EXPORT_ROW_LIMIT_EXCEEDED: '导出命中行数超过 5000 行上限，请缩小筛选范围后重试',
   INVALID_CURSOR: '分页游标无效，请重新加载第一页',
   ACCOUNT_BANNED: '账号已被封禁',
 };

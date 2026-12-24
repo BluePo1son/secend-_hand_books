@@ -14,7 +14,7 @@ import {
   type TableColumnsType,
 } from 'antd';
 import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState';
-import { useLatestResource } from '../hooks/useLatestResource';
+import { useCursorList } from '../hooks/useCursorList';
 import { navigate, type RouteQuery } from '../router';
 import { adminApi } from '../services/api';
 import type { VerificationItem, VerificationStatus } from '../services/types';
@@ -25,7 +25,7 @@ import {
   verificationMethodLabel,
   verificationStatusLabel,
 } from '../utils/format';
-import { parseEnumParam } from '../utils/query';
+import { parseEnumParam, parsePageCount } from '../utils/query';
 import { validateRejectReason } from '../utils/validation';
 
 const { Text, Paragraph } = Typography;
@@ -43,13 +43,23 @@ const STATUS_COLORS: Record<VerificationStatus, string> = {
 export function VerificationsPage({ query }: { query: RouteQuery }) {
   const { handleSessionError } = useAuth();
   const status = parseEnumParam<FilterStatus>(query, 'status', FILTER_STATUSES, 'PENDING');
-  const resource = useLatestResource<{ items: VerificationItem[] }>({
-    resourceKey: `verifications:${status}`,
-    load: () => adminApi.listVerifications(status === 'ALL' ? undefined : status),
+  const pages = parsePageCount(query);
+  const list = useCursorList<VerificationItem, Record<string, never>>({
+    filterKey: `verifications:${status}`,
+    filters: {},
+    pages,
+    pageSize: 20,
+    getKey: (item) => item.id,
+    fetchPage: ({ cursor, limit }) =>
+      adminApi.listVerifications(status === 'ALL' ? undefined : status, {
+        ...(cursor ? { cursor } : {}),
+        limit,
+      }),
     onSessionError: handleSessionError,
-    fallbackMessage: '认证审核列表加载失败，请稍后重试',
+    loadErrorMessage: '认证审核列表加载失败，请稍后重试',
+    loadMoreErrorMessage: '加载更多认证申请失败，请重试',
   });
-  const items = resource.data?.items ?? [];
+  const items = list.items;
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [actingId, setActingId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<VerificationItem | null>(null);
@@ -61,23 +71,34 @@ export function VerificationsPage({ query }: { query: RouteQuery }) {
     navigate('/verifications', { status: value });
   };
 
+  const loadMore = async () => {
+    const loaded = await list.loadMore();
+    if (loaded !== null) {
+      navigate(
+        '/verifications',
+        { status, pages: loaded > 1 ? String(loaded) : undefined },
+        { replace: true },
+      );
+    }
+  };
+
   const handleApprove = async (record: VerificationItem) => {
     if (actingId) {
       return;
     }
-    resource.invalidate();
+    list.invalidate();
     setActingId(record.id);
     setFeedback(null);
     try {
       await adminApi.approveVerification(record.id);
       setFeedback({ type: 'success', text: `已通过 ${record.user.nickname} 的认证申请` });
-      resource.refresh();
+      list.refresh();
     } catch (error) {
       if (handleSessionError(error)) {
         return;
       }
       setFeedback({ type: 'error', text: formatAdminError(error, '审核通过失败，请稍后重试') });
-      resource.refresh();
+      list.refresh();
     } finally {
       setActingId(null);
     }
@@ -107,7 +128,7 @@ export function VerificationsPage({ query }: { query: RouteQuery }) {
       setRejectError(validation.message);
       return;
     }
-    resource.invalidate();
+    list.invalidate();
     setActingId(rejectTarget.id);
     setRejectError('');
     try {
@@ -116,13 +137,13 @@ export function VerificationsPage({ query }: { query: RouteQuery }) {
       setRejectTarget(null);
       setRejectReason('');
       setFeedback({ type: 'success', text: `已驳回 ${nickname} 的认证申请` });
-      resource.refresh();
+      list.refresh();
     } catch (error) {
       if (handleSessionError(error)) {
         return;
       }
       setRejectError(formatAdminError(error, '驳回失败，请稍后重试'));
-      resource.refresh();
+      list.refresh();
     } finally {
       setActingId(null);
     }
@@ -245,11 +266,17 @@ export function VerificationsPage({ query }: { query: RouteQuery }) {
               ]}
               style={{ width: 128 }}
             />
-            <Button onClick={resource.refresh} loading={resource.loading}>
+            <Button onClick={list.refresh} loading={list.loading}>
               刷新列表
             </Button>
           </Space>
         </div>
+        <Paragraph className="overview-meta">
+          <Text type="secondary">
+            {list.total !== null ? `共 ${list.total} 条认证记录，` : ''}当前已加载 {items.length} 条；
+            排序：提交时间正序（最早提交在前）。
+          </Text>
+        </Paragraph>
       </Card>
 
       {feedback && (
@@ -261,8 +288,16 @@ export function VerificationsPage({ query }: { query: RouteQuery }) {
           onClose={() => setFeedback(null)}
         />
       )}
-      {resource.error && !resource.loading && (
-        <ErrorState title="认证列表加载失败" message={resource.error} onRetry={resource.refresh} />
+      {list.loadMoreError && (
+        <ErrorState
+          title="加载更多失败"
+          message={list.loadMoreError}
+          onRetry={() => void loadMore()}
+          retryText="重试加载更多"
+        />
+      )}
+      {list.loadError && !list.loading && (
+        <ErrorState title="认证列表加载失败" message={list.loadError} onRetry={list.refresh} />
       )}
 
       <Card className="page-card table-card">
@@ -270,13 +305,13 @@ export function VerificationsPage({ query }: { query: RouteQuery }) {
           rowKey="id"
           columns={columns}
           dataSource={items}
-          loading={resource.loading}
+          loading={list.loading}
           pagination={false}
           scroll={{ x: 1280 }}
           locale={{
-            emptyText: resource.loading ? (
+            emptyText: list.loading ? (
               <LoadingState description="正在加载认证申请…" />
-            ) : resource.error ? null : (
+            ) : list.loadError ? null : (
               <EmptyState
                 description={
                   status === 'PENDING'
@@ -287,7 +322,19 @@ export function VerificationsPage({ query }: { query: RouteQuery }) {
             ),
           }}
         />
+        {list.nextCursor && (
+          <div className="pagination-footer">
+            <Button
+              onClick={() => void loadMore()}
+              loading={list.loadingMore}
+              disabled={list.loadingMore || list.loading}
+            >
+              加载更多
+            </Button>
+          </div>
+        )}
       </Card>
+      {list.loadingMore && <Alert type="info" showIcon message="正在加载下一页认证申请…" />}
 
       <Modal
         open={Boolean(rejectTarget)}

@@ -19,19 +19,32 @@ import { useAuth } from '../state/AuthContext';
 import { formatAdminError } from '../utils/errors';
 import { validateLocationForm } from '../utils/validation';
 import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState';
-import { useLatestResource } from '../hooks/useLatestResource';
+import { useCursorList } from '../hooks/useCursorList';
+import { navigate, type RouteQuery } from '../router';
+import { parsePageCount } from '../utils/query';
 
-const { Text } = Typography;
+const { Paragraph, Text } = Typography;
 
-export function LocationsPage() {
+export function LocationsPage({ query = {} }: { query?: RouteQuery } = {}) {
   const { handleSessionError } = useAuth();
-  const resource = useLatestResource<{ items: LocationItem[] }>({
-    resourceKey: 'locations',
-    load: () => adminApi.listLocations(),
+  const pages = parsePageCount(query);
+  const list = useCursorList<LocationItem, Record<string, never>>({
+    filterKey: 'locations',
+    filters: {},
+    pages,
+    pageSize: 20,
+    getKey: (item) => item.id,
+    fetchPage: ({ cursor, limit }) =>
+      adminApi.listLocations({
+        ...(cursor ? { cursor } : {}),
+        limit,
+      }),
     onSessionError: handleSessionError,
-    fallbackMessage: '预约地点加载失败，请稍后重试',
+    loadErrorMessage: '预约地点加载失败，请稍后重试',
+    loadMoreErrorMessage: '加载更多预约地点失败，请重试',
   });
-  const items = resource.data?.items ?? [];
+  const [patched, setPatched] = useState<Record<string, LocationItem>>({});
+  const items = list.items.map((item) => patched[item.id] ?? item);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
@@ -43,6 +56,22 @@ export function LocationsPage() {
   const [sortOrder, setSortOrder] = useState<number | null>(0);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  const refreshList = () => {
+    setPatched({});
+    list.refresh();
+  };
+
+  const loadMore = async () => {
+    const loaded = await list.loadMore();
+    if (loaded !== null) {
+      navigate(
+        '/locations',
+        { pages: loaded > 1 ? String(loaded) : undefined },
+        { replace: true },
+      );
+    }
+  };
 
   const openCreate = () => {
     const nextSort = Math.min(
@@ -84,7 +113,7 @@ export function LocationsPage() {
     if (!validation.input) {
       return;
     }
-    resource.invalidate();
+    list.invalidate();
     setSaving(true);
     try {
       const saved = editing
@@ -96,7 +125,7 @@ export function LocationsPage() {
         type: 'success',
         text: `已${editing ? '更新' : '创建'}地点「${saved.name}」`,
       });
-      resource.refresh();
+      refreshList();
     } catch (error) {
       if (handleSessionError(error)) {
         return;
@@ -108,7 +137,7 @@ export function LocationsPage() {
         setModalOpen(false);
         setEditing(null);
         setFeedback({ type: 'error', text: message });
-        resource.refresh();
+        list.refresh();
       } else {
         setFormErrors({ form: message });
       }
@@ -121,15 +150,13 @@ export function LocationsPage() {
     if (actingId) {
       return;
     }
-    resource.invalidate();
+    list.invalidate();
     setActingId(record.id);
     setFeedback(null);
     try {
       const updated = await adminApi.updateLocation(record.id, { enabled: !record.enabled });
-      resource.invalidate();
-      resource.updateData((current) =>
-        current ? { items: current.items.map((item) => (item.id === updated.id ? updated : item)) } : current,
-      );
+      list.invalidate();
+      setPatched((current) => ({ ...current, [updated.id]: updated }));
       setFeedback({
         type: 'success',
         text: `已${updated.enabled ? '启用' : '停用'}地点「${updated.name}」${
@@ -144,7 +171,7 @@ export function LocationsPage() {
         type: 'error',
         text: formatAdminError(error, '地点状态更新失败，请稍后重试'),
       });
-      resource.refresh();
+      list.refresh();
     } finally {
       setActingId(null);
     }
@@ -236,11 +263,17 @@ export function LocationsPage() {
             <Button type="primary" onClick={openCreate}>
               新建地点
             </Button>
-            <Button onClick={resource.refresh} loading={resource.loading}>
+            <Button onClick={refreshList} loading={list.loading}>
               刷新列表
             </Button>
           </Space>
         </div>
+        <Paragraph className="overview-meta">
+          <Text type="secondary">
+            {list.total !== null ? `共 ${list.total} 个预约地点，` : ''}当前已加载 {items.length} 条；
+            排序：展示顺序升序。
+          </Text>
+        </Paragraph>
       </Card>
 
       {feedback && (
@@ -252,8 +285,16 @@ export function LocationsPage() {
           onClose={() => setFeedback(null)}
         />
       )}
-      {resource.error && (
-        <ErrorState title="预约地点加载失败" message={resource.error} onRetry={resource.refresh} />
+      {list.loadMoreError && (
+        <ErrorState
+          title="加载更多失败"
+          message={list.loadMoreError}
+          onRetry={() => void loadMore()}
+          retryText="重试加载更多"
+        />
+      )}
+      {list.loadError && !list.loading && (
+        <ErrorState title="预约地点加载失败" message={list.loadError} onRetry={list.refresh} />
       )}
 
       <Card className="page-card table-card">
@@ -261,18 +302,30 @@ export function LocationsPage() {
           rowKey="id"
           columns={columns}
           dataSource={items}
-          loading={resource.loading}
+          loading={list.loading}
           pagination={false}
           scroll={{ x: 760 }}
           locale={{
-            emptyText: resource.loading ? (
+            emptyText: list.loading ? (
               <LoadingState description="正在加载预约地点…" />
-            ) : resource.error ? null : (
+            ) : list.loadError ? null : (
               <EmptyState description="还没有预约地点，点击右上角新建" />
             ),
           }}
         />
+        {list.nextCursor && (
+          <div className="pagination-footer">
+            <Button
+              onClick={() => void loadMore()}
+              loading={list.loadingMore}
+              disabled={list.loadingMore || list.loading}
+            >
+              加载更多
+            </Button>
+          </div>
+        )}
       </Card>
+      {list.loadingMore && <Alert type="info" showIcon message="正在加载下一页预约地点…" />}
 
       <Modal
         open={modalOpen}

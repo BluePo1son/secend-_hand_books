@@ -3,8 +3,12 @@ import type { AdminRole } from './services/types';
 
 export type AdminRoute =
   | '/login'
+  | '/overview'
+  | '/users'
   | '/verifications'
   | '/invite-codes'
+  | '/listings'
+  | '/reservations'
   | '/locations'
   | '/booking'
   | '/reports'
@@ -14,8 +18,12 @@ export type AdminRoute =
 
 export const ADMIN_ROUTES: readonly AdminRoute[] = [
   '/login',
+  '/overview',
+  '/users',
   '/verifications',
   '/invite-codes',
+  '/listings',
+  '/reservations',
   '/locations',
   '/booking',
   '/reports',
@@ -24,11 +32,12 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   '/audit',
 ];
 
-export type NavGroup = 'access' | 'trading' | 'governance' | 'audit';
+export type NavGroup = 'overview' | 'users' | 'content' | 'governance' | 'audit';
 
 export const NAV_GROUPS: readonly { key: NavGroup; label: string }[] = [
-  { key: 'access', label: '准入与账号' },
-  { key: 'trading', label: '交易配置' },
+  { key: 'overview', label: '总览' },
+  { key: 'users', label: '用户与准入' },
+  { key: 'content', label: '内容与交易' },
   { key: 'governance', label: '风险与治理' },
   { key: 'audit', label: '审计' },
 ];
@@ -43,28 +52,59 @@ export interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   {
+    route: '/overview',
+    label: '运营总览',
+    group: 'overview',
+    description: '查看平台运行指标、待办与按日趋势',
+  },
+  {
+    route: '/users',
+    label: '用户管理',
+    group: 'users',
+    description: '检索用户，查看认证、封禁与处置申诉摘要',
+  },
+  {
     route: '/verifications',
     label: '认证审核',
-    group: 'access',
+    group: 'users',
     description: '审核校内认证申请，查看说明并通过或驳回',
   },
   {
     route: '/invite-codes',
     label: '邀请码管理',
-    group: 'access',
+    group: 'users',
     role: 'SUPER_ADMIN',
     description: '创建、启停邀请码；仅超级管理员可见',
   },
   {
+    route: '/enforcement',
+    label: '账号治理',
+    group: 'users',
+    role: 'SUPER_ADMIN',
+    description: '搜索或带入用户目标并执行封禁或解封',
+  },
+  {
+    route: '/listings',
+    label: '书目管理',
+    group: 'content',
+    description: '只读检索书目与详情，查看处置、预约与举报摘要',
+  },
+  {
+    route: '/reservations',
+    label: '预约查询',
+    group: 'content',
+    description: '按状态、面交日、书目与买卖双方查询预约',
+  },
+  {
     route: '/locations',
     label: '预约地点',
-    group: 'trading',
+    group: 'content',
     description: '维护校内公共交易地点与展示顺序',
   },
   {
     route: '/booking',
     label: '预约设置',
-    group: 'trading',
+    group: 'content',
     description: '配置预约天数、时段、时间窗口与待确认时限',
   },
   {
@@ -78,13 +118,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: '申诉复核',
     group: 'governance',
     description: '查看申诉与处置依据，驳回或按权限接受并恢复',
-  },
-  {
-    route: '/enforcement',
-    label: '账号治理',
-    group: 'governance',
-    role: 'SUPER_ADMIN',
-    description: '查看治理目标并执行封禁或解封',
   },
   {
     route: '/audit',

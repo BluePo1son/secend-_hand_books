@@ -19,21 +19,34 @@ import { formatAdminError } from '../utils/errors';
 import { formatAdminTime } from '../utils/format';
 import { validateInviteCodeForm } from '../utils/validation';
 import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState';
-import { useLatestResource } from '../hooks/useLatestResource';
+import { useCursorList } from '../hooks/useCursorList';
+import { navigate, type RouteQuery } from '../router';
+import { parsePageCount } from '../utils/query';
 
-const { Text } = Typography;
+const { Paragraph, Text } = Typography;
 
-export function InviteCodesPage() {
+export function InviteCodesPage({ query = {} }: { query?: RouteQuery } = {}) {
   const { admin, handleSessionError } = useAuth();
   const isSuperAdmin = admin?.role === 'SUPER_ADMIN';
-  const resource = useLatestResource<{ items: InviteCodeItem[] }>({
-    resourceKey: 'invite-codes',
-    enabled: isSuperAdmin,
-    load: () => adminApi.listInviteCodes(),
+  // Non-super-admins must not trigger any invite-code request; pages=0 keeps the cursor list idle.
+  const pages = isSuperAdmin ? parsePageCount(query) : 0;
+  const list = useCursorList<InviteCodeItem, Record<string, never>>({
+    filterKey: 'invite-codes',
+    filters: {},
+    pages,
+    pageSize: 20,
+    getKey: (item) => item.id,
+    fetchPage: ({ cursor, limit }) =>
+      adminApi.listInviteCodes({
+        ...(cursor ? { cursor } : {}),
+        limit,
+      }),
     onSessionError: handleSessionError,
-    fallbackMessage: '邀请码列表加载失败，请稍后重试',
+    loadErrorMessage: '邀请码列表加载失败，请稍后重试',
+    loadMoreErrorMessage: '加载更多邀请码失败，请重试',
   });
-  const items = resource.data?.items ?? [];
+  const [patched, setPatched] = useState<Record<string, InviteCodeItem>>({});
+  const items = list.items.map((item) => patched[item.id] ?? item);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
@@ -58,6 +71,22 @@ export function InviteCodesPage() {
       </Card>
     );
   }
+
+  const refreshList = () => {
+    setPatched({});
+    list.refresh();
+  };
+
+  const loadMore = async () => {
+    const loaded = await list.loadMore();
+    if (loaded !== null) {
+      navigate(
+        '/invite-codes',
+        { pages: loaded > 1 ? String(loaded) : undefined },
+        { replace: true },
+      );
+    }
+  };
 
   const openCreate = () => {
     setBatchLabel('');
@@ -84,7 +113,7 @@ export function InviteCodesPage() {
     if (!validation.input) {
       return;
     }
-    resource.invalidate();
+    list.invalidate();
     setCreating(true);
     try {
       const result = await adminApi.createInviteCode(validation.input);
@@ -99,7 +128,7 @@ export function InviteCodesPage() {
         type: 'success',
         text: `已创建邀请码批次「${result.batchLabel}」，请立即在弹窗中复制保存明文。`,
       });
-      resource.refresh();
+      refreshList();
     } catch (error) {
       if (handleSessionError(error)) {
         return;
@@ -110,7 +139,7 @@ export function InviteCodesPage() {
       } else {
         setFormErrors({ form: message });
       }
-      resource.refresh();
+      list.refresh();
     } finally {
       setCreating(false);
     }
@@ -137,15 +166,13 @@ export function InviteCodesPage() {
     if (actingId) {
       return;
     }
-    resource.invalidate();
+    list.invalidate();
     setActingId(record.id);
     setFeedback(null);
     try {
       const updated = await adminApi.setInviteCodeEnabled(record.id, !record.enabled);
-      resource.invalidate();
-      resource.updateData((current) =>
-        current ? { items: current.items.map((item) => (item.id === updated.id ? updated : item)) } : current,
-      );
+      list.invalidate();
+      setPatched((current) => ({ ...current, [updated.id]: updated }));
       setFeedback({
         type: 'success',
         text: `已${updated.enabled ? '启用' : '停用'}批次「${updated.batchLabel}」`,
@@ -158,7 +185,7 @@ export function InviteCodesPage() {
         type: 'error',
         text: formatAdminError(error, '邀请码状态更新失败，请稍后重试'),
       });
-      resource.refresh();
+      list.refresh();
     } finally {
       setActingId(null);
     }
@@ -254,11 +281,17 @@ export function InviteCodesPage() {
             <Button type="primary" onClick={openCreate}>
               创建邀请码
             </Button>
-            <Button onClick={resource.refresh} loading={resource.loading}>
+            <Button onClick={refreshList} loading={list.loading}>
               刷新列表
             </Button>
           </Space>
         </div>
+        <Paragraph className="overview-meta">
+          <Text type="secondary">
+            {list.total !== null ? `共 ${list.total} 个邀请码批次，` : ''}当前已加载 {items.length} 条；
+            排序：创建时间倒序。
+          </Text>
+        </Paragraph>
       </Card>
 
       {feedback && (
@@ -270,8 +303,16 @@ export function InviteCodesPage() {
           onClose={() => setFeedback(null)}
         />
       )}
-      {resource.error && (
-        <ErrorState title="邀请码列表加载失败" message={resource.error} onRetry={resource.refresh} />
+      {list.loadMoreError && (
+        <ErrorState
+          title="加载更多失败"
+          message={list.loadMoreError}
+          onRetry={() => void loadMore()}
+          retryText="重试加载更多"
+        />
+      )}
+      {list.loadError && !list.loading && (
+        <ErrorState title="邀请码列表加载失败" message={list.loadError} onRetry={list.refresh} />
       )}
 
       <Card className="page-card table-card">
@@ -279,18 +320,30 @@ export function InviteCodesPage() {
           rowKey="id"
           columns={columns}
           dataSource={items}
-          loading={resource.loading}
+          loading={list.loading}
           pagination={false}
           scroll={{ x: 960 }}
           locale={{
-            emptyText: resource.loading ? (
+            emptyText: list.loading ? (
               <LoadingState description="正在加载邀请码列表…" />
-            ) : resource.error ? null : (
+            ) : list.loadError ? null : (
               <EmptyState description="还没有邀请码批次，点击右上角创建" />
             ),
           }}
         />
+        {list.nextCursor && (
+          <div className="pagination-footer">
+            <Button
+              onClick={() => void loadMore()}
+              loading={list.loadingMore}
+              disabled={list.loadingMore || list.loading}
+            >
+              加载更多
+            </Button>
+          </div>
+        )}
       </Card>
+      {list.loadingMore && <Alert type="info" showIcon message="正在加载下一页邀请码…" />}
 
       <Modal
         open={createOpen}

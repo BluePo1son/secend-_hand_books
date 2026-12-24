@@ -75,7 +75,36 @@ describe('admin hash routing, URL query and role visibility', () => {
   });
 
   it('exposes business domains and SUPER_ADMIN-only pages without milestone labels', () => {
-    expect(NAV_GROUPS.map((group) => group.label)).toEqual(['准入与账号', '交易配置', '风险与治理', '审计']);
+    expect(NAV_GROUPS.map((group) => group.label)).toEqual([
+      '总览',
+      '用户与准入',
+      '内容与交易',
+      '风险与治理',
+      '审计',
+    ]);
+    expect(NAV_ITEMS.map((item) => item.route)).toEqual([
+      '/overview',
+      '/users',
+      '/verifications',
+      '/invite-codes',
+      '/enforcement',
+      '/listings',
+      '/reservations',
+      '/locations',
+      '/booking',
+      '/reports',
+      '/appeals',
+      '/audit',
+    ]);
+    expect(ADMIN_ROUTES).toEqual(expect.arrayContaining(['/overview', '/users', '/listings', '/reservations']));
+    expect(normalizeHash('#/overview')).toBe('/overview');
+    expect(normalizeHash('#/users?q=书')).toBe('/users');
+    expect(normalizeHash('#/listings?status=ON_SALE')).toBe('/listings');
+    expect(normalizeHash('#/reservations?status=CONFIRMED')).toBe('/reservations');
+    expect(canAccessRoute('/overview', 'OPERATOR')).toBe(true);
+    expect(canAccessRoute('/users', 'OPERATOR')).toBe(true);
+    expect(canAccessRoute('/listings', 'OPERATOR')).toBe(true);
+    expect(canAccessRoute('/reservations', 'OPERATOR')).toBe(true);
     expect(canAccessRoute('/invite-codes', 'SUPER_ADMIN')).toBe(true);
     expect(canAccessRoute('/invite-codes', 'OPERATOR')).toBe(false);
     expect(canAccessRoute('/locations', 'OPERATOR')).toBe(true);

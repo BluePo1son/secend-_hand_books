@@ -1,10 +1,19 @@
 import type {
   AdminAppealItem,
   AdminEnforcementCase,
+  AdminListingDetail,
+  AdminListingItem,
+  AdminOverview,
   AdminPage,
   AdminReportItem,
+  AdminReservationDetail,
+  AdminReservationItem,
   AdminUser,
+  AdminUserDetail,
+  AdminUserItem,
+  AuditExportParams,
   AuditLogPage,
+  AuditLogQueryParams,
   BanUserResult,
   BookingSettings,
   CreateInviteCodeInput,
@@ -160,9 +169,79 @@ export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLik
       return request<AdminUser>(`${ADMIN_AUTH_PATH}/auth/me`);
     },
 
-    listVerifications(status?: VerificationStatus | 'ALL'): Promise<{ items: VerificationItem[] }> {
-      const query = status && status !== 'ALL' ? `?status=${encodeURIComponent(status)}` : '';
-      return request<{ items: VerificationItem[] }>(`${ADMIN_AUTH_PATH}/verifications${query}`);
+    getOverview(params: { from?: string; to?: string } = {}): Promise<AdminOverview> {
+      return request<AdminOverview>(`${ADMIN_AUTH_PATH}/overview${buildQuery(params)}`);
+    },
+
+    listAdminListings(
+      params: {
+        q?: string;
+        status?: string;
+        category?: string;
+        sellerId?: string;
+        from?: string;
+        to?: string;
+        cursor?: string;
+        limit?: number;
+      } = {},
+    ): Promise<AdminPage<AdminListingItem>> {
+      return requestPage<AdminListingItem>(`${ADMIN_AUTH_PATH}/listings`, params);
+    },
+
+    getAdminListing(id: string): Promise<AdminListingDetail> {
+      return request<AdminListingDetail>(`${ADMIN_AUTH_PATH}/listings/${encodeURIComponent(id)}`);
+    },
+
+    listAdminUsers(
+      params: {
+        q?: string;
+        id?: string;
+        status?: string;
+        verification?: string;
+        from?: string;
+        to?: string;
+        cursor?: string;
+        limit?: number;
+      } = {},
+    ): Promise<AdminPage<AdminUserItem>> {
+      return requestPage<AdminUserItem>(`${ADMIN_AUTH_PATH}/users`, params);
+    },
+
+    getAdminUser(id: string): Promise<AdminUserDetail> {
+      return request<AdminUserDetail>(`${ADMIN_AUTH_PATH}/users/${encodeURIComponent(id)}`);
+    },
+
+    listAdminReservations(
+      params: {
+        status?: string;
+        listingId?: string;
+        buyerId?: string;
+        sellerId?: string;
+        from?: string;
+        to?: string;
+        slotDate?: string;
+        cursor?: string;
+        limit?: number;
+      } = {},
+    ): Promise<AdminPage<AdminReservationItem>> {
+      return requestPage<AdminReservationItem>(`${ADMIN_AUTH_PATH}/reservations`, params);
+    },
+
+    getAdminReservation(id: string): Promise<AdminReservationDetail> {
+      return request<AdminReservationDetail>(
+        `${ADMIN_AUTH_PATH}/reservations/${encodeURIComponent(id)}`,
+      );
+    },
+
+    listVerifications(
+      status?: VerificationStatus | 'ALL',
+      params: { cursor?: string; limit?: number } = {},
+    ): Promise<AdminPage<VerificationItem>> {
+      const query: Record<string, string | number | undefined> = { ...params };
+      if (status && status !== 'ALL') {
+        query.status = status;
+      }
+      return requestPage<VerificationItem>(`${ADMIN_AUTH_PATH}/verifications`, query);
     },
 
     approveVerification(id: string): Promise<VerificationReviewResult> {
@@ -179,8 +258,10 @@ export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLik
       );
     },
 
-    listInviteCodes(): Promise<{ items: InviteCodeItem[] }> {
-      return request<{ items: InviteCodeItem[] }>(`${ADMIN_AUTH_PATH}/invite-codes`);
+    listInviteCodes(
+      params: { cursor?: string; limit?: number } = {},
+    ): Promise<AdminPage<InviteCodeItem>> {
+      return requestPage<InviteCodeItem>(`${ADMIN_AUTH_PATH}/invite-codes`, params);
     },
 
     createInviteCode(input: CreateInviteCodeInput): Promise<CreatedInviteCode> {
@@ -197,8 +278,10 @@ export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLik
       );
     },
 
-    listLocations(): Promise<{ items: LocationItem[] }> {
-      return request<{ items: LocationItem[] }>(`${ADMIN_AUTH_PATH}/locations`);
+    listLocations(
+      params: { cursor?: string; limit?: number } = {},
+    ): Promise<AdminPage<LocationItem>> {
+      return requestPage<LocationItem>(`${ADMIN_AUTH_PATH}/locations`, params);
     },
 
     createLocation(input: CreateLocationInput): Promise<LocationItem> {
@@ -254,14 +337,48 @@ export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLik
       return request<UnbanUserResult>(`${ADMIN_AUTH_PATH}/users/${encodeURIComponent(id)}/unban`, { method: 'POST', body: {} });
     },
 
-    async listAuditLogs(params: { targetType?: string; cursor?: string; limit?: number } = {}): Promise<AuditLogPage> {
+    async listAuditLogs(params: AuditLogQueryParams = {}): Promise<AuditLogPage> {
       const payload = await requestEnvelope<AuditLogPage>(`${ADMIN_AUTH_PATH}/audit-logs${buildQuery(params)}`);
       return { items: payload.data.items, nextCursor: payload.data.nextCursor };
     },
+
+    async exportAuditLogs(params: AuditExportParams): Promise<{ filename: string; blob: Blob }> {
+      let response: Response;
+      try {
+        response = await fetchImpl(`${baseUrl}${ADMIN_AUTH_PATH}/audit-logs/export${buildQuery(params)}`, {
+          method: 'GET',
+          headers: { Accept: 'text/csv' },
+          credentials: 'include',
+        });
+      } catch {
+        throw new ApiError('无法连接后端服务，请确认 API 已启动或稍后重试', 0, 'NETWORK_ERROR');
+      }
+      if (!response.ok) {
+        let payload: ErrorEnvelope | undefined;
+        try {
+          payload = (await response.json()) as ErrorEnvelope;
+        } catch {
+          payload = undefined;
+        }
+        throw new ApiError(
+          payload?.error?.message ?? `请求失败（HTTP ${response.status}）`,
+          response.status,
+          payload?.error?.code ?? 'REQUEST_FAILED',
+          payload?.error?.requestId,
+          payload?.error?.details,
+        );
+      }
+      const disposition = response.headers.get('content-disposition') ?? '';
+      const match = /filename="([^"]+)"/.exec(disposition);
+      return {
+        filename: match?.[1] ?? `audit-logs-${params.from}_${params.to}.csv`,
+        blob: await response.blob(),
+      };
+    },
   };
 
-  function buildQuery(params: Record<string, string | number | undefined>): string {
-    const query = Object.entries(params)
+  function buildQuery(params: object): string {
+    const query = Object.entries(params as Record<string, string | number | undefined>)
       .filter(([, value]) => value !== undefined && value !== '')
       .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
       .join('&');
