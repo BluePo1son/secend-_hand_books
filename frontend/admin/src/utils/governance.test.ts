@@ -1,13 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  canBanUsers, canDecideAppeal, canPermanentlyRemove, getGovernanceUserTarget, metadataSummary, newIdempotencyKey,
-  reportTargetSummary, setGovernanceUserTarget, validateDecisionForm, validateEnforcementFields, validateResolutionNote,
+  canBanUsers, canDecideAppeal, canPermanentlyRemove, metadataSummary, newIdempotencyKey,
+  reportTargetSummary, validateDecisionForm, validateEnforcementFields, validateResolutionNote,
   validateUserUuid,
 } from './governance';
 import type { AdminReportItem } from '../services/types';
 
 const fields = { reasonCode: 'FRAUD', reasonDetail: ' 具体原因 ', ruleBasis: ' 规则 ', evidenceText: '引用一\n\n引用二' };
-afterEach(() => setGovernanceUserTarget(null));
 describe('M4B admin governance pure rules', () => {
   it('enforces role matrix: OPERATOR may force-delist/reject only; SUPER may permanently remove/accept/ban', () => {
     expect(canPermanentlyRemove('OPERATOR')).toBe(false);
@@ -36,9 +35,7 @@ describe('M4B admin governance pure rules', () => {
     expect(validateUserUuid('not-a-uuid')).toMatchObject({ ok: false });
     expect(newIdempotencyKey()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   });
-  it('keeps user target memory-only for report/appeal navigation and serializes metadata/link text as plain strings', () => {
-    setGovernanceUserTarget({ id: 'u1', nickname: '卖家', status: 'BANNED', source: '举报目标' });
-    expect(getGovernanceUserTarget()).toEqual({ id: 'u1', nickname: '卖家', status: 'BANNED', source: '举报目标' });
+  it('serializes metadata/link text as plain strings without executing markup', () => {
     expect(metadataSummary({ url: 'https://example.invalid', html: '<script>x</script>' })).toContain('<script>x</script>');
     expect(typeof metadataSummary({ a: 1 })).toBe('string');
     const report = {

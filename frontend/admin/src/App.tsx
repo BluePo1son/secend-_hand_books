@@ -1,22 +1,25 @@
-import { useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { Spin } from 'antd';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { AdminLayout } from './components/AdminLayout';
-import { AppealsPage } from './pages/AppealsPage';
-import { AuditPage } from './pages/AuditPage';
-import { BookingSettingsPage } from './pages/BookingSettingsPage';
-import { EnforcementPage } from './pages/EnforcementPage';
-import { InviteCodesPage } from './pages/InviteCodesPage';
-import { LocationsPage } from './pages/LocationsPage';
-import { LoginPage } from './pages/LoginPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { VerificationsPage } from './pages/VerificationsPage';
 import {
   canAccessRoute,
   navigate,
-  useHashRoute,
+  useHashLocation,
   type AdminRoute,
+  type RouteQuery,
 } from './router';
 import { AuthProvider, useAuth } from './state/AuthContext';
+
+const LoginPage = lazy(() => import('./pages/LoginPage').then((module) => ({ default: module.LoginPage })));
+const VerificationsPage = lazy(() => import('./pages/VerificationsPage').then((module) => ({ default: module.VerificationsPage })));
+const InviteCodesPage = lazy(() => import('./pages/InviteCodesPage').then((module) => ({ default: module.InviteCodesPage })));
+const LocationsPage = lazy(() => import('./pages/LocationsPage').then((module) => ({ default: module.LocationsPage })));
+const BookingSettingsPage = lazy(() => import('./pages/BookingSettingsPage').then((module) => ({ default: module.BookingSettingsPage })));
+const ReportsPage = lazy(() => import('./pages/ReportsPage').then((module) => ({ default: module.ReportsPage })));
+const AppealsPage = lazy(() => import('./pages/AppealsPage').then((module) => ({ default: module.AppealsPage })));
+const EnforcementPage = lazy(() => import('./pages/EnforcementPage').then((module) => ({ default: module.EnforcementPage })));
+const AuditPage = lazy(() => import('./pages/AuditPage').then((module) => ({ default: module.AuditPage })));
 
 function BootScreen({ text }: { text: string }) {
   return (
@@ -38,10 +41,14 @@ function ForbiddenPage({ title, description }: { title: string; description: str
   );
 }
 
-function renderAuthenticatedRoute(route: AdminRoute, role: 'SUPER_ADMIN' | 'OPERATOR'): ReactNode {
+function renderAuthenticatedRoute(
+  route: AdminRoute,
+  role: 'SUPER_ADMIN' | 'OPERATOR',
+  query: RouteQuery,
+): ReactNode {
   switch (route) {
     case '/verifications':
-      return <VerificationsPage />;
+      return <VerificationsPage query={query} />;
     case '/invite-codes':
       return canAccessRoute(route, role) ? <InviteCodesPage /> : <ForbiddenPage title="无权限访问邀请码管理" description="邀请码的创建、列表与启停仅超级管理员可见和操作。当前账号无权访问，本页不会请求邀请码接口。" />;
     case '/locations':
@@ -49,20 +56,20 @@ function renderAuthenticatedRoute(route: AdminRoute, role: 'SUPER_ADMIN' | 'OPER
     case '/booking':
       return <BookingSettingsPage />;
     case '/reports':
-      return <ReportsPage />;
+      return <ReportsPage query={query} />;
     case '/appeals':
-      return <AppealsPage />;
+      return <AppealsPage query={query} />;
     case '/enforcement':
-      return canAccessRoute(route, role) ? <EnforcementPage /> : <ForbiddenPage title="无权限访问账号治理" description="封禁/解封仅超级管理员可执行。当前账号无权访问，本页不会请求任何账号治理接口。" />;
+      return canAccessRoute(route, role) ? <EnforcementPage query={query} /> : <ForbiddenPage title="无权限访问账号治理" description="封禁/解封仅超级管理员可执行。当前账号无权访问，本页不会请求任何账号治理接口。" />;
     case '/audit':
-      return <AuditPage />;
+      return <AuditPage query={query} />;
     default:
       return null;
   }
 }
 
 function AppRoutes() {
-  const route = useHashRoute();
+  const { route, query } = useHashLocation();
   const { status, admin } = useAuth();
 
   useEffect(() => {
@@ -70,16 +77,16 @@ function AppRoutes() {
       return;
     }
     if (status === 'anonymous' && route !== '/login') {
-      navigate('/login');
+      navigate('/login', {}, { replace: true, state: null });
       return;
     }
     if (status === 'authenticated' && route === '/login') {
-      navigate('/verifications');
+      navigate('/verifications', {}, { replace: true, state: null });
     }
   }, [status, route]);
 
   if (status === 'checking') {
-    return <BootScreen text="正在通过 /admin/auth/me 恢复管理员会话…" />;
+    return <BootScreen text="正在恢复管理员会话…" />;
   }
   if (status === 'anonymous' || !admin) {
     return <LoginPage />;
@@ -89,14 +96,20 @@ function AppRoutes() {
   }
 
   return (
-    <AdminLayout route={route}>{renderAuthenticatedRoute(route, admin.role)}</AdminLayout>
+    <AdminLayout route={route}>
+      {renderAuthenticatedRoute(route, admin.role, query)}
+    </AdminLayout>
   );
 }
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppRoutes />
-    </AuthProvider>
+    <AppErrorBoundary>
+      <AuthProvider>
+        <Suspense fallback={<BootScreen text="正在加载页面…" />}>
+          <AppRoutes />
+        </Suspense>
+      </AuthProvider>
+    </AppErrorBoundary>
   );
 }

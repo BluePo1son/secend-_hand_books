@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   Alert,
   Button,
@@ -18,18 +18,22 @@ import { useAuth } from '../state/AuthContext';
 import { formatAdminError } from '../utils/errors';
 import { formatAdminTime } from '../utils/format';
 import { validateInviteCodeForm } from '../utils/validation';
-import { createLatestRequestCoordinator } from '../utils/latest-request';
+import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState';
+import { useLatestResource } from '../hooks/useLatestResource';
 
 const { Text } = Typography;
 
 export function InviteCodesPage() {
   const { admin, handleSessionError } = useAuth();
-  const requests = useRef(createLatestRequestCoordinator()).current;
   const isSuperAdmin = admin?.role === 'SUPER_ADMIN';
-  const [reloadKey, setReloadKey] = useState(0);
-  const [items, setItems] = useState<InviteCodeItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const resource = useLatestResource<{ items: InviteCodeItem[] }>({
+    resourceKey: 'invite-codes',
+    enabled: isSuperAdmin,
+    load: () => adminApi.listInviteCodes(),
+    onSessionError: handleSessionError,
+    fallbackMessage: '邀请码列表加载失败，请稍后重试',
+  });
+  const items = resource.data?.items ?? [];
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
@@ -42,44 +46,6 @@ export function InviteCodesPage() {
   const [creating, setCreating] = useState(false);
   const [createdCode, setCreatedCode] = useState<CreatedInviteCode | null>(null);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
-
-  const refresh = useCallback(() => {
-    requests.invalidate();
-    setReloadKey((value) => value + 1);
-  }, [requests]);
-
-  useEffect(() => {
-    if (!isSuperAdmin) {
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    const requestToken = requests.begin();
-    setLoading(true);
-    setLoadError('');
-    adminApi
-      .listInviteCodes()
-      .then((result) => {
-        if (!cancelled && requests.isCurrent(requestToken)) {
-          setItems(result.items);
-          setLoading(false);
-        }
-      })
-      .catch((error: unknown) => {
-        if (cancelled || !requests.isCurrent(requestToken)) {
-          return;
-        }
-        if (handleSessionError(error)) {
-          return;
-        }
-        setItems([]);
-        setLoading(false);
-        setLoadError(formatAdminError(error, '邀请码列表加载失败，请稍后重试'));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey, isSuperAdmin, handleSessionError, requests]);
 
   if (!isSuperAdmin) {
     return (
@@ -118,7 +84,7 @@ export function InviteCodesPage() {
     if (!validation.input) {
       return;
     }
-    requests.invalidate();
+    resource.invalidate();
     setCreating(true);
     try {
       const result = await adminApi.createInviteCode(validation.input);
@@ -133,7 +99,7 @@ export function InviteCodesPage() {
         type: 'success',
         text: `已创建邀请码批次「${result.batchLabel}」，请立即在弹窗中复制保存明文。`,
       });
-      refresh();
+      resource.refresh();
     } catch (error) {
       if (handleSessionError(error)) {
         return;
@@ -144,6 +110,7 @@ export function InviteCodesPage() {
       } else {
         setFormErrors({ form: message });
       }
+      resource.refresh();
     } finally {
       setCreating(false);
     }
@@ -166,17 +133,19 @@ export function InviteCodesPage() {
     }
   };
 
-  const handleToggle = async (record: InviteCodeItem) => {
+  const performToggle = async (record: InviteCodeItem) => {
     if (actingId) {
       return;
     }
-    requests.invalidate();
+    resource.invalidate();
     setActingId(record.id);
     setFeedback(null);
     try {
       const updated = await adminApi.setInviteCodeEnabled(record.id, !record.enabled);
-      requests.invalidate();
-      setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      resource.invalidate();
+      resource.updateData((current) =>
+        current ? { items: current.items.map((item) => (item.id === updated.id ? updated : item)) } : current,
+      );
       setFeedback({
         type: 'success',
         text: `已${updated.enabled ? '启用' : '停用'}批次「${updated.batchLabel}」`,
@@ -189,12 +158,27 @@ export function InviteCodesPage() {
         type: 'error',
         text: formatAdminError(error, '邀请码状态更新失败，请稍后重试'),
       });
-      if (error instanceof ApiError && error.code === 'INVITE_CODE_NOT_FOUND') {
-        refresh();
-      }
+      resource.refresh();
     } finally {
       setActingId(null);
     }
+  };
+
+  const confirmToggle = (record: InviteCodeItem) => {
+    if (actingId) {
+      return;
+    }
+    const enabling = !record.enabled;
+    Modal.confirm({
+      title: enabling ? '确认重新启用该邀请码？' : '确认停用该邀请码？',
+      content: enabling
+        ? `启用批次「${record.batchLabel}」后，该邀请码在有效期内可继续用于学生认证兑换。确认启用？`
+        : `停用批次「${record.batchLabel}」后，新的学生将无法再使用该邀请码兑换认证；已经完成的兑换不受影响。确认停用？`,
+      okText: enabling ? '确认启用' : '确认停用',
+      cancelText: '取消',
+      okButtonProps: enabling ? undefined : { danger: true },
+      onOk: () => performToggle(record),
+    });
   };
 
   const columns: TableColumnsType<InviteCodeItem> = [
@@ -248,7 +232,7 @@ export function InviteCodesPage() {
           size="small"
           loading={actingId === record.id}
           disabled={Boolean(actingId && actingId !== record.id)}
-          onClick={() => void handleToggle(record)}
+          onClick={() => confirmToggle(record)}
         >
           {record.enabled ? '停用' : '重新启用'}
         </Button>
@@ -270,7 +254,7 @@ export function InviteCodesPage() {
             <Button type="primary" onClick={openCreate}>
               创建邀请码
             </Button>
-            <Button onClick={refresh} loading={loading}>
+            <Button onClick={resource.refresh} loading={resource.loading}>
               刷新列表
             </Button>
           </Space>
@@ -286,18 +270,8 @@ export function InviteCodesPage() {
           onClose={() => setFeedback(null)}
         />
       )}
-      {loadError && (
-        <Alert
-          type="error"
-          showIcon
-          message="邀请码列表加载失败"
-          description={loadError}
-          action={
-            <Button size="small" onClick={refresh}>
-              重新加载
-            </Button>
-          }
-        />
+      {resource.error && (
+        <ErrorState title="邀请码列表加载失败" message={resource.error} onRetry={resource.refresh} />
       )}
 
       <Card className="page-card table-card">
@@ -305,11 +279,15 @@ export function InviteCodesPage() {
           rowKey="id"
           columns={columns}
           dataSource={items}
-          loading={loading}
+          loading={resource.loading}
           pagination={false}
           scroll={{ x: 960 }}
           locale={{
-            emptyText: loadError ? '加载失败，请重试' : '还没有邀请码批次，点击右上角创建',
+            emptyText: resource.loading ? (
+              <LoadingState description="正在加载邀请码列表…" />
+            ) : resource.error ? null : (
+              <EmptyState description="还没有邀请码批次，点击右上角创建" />
+            ),
           }}
         />
       </Card>

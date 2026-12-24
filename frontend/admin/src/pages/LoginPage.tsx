@@ -35,7 +35,7 @@ export function LoginPage() {
     try {
       await login(credentials.username, credentials.password);
       setPassword('');
-      navigate('/verifications');
+      navigate('/verifications', {}, { replace: true, state: null });
     } catch (caught) {
       setError(formatAdminError(caught, '登录失败，请稍后重试'));
     } finally {
@@ -51,7 +51,7 @@ export function LoginPage() {
           <Title level={3} className="login-brand-title">
             书巷 · 运营后台
           </Title>
-          <Text type="secondary">仅限本校授权运营人员使用 · M2 真实接口联调演示</Text>
+          <Text type="secondary">仅限本校授权运营人员使用</Text>
         </div>
       </div>
 
@@ -91,7 +91,7 @@ export function LoginPage() {
             size="large"
             value={username}
             onChange={(event) => setUsername(event.target.value)}
-            placeholder="请输入本地联调管理员账号"
+            placeholder="请输入管理员账号"
             autoComplete="username"
             maxLength={ADMIN_USERNAME_MAX_LENGTH}
             disabled={submitting}
@@ -124,12 +124,12 @@ export function LoginPage() {
 
         <div className="login-note">
           <Text type="secondary">
-            本地联调账号与密码来自后端 seed 与对接说明，前端源码不包含默认口令。连续失败可能触发后端 15 分钟锁定。
+            账号由系统管理员统一分配。连续多次登录失败会触发账号临时锁定；如无法登录，请联系系统管理员。
           </Text>
         </div>
 
         <Space direction="vertical" size="small" className="login-m1">
-          <Text strong>M1 连通性检查</Text>
+          <Text strong>服务连通性检查</Text>
           <ConnectionCheck />
         </Space>
       </Card>

@@ -15,7 +15,6 @@ import {
   isAdminSessionExpiredError,
 } from '../utils/errors';
 import { navigate } from '../router';
-import { setGovernanceUserTarget } from '../utils/governance';
 
 type AuthStatus = 'checking' | 'authenticated' | 'anonymous';
 
@@ -43,11 +42,10 @@ export function AuthProvider({
   const [notice, setNotice] = useState('');
 
   const expireSession = useCallback((message = '登录状态已失效，请重新登录') => {
-    setGovernanceUserTarget(null);
     setAdmin(null);
     setStatus('anonymous');
     setNotice(message);
-    navigate('/login');
+    navigate('/login', {}, { replace: true, state: null });
   }, []);
 
   useEffect(() => {
@@ -82,7 +80,6 @@ export function AuthProvider({
   const login = useCallback(
     async (username: string, password: string): Promise<AdminUser> => {
       const result = await client.login(username.trim(), password);
-      setGovernanceUserTarget(null);
       setAdmin(result.admin);
       setStatus('authenticated');
       setNotice('');
@@ -94,11 +91,10 @@ export function AuthProvider({
   const logout = useCallback(async () => {
     try {
       await client.logout();
-      setGovernanceUserTarget(null);
       setAdmin(null);
       setStatus('anonymous');
       setNotice('已安全退出运营后台');
-      navigate('/login');
+      navigate('/login', {}, { replace: true, state: null });
     } catch (error) {
       if (isAdminSessionError(error)) {
         expireSession();

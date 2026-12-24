@@ -1,22 +1,81 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_ROUTES,
-  canAccessRoute,
+  NAV_GROUPS,
   NAV_ITEMS,
+  buildHash,
+  canAccessRoute,
+  navigate,
   normalizeHash,
+  parseHashLocation,
+  readNavigationState,
 } from './router';
 
-describe('admin hash routing and role visibility', () => {
-  it('normalizes known hash routes and defaults unknown/empty hashes to verifications', () => {
+describe('admin hash routing, URL query and role visibility', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '#/verifications');
+  });
+
+  it('normalizes known hash routes, strips query from the path and discards query on unknown paths', () => {
     expect(normalizeHash('#/locations')).toBe('/locations');
     expect(normalizeHash('#/booking')).toBe('/booking');
     expect(normalizeHash('#/login')).toBe('/login');
     expect(normalizeHash('')).toBe('/verifications');
-    expect(normalizeHash('#/not-a-route')).toBe('/verifications');
+    expect(normalizeHash('#/not-a-route?status=OPEN')).toBe('/verifications');
+    expect(parseHashLocation('#/reports?status=OPEN&id=abc')).toEqual({
+      route: '/reports',
+      query: { status: 'OPEN', id: 'abc' },
+    });
+    expect(parseHashLocation('#/not-a-route?status=OPEN')).toEqual({
+      route: '/verifications',
+      query: {},
+    });
     expect(ADMIN_ROUTES).toContain('/audit');
   });
 
-  it('exposes invite codes and account governance only to SUPER_ADMIN while enabling M4B pages', () => {
+  it('builds deterministic shareable hashes and skips empty values', () => {
+    expect(buildHash('/reports', { status: 'OPEN', scanStatus: 'FLAGGED', pages: undefined, id: '' })).toBe(
+      '#/reports?scanStatus=FLAGGED&status=OPEN',
+    );
+    expect(buildHash('/audit')).toBe('#/audit');
+  });
+
+  it('writes query and in-tab governance snapshot into history without putting nickname/status in the URL', () => {
+    const listener = vi.fn();
+    window.addEventListener('hashchange', listener);
+    navigate(
+      '/enforcement',
+      { id: '550e8400-e29b-41d4-a716-446655440000', source: 'appeal' },
+      {
+        state: {
+          governanceTarget: {
+            id: '550e8400-e29b-41d4-a716-446655440000',
+            nickname: '卖家摘要',
+            status: 'BANNED',
+            source: '申诉人',
+          },
+        },
+      },
+    );
+    expect(window.location.hash).toBe(
+      '#/enforcement?id=550e8400-e29b-41d4-a716-446655440000&source=appeal',
+    );
+    expect(window.location.hash).not.toContain('卖家摘要');
+    expect(window.location.hash).not.toContain('BANNED');
+    expect(readNavigationState()?.governanceTarget).toMatchObject({
+      nickname: '卖家摘要',
+      source: '申诉人',
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+    navigate('/audit', { targetType: 'REPORT' });
+    expect(readNavigationState()).toBeNull();
+    expect(window.location.hash).toBe('#/audit?targetType=REPORT');
+    window.removeEventListener('hashchange', listener);
+  });
+
+  it('exposes business domains and SUPER_ADMIN-only pages without milestone labels', () => {
+    expect(NAV_GROUPS.map((group) => group.label)).toEqual(['准入与账号', '交易配置', '风险与治理', '审计']);
     expect(canAccessRoute('/invite-codes', 'SUPER_ADMIN')).toBe(true);
     expect(canAccessRoute('/invite-codes', 'OPERATOR')).toBe(false);
     expect(canAccessRoute('/locations', 'OPERATOR')).toBe(true);
@@ -29,10 +88,9 @@ describe('admin hash routing and role visibility', () => {
       '/invite-codes',
       '/enforcement',
     ]);
-    for (const route of ['/reports', '/appeals', '/enforcement', '/audit']) {
-      const item = NAV_ITEMS.find((entry) => entry.route === route);
-      expect(item?.milestone).toBeUndefined();
-      expect(item?.description).not.toContain('将在 M4');
+    expect(NAV_ITEMS.map((item) => item.label).join('|')).not.toMatch(/M2|M4B|本地联调|演示/);
+    for (const item of NAV_ITEMS) {
+      expect(Object.prototype.hasOwnProperty.call(item, 'milestone')).toBe(false);
     }
   });
 });

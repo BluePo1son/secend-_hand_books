@@ -24,11 +24,19 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   '/audit',
 ];
 
+export type NavGroup = 'access' | 'trading' | 'governance' | 'audit';
+
+export const NAV_GROUPS: readonly { key: NavGroup; label: string }[] = [
+  { key: 'access', label: '准入与账号' },
+  { key: 'trading', label: '交易配置' },
+  { key: 'governance', label: '风险与治理' },
+  { key: 'audit', label: '审计' },
+];
+
 export interface NavItem {
   route: AdminRoute;
   label: string;
-  group: 'm2' | 'm4';
-  milestone?: 'M4';
+  group: NavGroup;
   role?: AdminRole;
   description: string;
 }
@@ -37,61 +45,105 @@ export const NAV_ITEMS: readonly NavItem[] = [
   {
     route: '/verifications',
     label: '认证审核',
-    group: 'm2',
+    group: 'access',
     description: '审核校内认证申请，查看说明并通过或驳回',
   },
   {
     route: '/invite-codes',
     label: '邀请码管理',
-    group: 'm2',
+    group: 'access',
     role: 'SUPER_ADMIN',
     description: '创建、启停邀请码；仅超级管理员可见',
   },
   {
     route: '/locations',
     label: '预约地点',
-    group: 'm2',
+    group: 'trading',
     description: '维护校内公共交易地点与展示顺序',
   },
   {
     route: '/booking',
     label: '预约设置',
-    group: 'm2',
+    group: 'trading',
     description: '配置预约天数、时段、时间窗口与待确认时限',
   },
   {
     route: '/reports',
     label: '举报与处置',
-    group: 'm4',
-    description: '举报队列、原文摘要与安全处置（强制下架/永久移除按角色）',
+    group: 'governance',
+    description: '查看举报、判定处置并归档',
   },
   {
     route: '/appeals',
     label: '申诉复核',
-    group: 'm4',
-    description: '查看申诉与处置依据；OPERATOR 驳回，SUPER_ADMIN 接受并恢复',
+    group: 'governance',
+    description: '查看申诉与处置依据，驳回或按权限接受并恢复',
   },
   {
     route: '/enforcement',
     label: '账号治理',
-    group: 'm4',
+    group: 'governance',
     role: 'SUPER_ADMIN',
-    description: '从举报目标/申诉人摘要或用户 UUID 进入，封禁/解封仅超级管理员可操作',
+    description: '查看治理目标并执行封禁或解封',
   },
   {
     route: '/audit',
     label: '审计日志',
-    group: 'm4',
-    description: '只读分页查询管理员/用户治理操作留痕，不支持编辑删除或导出',
+    group: 'audit',
+    description: '只读查询管理操作留痕',
   },
 ];
 
-export function normalizeHash(hash: string): AdminRoute {
-  const raw = hash.replace(/^#!?/, '');
-  const path = (raw.split('?')[0] || '/verifications').replace(/\/+$/, '') || '/verifications';
+export type RouteQuery = Readonly<Record<string, string>>;
+export type RouteQueryInput = Readonly<Record<string, string | number | null | undefined>>;
+
+export interface GovernanceTargetState {
+  id: string;
+  nickname?: string;
+  status?: 'ACTIVE' | 'BANNED';
+  source: string;
+}
+
+export interface AdminHistoryState {
+  governanceTarget?: GovernanceTargetState;
+}
+
+export interface HashLocation {
+  route: AdminRoute;
+  query: RouteQuery;
+}
+
+export interface NavigateOptions {
+  replace?: boolean;
+  state?: AdminHistoryState | null;
+}
+
+function normalizePath(rawPath: string): AdminRoute {
+  const path = (rawPath || '/verifications').replace(/\/+$/, '') || '/verifications';
   return (ADMIN_ROUTES as readonly string[]).includes(path)
     ? (path as AdminRoute)
     : '/verifications';
+}
+
+export function parseHashLocation(hash: string): HashLocation {
+  const raw = hash.replace(/^#!?/, '');
+  const separator = raw.indexOf('?');
+  const rawPath = separator >= 0 ? raw.slice(0, separator) : raw;
+  const route = normalizePath(rawPath);
+  const knownRoute = (ADMIN_ROUTES as readonly string[]).includes(
+    (rawPath || '/verifications').replace(/\/+$/, '') || '/verifications',
+  );
+  const query: Record<string, string> = {};
+  if (separator >= 0 && knownRoute) {
+    for (const [key, value] of new URLSearchParams(raw.slice(separator + 1))) {
+      query[key] = value;
+    }
+  }
+  return { route, query };
+}
+
+export function normalizeHash(hash: string): AdminRoute {
+  return parseHashLocation(hash).route;
 }
 
 export function canAccessRoute(route: AdminRoute, role: AdminRole): boolean {
@@ -101,32 +153,69 @@ export function canAccessRoute(route: AdminRoute, role: AdminRole): boolean {
   return true;
 }
 
-function currentRoute(): AdminRoute {
-  if (typeof window === 'undefined') {
-    return '/verifications';
+export function buildHash(route: AdminRoute, query: RouteQueryInput = {}): string {
+  const params = new URLSearchParams();
+  for (const key of Object.keys(query).sort()) {
+    const value = query[key];
+    if (value !== undefined && value !== null && String(value) !== '') {
+      params.set(key, String(value));
+    }
   }
-  return normalizeHash(window.location.hash);
+  const search = params.toString();
+  return `#${route}${search ? `?${search}` : ''}`;
 }
 
-export function navigate(route: AdminRoute): void {
+function currentLocation(): HashLocation {
+  if (typeof window === 'undefined') {
+    return { route: '/verifications', query: {} };
+  }
+  return parseHashLocation(window.location.hash);
+}
+
+export function readNavigationState(): AdminHistoryState | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const state = window.history.state as unknown;
+  return state && typeof state === 'object' ? (state as AdminHistoryState) : null;
+}
+
+export function navigate(
+  route: AdminRoute,
+  query: RouteQueryInput = {},
+  options: NavigateOptions = {},
+): void {
   if (typeof window === 'undefined') {
     return;
   }
-  const target = `#${route}`;
-  if (window.location.hash !== target) {
-    window.location.hash = target;
+  const target = buildHash(route, query);
+  const state = options.state ?? null;
+  const hashChanged = window.location.hash !== target;
+  if (options.replace) {
+    window.history.replaceState(state, '', target);
+    window.dispatchEvent(new Event('hashchange'));
+    return;
   }
+  if (!hashChanged && options.state === undefined) {
+    return;
+  }
+  window.history.pushState(state, '', target);
+  window.dispatchEvent(new Event('hashchange'));
 }
 
-export function useHashRoute(): AdminRoute {
-  const [route, setRoute] = useState<AdminRoute>(currentRoute);
+export function useHashLocation(): HashLocation {
+  const [location, setLocation] = useState<HashLocation>(currentLocation);
   useEffect(() => {
-    const sync = () => setRoute(currentRoute());
+    const sync = () => setLocation(currentLocation());
     window.addEventListener('hashchange', sync);
+    window.addEventListener('popstate', sync);
     sync();
-    return () => window.removeEventListener('hashchange', sync);
+    return () => {
+      window.removeEventListener('hashchange', sync);
+      window.removeEventListener('popstate', sync);
+    };
   }, []);
-  return route;
+  return location;
 }
 
 export function routeTitle(route: AdminRoute): string {

@@ -4,7 +4,7 @@ import type {
   AdminPage,
   AdminReportItem,
   AdminUser,
-  AuditLogItem,
+  AuditLogPage,
   BanUserResult,
   BookingSettings,
   CreateInviteCodeInput,
@@ -254,9 +254,9 @@ export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLik
       return request<UnbanUserResult>(`${ADMIN_AUTH_PATH}/users/${encodeURIComponent(id)}/unban`, { method: 'POST', body: {} });
     },
 
-    async listAuditLogs(params: { targetType?: string; cursor?: string; limit?: number } = {}): Promise<AdminPage<AuditLogItem>> {
-      const data = await request<{ items: AuditLogItem[]; nextCursor: string | null }>(`${ADMIN_AUTH_PATH}/audit-logs${buildQuery(params)}`);
-      return { items: data.items, nextCursor: data.nextCursor, total: data.items.length };
+    async listAuditLogs(params: { targetType?: string; cursor?: string; limit?: number } = {}): Promise<AuditLogPage> {
+      const payload = await requestEnvelope<AuditLogPage>(`${ADMIN_AUTH_PATH}/audit-logs${buildQuery(params)}`);
+      return { items: payload.data.items, nextCursor: payload.data.nextCursor };
     },
   };
 
@@ -270,10 +270,13 @@ export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLik
 
   async function requestPage<T>(path: string, params: Record<string, string | number | undefined>): Promise<AdminPage<T>> {
     const payload = await requestEnvelope<{ items: T[]; nextCursor: string | null }>(`${path}${buildQuery(params)}`);
+    if (typeof payload.meta.total !== 'number') {
+      throw new ApiError('服务返回的分页总数缺失', 200, 'INVALID_RESPONSE');
+    }
     return {
       items: payload.data.items,
       nextCursor: payload.data.nextCursor,
-      total: typeof payload.meta.total === 'number' ? payload.meta.total : payload.data.items.length,
+      total: payload.meta.total,
     };
   }
 }

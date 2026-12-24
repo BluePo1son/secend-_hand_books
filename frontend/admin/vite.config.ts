@@ -1,7 +1,9 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-const backendTarget = 'http://localhost:3000';
+const backendTarget =
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+    ?.ADMIN_PROXY_TARGET ?? 'http://localhost:3000';
 
 export default defineConfig({
   base: '/admin/',
@@ -21,11 +23,21 @@ export default defineConfig({
     },
   },
   build: {
-    // Internal admin console ships as one authenticated bundle; 800 kB raw keeps the M1 warning meaningful.
-    chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const modulePath = id.replace(/\\/g, '/');
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(modulePath)) {
+            return 'react-vendor';
+          }
+          return undefined;
+        },
+      },
+    },
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['./src/test/setup.ts'],
   },
 });

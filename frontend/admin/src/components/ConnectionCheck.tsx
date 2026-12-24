@@ -17,7 +17,7 @@ export function ConnectionCheck() {
       await adminApi.getReadiness();
       setState({ kind: 'ready' });
     } catch (error) {
-      setState({ kind: 'error', message: formatAdminError(error, '无法连接后端服务') });
+      setState({ kind: 'error', message: formatAdminError(error, '无法连接服务，请稍后重试') });
     }
   }, []);
 
@@ -28,10 +28,10 @@ export function ConnectionCheck() {
   return (
     <div className="connection-check">
       <Space size="small" wrap>
-        <span className="connection-label">后端服务</span>
+        <span className="connection-label">服务状态</span>
         {state.kind === 'checking' && <Tag>检查中…</Tag>}
-        {state.kind === 'ready' && <Tag color="green">API 与数据库已连通</Tag>}
-        {state.kind === 'error' && <Tag color="red">连接失败</Tag>}
+        {state.kind === 'ready' && <Tag color="green">服务运行正常</Tag>}
+        {state.kind === 'error' && <Tag color="red">服务暂不可用</Tag>}
         <Button size="small" onClick={() => void check()} loading={state.kind === 'checking'}>
           重新检查连接
         </Button>
@@ -41,7 +41,7 @@ export function ConnectionCheck() {
           className="connection-error"
           type="warning"
           showIcon
-          message="健康检查未通过"
+          message="服务连通性检查未通过"
           description={state.message}
         />
       )}

@@ -63,6 +63,22 @@ jobs:
   admin:
     name: Admin Web · lint / test / build
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: book_app
+          POSTGRES_PASSWORD: book_dev_password
+          POSTGRES_DB: book_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U book_app -d book_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://book_app:book_dev_password@localhost:5432/book_test?schema=public
     defaults:
       run:
         working-directory: frontend/admin
@@ -81,6 +97,51 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Generate ephemeral E2E credentials
+        run: |
+          ADMIN_PASSWORD="E2E-$(openssl rand -hex 16)"
+          OPERATOR_PASSWORD="E2E-Ops-$(openssl rand -hex 16)"
+          INVITE_CODE="E2E-INV-$(openssl rand -hex 8)"
+          echo "::add-mask::$ADMIN_PASSWORD"
+          echo "::add-mask::$OPERATOR_PASSWORD"
+          echo "::add-mask::$INVITE_CODE"
+          {
+            echo "E2E_ADMIN_PASSWORD=$ADMIN_PASSWORD"
+            echo "E2E_OPERATOR_PASSWORD=$OPERATOR_PASSWORD"
+            echo "E2E_INVITE_CODE=$INVITE_CODE"
+            echo "SEED_ADMIN_PASSWORD=$ADMIN_PASSWORD"
+            echo "SEED_OPERATOR_PASSWORD=$OPERATOR_PASSWORD"
+            echo "SEED_INVITE_CODE=$INVITE_CODE"
+          } >> "$GITHUB_ENV"
+      - name: Install backend dependencies for browser E2E
+        working-directory: backend
+        run: pnpm install --frozen-lockfile
+      - name: Prepare isolated test database
+        working-directory: backend
+        run: |
+          pnpm prisma:generate
+          pnpm prisma:migrate:deploy
+          NODE_ENV=development pnpm db:seed
+          pnpm build
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Browser smoke tests (real PostgreSQL + API + Vite proxy)
+        env:
+          NODE_ENV: development
+          WECHAT_LOGIN_DRIVER: fake
+          CONTENT_SECURITY_DRIVER: fake
+          CAMPUS_VERIFIER_DRIVER: invite
+          TRUST_PROXY_HOPS: 0
+        run: pnpm test:e2e
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-playwright-artifacts
+          path: |
+            frontend/admin/test-results
+            frontend/admin/playwright-report
+          retention-days: 7
 
   miniprogram:
     name: Miniprogram · lint / typecheck / test

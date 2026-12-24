@@ -40,7 +40,8 @@ describe('M4B admin API service through same-origin proxy', () => {
     await api.unbanUser('u1');
     expect(calls[7]).toMatchObject({ url: '/api/v1/admin/users/u1/unban', init: { method: 'POST', body: '{}' } });
     const audit = await api.listAuditLogs({ targetType: 'USER', cursor: '123', limit: 20 });
-    expect(audit.total).toBe(0);
+    expect(audit).toEqual({ items: [], nextCursor: null });
+    expect('total' in audit).toBe(false);
     expect(calls[8].url).toBe('/api/v1/admin/audit-logs?targetType=USER&cursor=123&limit=20');
     for (const call of calls) {
       expect(call.init.credentials).toBe('include');
@@ -50,5 +51,19 @@ describe('M4B admin API service through same-origin proxy', () => {
   it('preserves error code, requestId and status for 403/409/422/429/503 handling', async () => {
     const error = new ApiError('冲突', 409, 'INVALID_STATE_TRANSITION', 'req-9');
     expect(error).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION', requestId: 'req-9' });
+  });
+  it('does not fabricate a page total when the server omits meta.total', async () => {
+    const fetchImpl: FetchLike = async () =>
+      new Response(JSON.stringify({ data: { items: [{ id: 'r1' }], nextCursor: 'next' }, meta: {} }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    const api = createAdminApi({ baseUrl: '', fetchImpl });
+    await expect(api.listReports({ limit: 20 })).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+    await expect(api.listAppeals({ limit: 20 })).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
   });
 });

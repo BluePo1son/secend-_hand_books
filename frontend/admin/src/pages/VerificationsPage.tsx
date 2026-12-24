@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   Alert,
   Button,
@@ -13,6 +13,9 @@ import {
   Typography,
   type TableColumnsType,
 } from 'antd';
+import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState';
+import { useLatestResource } from '../hooks/useLatestResource';
+import { navigate, type RouteQuery } from '../router';
 import { adminApi } from '../services/api';
 import type { VerificationItem, VerificationStatus } from '../services/types';
 import { useAuth } from '../state/AuthContext';
@@ -22,12 +25,13 @@ import {
   verificationMethodLabel,
   verificationStatusLabel,
 } from '../utils/format';
+import { parseEnumParam } from '../utils/query';
 import { validateRejectReason } from '../utils/validation';
-import { createLatestRequestCoordinator } from '../utils/latest-request';
 
 const { Text, Paragraph } = Typography;
 
 type FilterStatus = VerificationStatus | 'ALL';
+const FILTER_STATUSES = ['PENDING', 'VERIFIED', 'REJECTED', 'UNVERIFIED', 'ALL'] as const;
 
 const STATUS_COLORS: Record<VerificationStatus, string> = {
   UNVERIFIED: 'default',
@@ -36,73 +40,44 @@ const STATUS_COLORS: Record<VerificationStatus, string> = {
   REJECTED: 'red',
 };
 
-export function VerificationsPage() {
+export function VerificationsPage({ query }: { query: RouteQuery }) {
   const { handleSessionError } = useAuth();
-  const requests = useRef(createLatestRequestCoordinator()).current;
-  const [status, setStatus] = useState<FilterStatus>('PENDING');
-  const [reloadKey, setReloadKey] = useState(0);
-  const [items, setItems] = useState<VerificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null,
-  );
+  const status = parseEnumParam<FilterStatus>(query, 'status', FILTER_STATUSES, 'PENDING');
+  const resource = useLatestResource<{ items: VerificationItem[] }>({
+    resourceKey: `verifications:${status}`,
+    load: () => adminApi.listVerifications(status === 'ALL' ? undefined : status),
+    onSessionError: handleSessionError,
+    fallbackMessage: '认证审核列表加载失败，请稍后重试',
+  });
+  const items = resource.data?.items ?? [];
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [actingId, setActingId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<VerificationItem | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
 
-  const refresh = useCallback(() => {
-    requests.invalidate();
-    setReloadKey((value) => value + 1);
-  }, [requests]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const requestToken = requests.begin();
-    setLoading(true);
-    setLoadError('');
-    adminApi
-      .listVerifications(status === 'ALL' ? undefined : status)
-      .then((result) => {
-        if (!cancelled && requests.isCurrent(requestToken)) {
-          setItems(result.items);
-          setLoading(false);
-        }
-      })
-      .catch((error: unknown) => {
-        if (cancelled || !requests.isCurrent(requestToken)) {
-          return;
-        }
-        if (handleSessionError(error)) {
-          return;
-        }
-        setItems([]);
-        setLoading(false);
-        setLoadError(formatAdminError(error, '认证审核列表加载失败，请稍后重试'));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [status, reloadKey, handleSessionError, requests]);
+  const changeStatus = (value: FilterStatus) => {
+    setFeedback(null);
+    navigate('/verifications', { status: value });
+  };
 
   const handleApprove = async (record: VerificationItem) => {
     if (actingId) {
       return;
     }
-    requests.invalidate();
+    resource.invalidate();
     setActingId(record.id);
     setFeedback(null);
     try {
       await adminApi.approveVerification(record.id);
       setFeedback({ type: 'success', text: `已通过 ${record.user.nickname} 的认证申请` });
-      refresh();
+      resource.refresh();
     } catch (error) {
       if (handleSessionError(error)) {
         return;
       }
       setFeedback({ type: 'error', text: formatAdminError(error, '审核通过失败，请稍后重试') });
-      refresh();
+      resource.refresh();
     } finally {
       setActingId(null);
     }
@@ -132,7 +107,7 @@ export function VerificationsPage() {
       setRejectError(validation.message);
       return;
     }
-    requests.invalidate();
+    resource.invalidate();
     setActingId(rejectTarget.id);
     setRejectError('');
     try {
@@ -141,13 +116,13 @@ export function VerificationsPage() {
       setRejectTarget(null);
       setRejectReason('');
       setFeedback({ type: 'success', text: `已驳回 ${nickname} 的认证申请` });
-      refresh();
+      resource.refresh();
     } catch (error) {
       if (handleSessionError(error)) {
         return;
       }
       setRejectError(formatAdminError(error, '驳回失败，请稍后重试'));
-      refresh();
+      resource.refresh();
     } finally {
       setActingId(null);
     }
@@ -253,18 +228,14 @@ export function VerificationsPage() {
           <div>
             <h1 className="page-heading">认证审核</h1>
             <p className="page-description">
-              查看学生提交的校内认证说明并通过或驳回。默认显示待审核；列表最多返回 200 条，不分页。
+              查看学生提交的校内认证说明并通过或驳回。默认显示待审核申请。
             </p>
           </div>
           <Space wrap>
             <Select
               aria-label="认证状态筛选"
               value={status}
-              onChange={(value: FilterStatus) => {
-                requests.invalidate();
-                setStatus(value);
-                setFeedback(null);
-              }}
+              onChange={changeStatus}
               options={[
                 { value: 'PENDING', label: '待审核' },
                 { value: 'VERIFIED', label: '已通过' },
@@ -274,7 +245,7 @@ export function VerificationsPage() {
               ]}
               style={{ width: 128 }}
             />
-            <Button onClick={refresh} loading={loading}>
+            <Button onClick={resource.refresh} loading={resource.loading}>
               刷新列表
             </Button>
           </Space>
@@ -290,18 +261,8 @@ export function VerificationsPage() {
           onClose={() => setFeedback(null)}
         />
       )}
-      {loadError && (
-        <Alert
-          type="error"
-          showIcon
-          message="认证列表加载失败"
-          description={loadError}
-          action={
-            <Button size="small" onClick={refresh}>
-              重新加载
-            </Button>
-          }
-        />
+      {resource.error && !resource.loading && (
+        <ErrorState title="认证列表加载失败" message={resource.error} onRetry={resource.refresh} />
       )}
 
       <Card className="page-card table-card">
@@ -309,15 +270,21 @@ export function VerificationsPage() {
           rowKey="id"
           columns={columns}
           dataSource={items}
-          loading={loading}
+          loading={resource.loading}
           pagination={false}
           scroll={{ x: 1280 }}
           locale={{
-            emptyText: loadError
-              ? '加载失败，请查看上方错误并重试'
-              : status === 'PENDING'
-                ? '当前没有待审核的认证申请'
-                : '当前筛选条件下没有认证记录',
+            emptyText: resource.loading ? (
+              <LoadingState description="正在加载认证申请…" />
+            ) : resource.error ? null : (
+              <EmptyState
+                description={
+                  status === 'PENDING'
+                    ? '当前没有待审核的认证申请'
+                    : '当前筛选条件下没有认证记录'
+                }
+              />
+            ),
           }}
         />
       </Card>

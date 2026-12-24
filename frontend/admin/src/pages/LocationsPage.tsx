@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   Alert,
   Button,
@@ -18,17 +18,20 @@ import type { LocationItem } from '../services/types';
 import { useAuth } from '../state/AuthContext';
 import { formatAdminError } from '../utils/errors';
 import { validateLocationForm } from '../utils/validation';
-import { createLatestRequestCoordinator } from '../utils/latest-request';
+import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState';
+import { useLatestResource } from '../hooks/useLatestResource';
 
 const { Text } = Typography;
 
 export function LocationsPage() {
   const { handleSessionError } = useAuth();
-  const requests = useRef(createLatestRequestCoordinator()).current;
-  const [reloadKey, setReloadKey] = useState(0);
-  const [items, setItems] = useState<LocationItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const resource = useLatestResource<{ items: LocationItem[] }>({
+    resourceKey: 'locations',
+    load: () => adminApi.listLocations(),
+    onSessionError: handleSessionError,
+    fallbackMessage: '预约地点加载失败，请稍后重试',
+  });
+  const items = resource.data?.items ?? [];
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
@@ -40,40 +43,6 @@ export function LocationsPage() {
   const [sortOrder, setSortOrder] = useState<number | null>(0);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-
-  const refresh = useCallback(() => {
-    requests.invalidate();
-    setReloadKey((value) => value + 1);
-  }, [requests]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const requestToken = requests.begin();
-    setLoading(true);
-    setLoadError('');
-    adminApi
-      .listLocations()
-      .then((result) => {
-        if (!cancelled && requests.isCurrent(requestToken)) {
-          setItems(result.items);
-          setLoading(false);
-        }
-      })
-      .catch((error: unknown) => {
-        if (cancelled || !requests.isCurrent(requestToken)) {
-          return;
-        }
-        if (handleSessionError(error)) {
-          return;
-        }
-        setItems([]);
-        setLoading(false);
-        setLoadError(formatAdminError(error, '预约地点加载失败，请稍后重试'));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey, handleSessionError, requests]);
 
   const openCreate = () => {
     const nextSort = Math.min(
@@ -115,7 +84,7 @@ export function LocationsPage() {
     if (!validation.input) {
       return;
     }
-    requests.invalidate();
+    resource.invalidate();
     setSaving(true);
     try {
       const saved = editing
@@ -127,7 +96,7 @@ export function LocationsPage() {
         type: 'success',
         text: `已${editing ? '更新' : '创建'}地点「${saved.name}」`,
       });
-      refresh();
+      resource.refresh();
     } catch (error) {
       if (handleSessionError(error)) {
         return;
@@ -139,7 +108,7 @@ export function LocationsPage() {
         setModalOpen(false);
         setEditing(null);
         setFeedback({ type: 'error', text: message });
-        refresh();
+        resource.refresh();
       } else {
         setFormErrors({ form: message });
       }
@@ -148,17 +117,19 @@ export function LocationsPage() {
     }
   };
 
-  const handleToggle = async (record: LocationItem) => {
+  const performToggle = async (record: LocationItem) => {
     if (actingId) {
       return;
     }
-    requests.invalidate();
+    resource.invalidate();
     setActingId(record.id);
     setFeedback(null);
     try {
       const updated = await adminApi.updateLocation(record.id, { enabled: !record.enabled });
-      requests.invalidate();
-      setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      resource.invalidate();
+      resource.updateData((current) =>
+        current ? { items: current.items.map((item) => (item.id === updated.id ? updated : item)) } : current,
+      );
       setFeedback({
         type: 'success',
         text: `已${updated.enabled ? '启用' : '停用'}地点「${updated.name}」${
@@ -173,12 +144,27 @@ export function LocationsPage() {
         type: 'error',
         text: formatAdminError(error, '地点状态更新失败，请稍后重试'),
       });
-      if (error instanceof ApiError && error.code === 'LOCATION_NOT_FOUND') {
-        refresh();
-      }
+      resource.refresh();
     } finally {
       setActingId(null);
     }
+  };
+
+  const confirmToggle = (record: LocationItem) => {
+    if (actingId) {
+      return;
+    }
+    const enabling = !record.enabled;
+    Modal.confirm({
+      title: enabling ? '确认启用该预约地点？' : '确认停用该预约地点？',
+      content: enabling
+        ? `启用地点「${record.name}」后，该地点会恢复下发给学生用于新预约。确认启用？`
+        : `停用地点「${record.name}」后，该地点不再下发给学生，也不能用于新预约；已有预约记录保留原地点快照。确认停用？`,
+      okText: enabling ? '确认启用' : '确认停用',
+      cancelText: '取消',
+      okButtonProps: enabling ? undefined : { danger: true },
+      onOk: () => performToggle(record),
+    });
   };
 
   const columns: TableColumnsType<LocationItem> = [
@@ -207,7 +193,7 @@ export function LocationsPage() {
       key: 'hint',
       render: (_, record) =>
         record.enabled ? (
-          '启用项会出现在学生端可预约地点配置中（M4 预约入口后续开放）'
+          '启用项会出现在学生端可预约地点中'
         ) : (
           <Text type="secondary">停用项不会下发给学生</Text>
         ),
@@ -227,7 +213,7 @@ export function LocationsPage() {
             danger={record.enabled}
             loading={actingId === record.id}
             disabled={Boolean(actingId && actingId !== record.id)}
-            onClick={() => void handleToggle(record)}
+            onClick={() => confirmToggle(record)}
           >
             {record.enabled ? '停用' : '启用'}
           </Button>
@@ -243,14 +229,14 @@ export function LocationsPage() {
           <div>
             <h1 className="page-heading">预约地点</h1>
             <p className="page-description">
-              维护校内公共交易地点的名称、启用状态与展示顺序。M2 只提供新建与更新接口，不提供删除；可停用不再使用的地点。
+              维护校内公共交易地点的名称、启用状态与展示顺序。可停用不再使用的地点；当前不提供删除。
             </p>
           </div>
           <Space wrap>
             <Button type="primary" onClick={openCreate}>
               新建地点
             </Button>
-            <Button onClick={refresh} loading={loading}>
+            <Button onClick={resource.refresh} loading={resource.loading}>
               刷新列表
             </Button>
           </Space>
@@ -266,18 +252,8 @@ export function LocationsPage() {
           onClose={() => setFeedback(null)}
         />
       )}
-      {loadError && (
-        <Alert
-          type="error"
-          showIcon
-          message="预约地点加载失败"
-          description={loadError}
-          action={
-            <Button size="small" onClick={refresh}>
-              重新加载
-            </Button>
-          }
-        />
+      {resource.error && (
+        <ErrorState title="预约地点加载失败" message={resource.error} onRetry={resource.refresh} />
       )}
 
       <Card className="page-card table-card">
@@ -285,10 +261,16 @@ export function LocationsPage() {
           rowKey="id"
           columns={columns}
           dataSource={items}
-          loading={loading}
+          loading={resource.loading}
           pagination={false}
           scroll={{ x: 760 }}
-          locale={{ emptyText: loadError ? '加载失败，请重试' : '还没有预约地点，点击右上角新建' }}
+          locale={{
+            emptyText: resource.loading ? (
+              <LoadingState description="正在加载预约地点…" />
+            ) : resource.error ? null : (
+              <EmptyState description="还没有预约地点，点击右上角新建" />
+            ),
+          }}
         />
       </Card>
 

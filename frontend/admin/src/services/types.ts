@@ -131,11 +131,16 @@ export interface AdminReportItem {
   needsPriorityReview: boolean;
 }
 
-export interface AdminPage<T> {
+export interface CursorPage<T> {
   items: T[];
   nextCursor: string | null;
+}
+
+export interface AdminPage<T> extends CursorPage<T> {
   total: number;
 }
+
+export type AuditLogPage = CursorPage<AuditLogItem>;
 
 export interface AdminAppealCase {
   id: string;

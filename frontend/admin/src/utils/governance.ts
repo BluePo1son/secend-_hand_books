@@ -19,13 +19,6 @@ export interface GovernanceUserTarget {
   status?: 'ACTIVE' | 'BANNED';
   source: string;
 }
-let governanceUserTarget: GovernanceUserTarget | null = null;
-export function setGovernanceUserTarget(target: GovernanceUserTarget | null): void {
-  governanceUserTarget = target;
-}
-export function getGovernanceUserTarget(): GovernanceUserTarget | null {
-  return governanceUserTarget;
-}
 export function newIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
