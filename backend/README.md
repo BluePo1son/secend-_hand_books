@@ -156,7 +156,7 @@ src/
 - 接口（前缀 `/api/v1`）：`POST /auth/student-verify`（200，票据 10 分钟）、`POST /auth/register`（201，事务内创建用户 + `ROSTER` 核验记录并自动签发会话）、`POST /auth/login`（200）、`GET /me`（新增 `studentIdMasked/completedDeals/onSaleCount`）、`PUT /me`（改昵称/预设头像；小程序 `wx.request` 不支持 PATCH 故用 PUT）、`POST /auth/change-password`（204，吊销其他会话）。错误码与提示见 [实施说明 §3.3](../docs/design/改版方案v0.1-实施说明.md)。
 - 名册：`StudentRosterService` 查询 `student_roster_entries`，为空或异常抛 503 `VERIFY_SERVICE_UNAVAILABLE`；该服务即学校官方接口适配位。`scripts/import-roster.mjs` 按 CSV `studentId,eligible` 导入，只写 HMAC，`--replace` 做整批同步。
 - 校验规则（`src/auth/student-id.util.ts`）：学号去空白/大写/保留前导零、4–20 位字母数字；密码 8–20 位含字母与数字且不得与学号相同；昵称 2–12 字，默认「同学+4 位随机」；头像限定 `avatar_default|avatar_leaf|avatar_sun`。
-- 书封：`ListingsService` 的 `ListingView` 输出 `coverSource` 与 `coverImageKey`；`coverSource` 默认 `PLATFORM`，为卖家实拍预留 `SELLER`，本期无上传接口。
+- 书封：`ListingsService` 的 `ListingView` 输出 `coverSource` 与 `coverImageKey`；`coverSource` 默认 `PLATFORM`，为卖家实拍预留 `SELLER`，本期无上传接口。真实书封图片由小程序端 `utils/book-cover.ts` 按书名匹配本地静态资源并兜底到同类真实封面，后端不存储、不下发图片。
 - 验证记录：单测 13 suites / 73 tests（含 `student-id.util.spec.ts` 13 项）、真实 PostgreSQL e2e 14 suites / 71 tests（新增 `account.e2e-spec.ts`）全部通过。
 
 ### 当前明确未做

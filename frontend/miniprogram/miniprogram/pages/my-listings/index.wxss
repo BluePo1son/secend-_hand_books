@@ -6,7 +6,7 @@
 .mine-heading {
   padding: 0 8rpx;
   font-size: 46rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #1B2924;
   letter-spacing: 2rpx;
 }
@@ -160,7 +160,7 @@
 
 .mine-price {
   font-size: 37rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #B4452D;
 }
 

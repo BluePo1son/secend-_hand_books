@@ -157,7 +157,7 @@ describe('publish listing page', () => {
 
     expect(page.data).toMatchObject({ readOnly: false, isLowCondition: false });
     expect(page.data.form.category).toBe('EXAM_PREP');
-    expect(page.data.coverPreview).toBe('/assets/covers/cover_exam_prep.png');
+    expect(page.data.coverPreview).toBe('/assets/covers/real_gaoshu.jpg');
     expect(ui.consumePublishPreset()).toBeNull();
 
     reply = serveMe({ ...buyer, status: 'BANNED' });
@@ -183,7 +183,7 @@ describe('publish listing page', () => {
       conditionNote: '有缺页和较多笔记，封面磨损明显。',
     });
     expect(page.data.counts.conditionNote).toBeGreaterThan(10);
-    expect(page.data.coverPreview).toBe('/assets/covers/cover_reference.png');
+    expect(page.data.coverPreview).toBe('/assets/covers/real_gaoshu.jpg');
     expect(page.data.isLowCondition).toBe(true);
   });
 
@@ -425,7 +425,7 @@ describe('publish listing page', () => {
         conditionNote: validForm.conditionNote,
       },
     });
-    expect(reopened.data.coverPreview).toBe('/assets/covers/cover_textbook.png');
+    expect(reopened.data.coverPreview).toBe('/assets/covers/real_gaoshu.jpg');
 
     reply = (request) => {
       if (serveMe()(request)) return;

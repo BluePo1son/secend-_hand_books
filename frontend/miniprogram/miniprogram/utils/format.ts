@@ -5,6 +5,7 @@ import type {
   ListingStatus,
 } from '../services/api';
 import type { CampusVerificationStatus } from '../services/api-client';
+import { resolveBookCover } from './book-cover';
 
 export interface CategoryMeta {
   key: ListingCategory;
@@ -184,7 +185,7 @@ export interface ListingCardView extends PriceView {
   author: string;
   category: ListingCategory;
   categoryLabel: string;
-  /** Reserved category fallback asset; cards render the per-listing platform cover component. */
+  /** 按书名匹配的真实书封（未命中时回退到同类真实封面）。 */
   cover: string;
   coverSource: 'PLATFORM' | 'SELLER';
   coverImageKey: string;
@@ -215,7 +216,7 @@ export function toListingCardView(listing: Listing): ListingCardView {
     author: listing.author,
     category: listing.category,
     categoryLabel: category.label,
-    cover: category.cover,
+    cover: resolveBookCover(listing.title, listing.category),
     coverSource: listing.coverSource === 'SELLER' ? 'SELLER' : 'PLATFORM',
     coverImageKey: listing.coverImageKey ?? '',
     conditionKey: listing.conditionLevel,

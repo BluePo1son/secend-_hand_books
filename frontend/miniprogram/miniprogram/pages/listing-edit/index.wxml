@@ -20,8 +20,8 @@
     <view class="publish-card cover-preview-card">
       <image class="publish-cover-preview" src="{{coverPreview}}" mode="aspectFill" />
       <view>
-        <view class="preview-title">当前分类示意图</view>
-        <view class="preview-desc">示意图不是实物照片；本期不支持更换或上传实拍图。</view>
+        <view class="preview-title">当前书封预览</view>
+        <view class="preview-desc">平台参考书封不是实物照片；本期不支持更换或上传实拍图。</view>
         <view class="future-tag">真实图片上传 · 后续开放</view>
       </view>
     </view>

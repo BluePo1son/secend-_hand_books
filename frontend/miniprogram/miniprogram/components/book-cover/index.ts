@@ -1,3 +1,5 @@
+import { resolveBookCover } from '../../utils/book-cover';
+
 const CATEGORY_TONE: Record<string, string> = {
   TEXTBOOK: 'tone-textbook',
   EXAM_PREP: 'tone-exam',
@@ -26,6 +28,8 @@ Component({
     motif: 0,
     serial: '01',
     toneClass: 'tone-textbook',
+    coverSrc: '',
+    coverFailed: false,
   },
   observers: {
     'title, author, category': function recompute() {
@@ -36,7 +40,13 @@ Component({
       const motif = seed % 4;
       const serial = String((seed % 97) + 1).padStart(2, '0');
       const toneClass = CATEGORY_TONE[category] ?? CATEGORY_TONE.TEXTBOOK;
-      this.setData({ motif, serial, toneClass });
+      const coverSrc = resolveBookCover(title, category);
+      this.setData({ motif, serial, toneClass, coverSrc, coverFailed: false });
+    },
+  },
+  methods: {
+    onCoverError() {
+      this.setData({ coverFailed: true });
     },
   },
 });

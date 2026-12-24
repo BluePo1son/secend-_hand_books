@@ -42,7 +42,7 @@ describe('conversation and chat view models', () => {
       counterpartName: '林同学',
       counterpartAvatar: '/assets/avatars/avatar_leaf.png',
       listingTitle: '高等数学（第七版）上册',
-      listingCover: '/assets/covers/cover_textbook.png',
+      listingCover: '/assets/covers/real_gaoshu.jpg',
       listingPriceText: '¥28.00',
       listingStatusLabel: '在售',
       preview: '好的，今晚七点方便吗？',

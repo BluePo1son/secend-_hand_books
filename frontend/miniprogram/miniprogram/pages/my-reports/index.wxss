@@ -1,6 +1,6 @@
 .reports-shell { padding: 30rpx 26rpx 80rpx; background: #F6F2E8; }
 .reports-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16rpx; }
-.reports-title { font-size: 44rpx; font-weight: 800; color: #1B2924; }
+.reports-title { font-size: 44rpx; font-weight: 600; color: #1B2924; }
 .reports-subtitle { margin-top: 8rpx; color: #66756E; font-size: 24rpx; line-height: 1.65; }
 .reports-total { flex-shrink: 0; padding: 8rpx 18rpx; border-radius: 999rpx; background: #EEF4EF; color: #1C4A3E; font-size: 23rpx; font-weight: 700; }
 .reports-state { margin-top: 26rpx; padding: 50rpx 30rpx; border-radius: 28rpx; background: rgba(255,255,255,.93); border: 2rpx solid rgba(31,111,92,.1); text-align: center; }

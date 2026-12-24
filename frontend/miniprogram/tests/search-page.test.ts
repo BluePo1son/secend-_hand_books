@@ -237,7 +237,7 @@ describe('title search page', () => {
       'Linear Algebra 线性代数',
       '线性代数习题',
     ]);
-    expect(page.data.items[0].cover).toBe('/assets/covers/cover_textbook.png');
+    expect(page.data.items[0].cover).toBe('/assets/covers/real_xianxing.jpg');
     expect(page.data.items[0].titleHighlight).toEqual({
       prefix: '',
       match: 'Linear Algebra 线性',

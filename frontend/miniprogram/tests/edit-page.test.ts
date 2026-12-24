@@ -166,7 +166,7 @@ describe('edit listing page', () => {
       loadError: '',
       readOnly: false,
       status: 'ON_SALE',
-      coverPreview: '/assets/covers/cover_textbook.png',
+      coverPreview: '/assets/covers/real_gaoshu.jpg',
     });
     expect(page.data.form).toMatchObject({
       title: ownListing.title,

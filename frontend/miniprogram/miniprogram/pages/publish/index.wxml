@@ -24,8 +24,8 @@
   <view class="publish-card cover-preview-card" wx:if="{{coverPreview}}">
     <image class="publish-cover-preview" src="{{coverPreview}}" mode="aspectFill" />
     <view>
-      <view class="preview-title">分类示意图预览</view>
-      <view class="preview-desc">本期仅展示示意图，非实物照片；不提供照片上传。</view>
+      <view class="preview-title">平台书封预览</view>
+      <view class="preview-desc">按书名匹配真实书封作为参考图，非实物照片；不提供照片上传。</view>
       <view class="future-tag">真实图片上传 · 后续开放</view>
     </view>
   </view>

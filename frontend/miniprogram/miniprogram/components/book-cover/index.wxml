@@ -1,4 +1,13 @@
 <view class="cover cover-{{size}} {{toneClass}} motif-{{motif}}">
+  <image
+    wx:if="{{coverSrc && !coverFailed}}"
+    class="cover-real"
+    src="{{coverSrc}}"
+    mode="aspectFill"
+    lazy-load="{{true}}"
+    binderror="onCoverError"
+  />
+  <block wx:else>
   <view class="cover-grain"></view>
   <view class="cover-head">
     <text class="cover-series">书巷文库</text>
@@ -18,4 +27,5 @@
     <text class="cover-category">{{categoryLabel}}</text>
     <text class="cover-imprint">平台书封</text>
   </view>
+  </block>
 </view>

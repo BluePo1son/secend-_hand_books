@@ -18,11 +18,11 @@ import {
   consumePublishPreset,
   markBrowseDirty,
 } from '../../state/ui';
+import { resolveBookCover } from '../../utils/book-cover';
 import { formatApiError, isUncertainError } from '../../utils/errors';
 import {
   CATEGORY_OPTIONS,
   CONDITION_OPTIONS,
-  getCategoryMeta,
 } from '../../utils/format';
 import {
   EMPTY_LISTING_COUNTS,
@@ -35,6 +35,10 @@ import {
   type ListingFormErrors,
   type ListingFormValues,
 } from '../../utils/validation';
+
+function coverPreviewFor(title: string, category: string): string {
+  return category ? resolveBookCover(title, category) : '';
+}
 
 function intentManagerFor(ownerId: string) {
   return createPublishIntentManager({ ownerId, storage: runtimeStorage });
@@ -107,7 +111,7 @@ Page<PublishData, PublishMethods>({
             form: restoredForm,
             counts: countListingForm(restoredForm),
             errors: {},
-            coverPreview: getCategoryMeta(restoredForm.category as ListingCategory).cover,
+            coverPreview: coverPreviewFor(restoredForm.title, restoredForm.category),
             isLowCondition: restoredForm.conditionLevel === 'FAIR_60_OR_BELOW',
             uncertain: true,
             feedback:
@@ -123,7 +127,7 @@ Page<PublishData, PublishMethods>({
         if (preset && (LISTING_CATEGORIES as readonly string[]).includes(preset)) {
           this.setData({
             form: { ...this.data.form, category: preset },
-            coverPreview: getCategoryMeta(preset).cover,
+            coverPreview: coverPreviewFor(this.data.form.title, preset),
             errors: { ...this.data.errors, category: '' },
           });
         }
@@ -149,6 +153,9 @@ Page<PublishData, PublishMethods>({
       form,
       counts: countListingForm(form),
       errors: { ...this.data.errors, [key]: '' },
+      ...(key === 'title' && form.category
+        ? { coverPreview: coverPreviewFor(form.title, form.category) }
+        : {}),
     });
   },
 
@@ -160,7 +167,7 @@ Page<PublishData, PublishMethods>({
     const typedCategory = category as ListingCategory;
     this.setData({
       form: { ...this.data.form, category: typedCategory },
-      coverPreview: getCategoryMeta(typedCategory).cover,
+      coverPreview: coverPreviewFor(this.data.form.title, typedCategory),
       errors: { ...this.data.errors, category: '' },
       feedback: '',
       feedbackKind: '',

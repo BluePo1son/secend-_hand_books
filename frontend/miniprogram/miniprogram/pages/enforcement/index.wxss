@@ -1,5 +1,5 @@
 .enforce-shell { padding: 30rpx 26rpx 86rpx; background: #F6F2E8; }
-.enforce-title { font-size: 42rpx; font-weight: 800; color: #1B2924; }
+.enforce-title { font-size: 42rpx; font-weight: 600; color: #1B2924; }
 .enforce-subtitle { margin-top: 8rpx; color: #66756E; font-size: 24rpx; line-height: 1.65; }
 .enforce-banner { margin-top: 18rpx; padding: 18rpx 22rpx; border-radius: 18rpx; font-size: 25rpx; line-height: 1.65; word-break: break-word; }
 .enforce-banner-warn { background: #fff3df; color: #835117; }
@@ -13,7 +13,7 @@
 .enforce-card-top { display: flex; justify-content: space-between; align-items: center; gap: 12rpx; }
 .enforce-case-type { padding: 5rpx 16rpx; border-radius: 999rpx; background: #FBF1EE; color: #9c3f29; font-size: 24rpx; font-weight: 700; }
 .enforce-case-status { color: #6e7e76; font-size: 23rpx; }
-.enforce-book-title { margin-top: 16rpx; font-size: 31rpx; font-weight: 800; color: #243d33; word-break: break-word; }
+.enforce-book-title { margin-top: 16rpx; font-size: 31rpx; font-weight: 600; color: #243d33; word-break: break-word; }
 .enforce-book-meta { margin-top: 8rpx; color: #6f8077; font-size: 24rpx; }
 .enforce-kv { display: flex; gap: 16rpx; margin-top: 14rpx; color: #344d42; font-size: 25rpx; line-height: 1.65; }
 .enforce-k { flex-shrink: 0; width: 170rpx; color: #82928a; }
@@ -22,7 +22,7 @@
 .enforce-evidence { flex: 1; min-width: 0; }
 .enforce-evidence view { margin-bottom: 8rpx; padding: 10rpx 14rpx; border-radius: 12rpx; background: #f5f4ed; white-space: pre-wrap; word-break: break-word; }
 .enforce-note { margin-top: 14rpx; color: #7b8c83; font-size: 23rpx; line-height: 1.65; }
-.enforce-section { font-size: 29rpx; font-weight: 800; color: #1B2924; }
+.enforce-section { font-size: 29rpx; font-weight: 600; color: #1B2924; }
 .enforce-appeal-status { color: #1C4A3E; font-weight: 700; }
 .enforce-empty-soft { margin-top: 14rpx; color: #6f8077; font-size: 25rpx; line-height: 1.65; }
 .enforce-label { display: flex; justify-content: space-between; margin-top: 20rpx; color: #334e42; font-size: 26rpx; font-weight: 700; }

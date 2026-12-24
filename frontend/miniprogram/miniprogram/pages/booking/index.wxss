@@ -23,7 +23,7 @@
 
 .booking-title {
   font-size: 36rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #1B2924;
 }
 
@@ -41,7 +41,7 @@
 
 .summary-title {
   font-size: 33rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #1B2924;
 }
 
@@ -61,7 +61,7 @@
 .summary-price {
   color: #B4452D;
   font-size: 36rpx;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .summary-status {

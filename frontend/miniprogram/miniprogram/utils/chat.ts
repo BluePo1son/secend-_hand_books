@@ -4,11 +4,11 @@ import type {
   ListingStatus,
   ReservationCardSnapshot,
 } from '../services/api';
+import { resolveBookCover } from './book-cover';
 import {
   formatBeijingTime,
   formatPrice,
   getAvatarAsset,
-  getCategoryMeta,
   getStatusLabel,
 } from './format';
 
@@ -90,7 +90,7 @@ export function toConversationItemView(conversation: ConversationView): Conversa
     counterpartName: conversation.counterpart.nickname,
     counterpartAvatar: getAvatarAsset(conversation.counterpart.avatarKey),
     listingTitle: conversation.listing.title,
-    listingCover: getCategoryMeta(conversation.listing.category).cover,
+    listingCover: resolveBookCover(conversation.listing.title, conversation.listing.category),
     listingPriceText: formatPrice(conversation.listing.priceCents),
     listingStatus: conversation.listing.status,
     listingStatusLabel: getStatusLabel(conversation.listing.status),
@@ -112,7 +112,7 @@ export function toConversationHeaderView(conversation: ConversationView): Conver
     counterpartName: conversation.counterpart.nickname,
     counterpartAvatar: getAvatarAsset(conversation.counterpart.avatarKey),
     listingTitle: conversation.listing.title,
-    listingCover: getCategoryMeta(conversation.listing.category).cover,
+    listingCover: resolveBookCover(conversation.listing.title, conversation.listing.category),
     listingPriceText: formatPrice(conversation.listing.priceCents),
     listingStatus: conversation.listing.status,
     listingStatusLabel: getStatusLabel(conversation.listing.status),

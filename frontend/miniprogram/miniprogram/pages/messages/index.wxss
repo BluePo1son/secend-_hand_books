@@ -13,7 +13,7 @@
 
 .messages-heading {
   font-size: 46rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #1B2924;
   letter-spacing: 2rpx;
 }

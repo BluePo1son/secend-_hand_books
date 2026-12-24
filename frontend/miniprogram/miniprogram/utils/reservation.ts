@@ -5,6 +5,7 @@ import type {
   ReservationStatus,
   ReservationView,
 } from '../services/api';
+import { resolveBookCover } from './book-cover';
 import { formatApiError } from './errors';
 import {
   CATEGORY_OPTIONS,
@@ -217,9 +218,9 @@ export function reservationStatusLabel(
   return STATUS_LABELS[status] ?? status;
 }
 
-function coverForPlaceholder(placeholder: string): string {
+function categoryFromPlaceholder(placeholder: string) {
   const match = CATEGORY_OPTIONS.find((category) => category.cover.endsWith(`/${placeholder}.png`));
-  return match?.cover ?? CATEGORY_OPTIONS[0].cover;
+  return match?.key ?? 'TEXTBOOK';
 }
 
 export interface ReservationViewItem {
@@ -309,7 +310,10 @@ export function toReservationViewItem(reservation: ReservationView): Reservation
     listingTitle: reservation.listing.title,
     listingAuthor: reservation.listing.author,
     listingPriceText: formatPrice(reservation.listing.priceCents),
-    listingCover: coverForPlaceholder(reservation.listing.coverPlaceholder),
+    listingCover: resolveBookCover(
+      reservation.listing.title,
+      categoryFromPlaceholder(reservation.listing.coverPlaceholder),
+    ),
     listingStatusLabel: getStatusLabel(reservation.listing.status),
     canOpenListing: reservation.listing.status !== 'REMOVED' && reservation.listing.status !== 'FORCE_DELISTED',
     counterpartName: reservation.counterpart.nickname,

@@ -13,12 +13,12 @@ import {
   VERIFICATION_ROUTE,
 } from '../../state/session';
 import { markBrowseDirty } from '../../state/ui';
+import { resolveBookCover } from '../../utils/book-cover';
 import { formatApiError } from '../../utils/errors';
 import {
   CATEGORY_OPTIONS,
   CONDITION_OPTIONS,
   formatBeijingTime,
-  getCategoryMeta,
   getStatusLabel,
 } from '../../utils/format';
 import {
@@ -32,6 +32,10 @@ import {
   type ListingFormErrors,
   type ListingFormValues,
 } from '../../utils/validation';
+
+function coverPreviewFor(title: string, category: string): string {
+  return category ? resolveBookCover(title, category) : '';
+}
 
 interface EditData {
   listingId: string;
@@ -172,7 +176,7 @@ Page<EditData, EditMethods>({
           statusNotice: `当前书目状态：${statusLabel}`,
           form: { ...EMPTY_LISTING_FORM },
           counts: { ...EMPTY_LISTING_COUNTS },
-          coverPreview: getCategoryMeta(listing.category).cover,
+          coverPreview: coverPreviewFor(listing.title, listing.category),
         });
         return;
       }
@@ -183,7 +187,7 @@ Page<EditData, EditMethods>({
         form,
         errors: {},
         counts: countListingForm(form),
-        coverPreview: getCategoryMeta(listing.category).cover,
+        coverPreview: coverPreviewFor(listing.title, listing.category),
         isLowCondition: form.conditionLevel === 'FAIR_60_OR_BELOW',
         status: listing.status,
         statusNotice:
@@ -233,6 +237,9 @@ Page<EditData, EditMethods>({
       form,
       counts: countListingForm(form),
       errors: { ...this.data.errors, [key]: '' },
+      ...(key === 'title' && form.category
+        ? { coverPreview: coverPreviewFor(form.title, form.category) }
+        : {}),
     });
   },
 
@@ -244,7 +251,7 @@ Page<EditData, EditMethods>({
     const typed = category as ListingCategory;
     this.setData({
       form: { ...this.data.form, category: typed },
-      coverPreview: getCategoryMeta(typed).cover,
+      coverPreview: coverPreviewFor(this.data.form.title, typed),
       errors: { ...this.data.errors, category: '' },
     });
   },
@@ -296,7 +303,7 @@ Page<EditData, EditMethods>({
         submitting: false,
         form,
         counts: countListingForm(form),
-        coverPreview: getCategoryMeta(updated.category).cover,
+        coverPreview: coverPreviewFor(updated.title, updated.category),
         isLowCondition: form.conditionLevel === 'FAIR_60_OR_BELOW',
         status: updated.status,
         statusNotice:

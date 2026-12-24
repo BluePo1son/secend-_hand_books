@@ -23,7 +23,7 @@
 .placeholder-title {
   margin-top: 28rpx;
   font-size: 46rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #173d33;
 }
 

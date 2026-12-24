@@ -1,5 +1,5 @@
 .report-shell { padding: 30rpx 26rpx 80rpx; background: #F6F2E8; }
-.report-title { font-size: 42rpx; font-weight: 800; color: #1B2924; }
+.report-title { font-size: 42rpx; font-weight: 600; color: #1B2924; }
 .report-subtitle { margin-top: 8rpx; color: #66756E; font-size: 24rpx; line-height: 1.65; }
 .report-card { margin-top: 20rpx; padding: 24rpx; border-radius: 24rpx; background: rgba(255,255,255,.95); border: 2rpx solid rgba(31,111,92,.1); }
 .report-label { font-size: 28rpx; font-weight: 700; color: #1B2924; }

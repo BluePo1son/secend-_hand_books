@@ -10,7 +10,7 @@ page {
 }
 
 .serif {
-  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
 }
 
 .page-shell {
@@ -30,13 +30,13 @@ page {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
   font-size: 46rpx;
   font-weight: 700;
 }
 
 .brand-title {
-  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
   font-size: 60rpx;
   font-weight: 700;
   letter-spacing: 6rpx;
@@ -66,7 +66,7 @@ page {
 
 .card-title {
   margin-top: 8rpx;
-  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
   font-size: 36rpx;
   font-weight: 700;
   color: #1B2924;
@@ -80,7 +80,7 @@ page {
 }
 
 .page-heading {
-  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
   font-size: 46rpx;
   font-weight: 700;
   color: #1B2924;
@@ -93,7 +93,7 @@ page {
 }
 
 .section-title {
-  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
   font-size: 32rpx;
   font-weight: 700;
   color: #1B2924;
@@ -362,7 +362,7 @@ button.logout-button::after {
 
 .state-title {
   margin-top: 24rpx;
-  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
   font-size: 34rpx;
   font-weight: 700;
   color: #1B2924;

@@ -93,7 +93,7 @@ describe('display formatting', () => {
     expect(toListingCardView(listing)).toMatchObject({
       id: listing.id,
       title: listing.title,
-      cover: '/assets/covers/cover_textbook.png',
+      cover: '/assets/covers/real_gaoshu.jpg',
       conditionLabel: '九成新',
       conditionIcon: '/assets/conditions/like_new_90.png',
       priceText: '¥28.00',
