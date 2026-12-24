@@ -24,7 +24,11 @@ export class AdminVerificationController {
 
   @Get()
   async list(@Query() query: ListVerificationsDto) {
-    return { data: await this.verification.listForAdmin(query.status) };
+    const result = await this.verification.listForAdmin(query);
+    return {
+      data: { items: result.items, nextCursor: result.nextCursor },
+      meta: { total: result.total },
+    };
   }
 
   @Post(':id/approve')

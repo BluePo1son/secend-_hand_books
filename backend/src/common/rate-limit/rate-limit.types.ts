@@ -13,6 +13,8 @@ export type RateLimitPolicyName =
   | 'reportCreate'
   | 'appealCreate'
   | 'adminGovernanceWrite'
+  | 'adminRead'
+  | 'adminAuditExport'
   | 'listingImageUpload'
   | 'avatarUpload';
 
@@ -61,6 +63,8 @@ export const DEFAULT_RATE_LIMIT_POLICIES: RateLimitPolicies = {
   reportCreate: { limit: 20, windowMs: MINUTE_MS },
   appealCreate: { limit: 10, windowMs: MINUTE_MS },
   adminGovernanceWrite: { limit: 120, windowMs: MINUTE_MS },
+  adminRead: { limit: 300, windowMs: MINUTE_MS },
+  adminAuditExport: { limit: 10, windowMs: MINUTE_MS },
   listingImageUpload: { limit: 30, windowMs: MINUTE_MS },
   avatarUpload: { limit: 10, windowMs: MINUTE_MS },
 };
@@ -82,6 +86,8 @@ export const TEST_RATE_LIMIT_POLICIES: RateLimitPolicies = {
   reportCreate: { limit: 100_000, windowMs: MINUTE_MS },
   appealCreate: { limit: 100_000, windowMs: MINUTE_MS },
   adminGovernanceWrite: { limit: 100_000, windowMs: MINUTE_MS },
+  adminRead: { limit: 100_000, windowMs: MINUTE_MS },
+  adminAuditExport: { limit: 100_000, windowMs: MINUTE_MS },
   listingImageUpload: { limit: 100_000, windowMs: MINUTE_MS },
   avatarUpload: { limit: 100_000, windowMs: MINUTE_MS },
 };

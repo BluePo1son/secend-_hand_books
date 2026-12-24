@@ -20,6 +20,8 @@ import {
   ContentSecurityProvider,
 } from '../integrations/content-security/content-security.port';
 import { PrismaService } from '../prisma/prisma.service';
+import { decodePageCursor, encodePageCursor } from '../admin-query/admin-query.util';
+import { ListVerificationsDto } from './dto/list-verifications.dto';
 import { hashInviteCode } from './invite-code.util';
 
 export interface VerificationStatusView {
@@ -224,17 +226,41 @@ export class VerificationService {
     });
   }
 
-  async listForAdmin(status?: CampusVerificationStatus) {
-    const rows = await this.prisma.campusVerification.findMany({
-      where: status ? { status } : undefined,
-      orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
-      take: 200,
-      include: {
-        user: { select: { id: true, nickname: true, campusVerificationStatus: true, status: true } },
-      },
-    });
+  async listForAdmin(query: ListVerificationsDto) {
+    const limit = query.limit ?? 20;
+    const cursor = decodePageCursor(query.cursor);
+    const statusWhere: Prisma.CampusVerificationWhereInput = query.status
+      ? { status: query.status }
+      : {};
+    const where: Prisma.CampusVerificationWhereInput = cursor
+      ? {
+          AND: [
+            statusWhere,
+            {
+              OR: [
+                { submittedAt: { gt: cursor.at } },
+                { submittedAt: cursor.at, id: { gt: cursor.id } },
+              ],
+            },
+          ],
+        }
+      : statusWhere;
+    const [rows, total] = await Promise.all([
+      this.prisma.campusVerification.findMany({
+        where,
+        orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+        take: limit + 1,
+        include: {
+          user: { select: { id: true, nickname: true, campusVerificationStatus: true, status: true } },
+        },
+      }),
+      this.prisma.campusVerification.count({ where: statusWhere }),
+    ]);
+    const hasMore = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
     return {
-      items: rows.map((row) => ({
+      items: page.map((row) => ({
         id: row.id,
         userId: row.userId,
         method: row.method,
@@ -246,6 +272,8 @@ export class VerificationService {
         reviewedByAdminId: row.reviewedByAdminId,
         user: row.user,
       })),
+      nextCursor: hasMore && last ? encodePageCursor(last.submittedAt, last.id) : null,
+      total,
     };
   }
 

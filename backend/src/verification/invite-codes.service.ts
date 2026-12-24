@@ -6,7 +6,9 @@ import {
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { decodePageCursor, encodePageCursor } from '../admin-query/admin-query.util';
 import { CreateInviteCodeDto } from './dto/create-invite-code.dto';
+import { ListInviteCodesDto } from './dto/list-invite-codes.dto';
 import { generateInviteCode, hashInviteCode } from './invite-code.util';
 
 @Injectable()
@@ -70,13 +72,30 @@ export class InviteCodesService {
     throw new Error('Unable to generate a unique invite code');
   }
 
-  async list() {
-    const rows = await this.prisma.inviteCode.findMany({
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 200,
-    });
+  async list(query: ListInviteCodesDto = {}) {
+    const limit = query.limit ?? 20;
+    const cursor = decodePageCursor(query.cursor);
+    const where: Prisma.InviteCodeWhereInput = cursor
+      ? {
+          OR: [
+            { createdAt: { lt: cursor.at } },
+            { createdAt: cursor.at, id: { lt: cursor.id } },
+          ],
+        }
+      : {};
+    const [rows, total] = await Promise.all([
+      this.prisma.inviteCode.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit + 1,
+      }),
+      this.prisma.inviteCode.count(),
+    ]);
+    const hasMore = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
     return {
-      items: rows.map((row) => ({
+      items: page.map((row) => ({
         id: row.id,
         batchLabel: row.batchLabel,
         expiresAt: row.expiresAt.toISOString(),
@@ -85,6 +104,8 @@ export class InviteCodesService {
         enabled: row.enabled,
         createdAt: row.createdAt.toISOString(),
       })),
+      nextCursor: hasMore && last ? encodePageCursor(last.createdAt, last.id) : null,
+      total,
     };
   }
 

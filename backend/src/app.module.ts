@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AdminAuthModule } from './admin-auth/admin-auth.module';
+import { AdminQueryModule } from './admin-query/admin-query.module';
 import { AuthModule } from './auth/auth.module';
 import { AuditModule } from './audit/audit.module';
 import { CatalogConfigModule } from './catalog-config/catalog-config.module';
@@ -36,6 +37,7 @@ import { VerificationModule } from './verification/verification.module';
     CatalogConfigModule,
     ReservationsModule,
     GovernanceModule,
+    AdminQueryModule,
   ],
 })
 export class AppModule {}

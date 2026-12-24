@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -17,6 +18,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedGuard } from '../common/guards/verified.guard';
 import { CatalogConfigService } from './catalog-config.service';
 import { CreateLocationDto } from './dto/create-location.dto';
+import { ListLocationsDto } from './dto/list-locations.dto';
 import { UpdateBookingSettingsDto } from './dto/update-booking-settings.dto';
 import { UpdateLocationDto } from './dto/update-location.dto';
 
@@ -42,8 +44,12 @@ export class AdminLocationsController {
   constructor(private readonly config: CatalogConfigService) {}
 
   @Get()
-  async list() {
-    return { data: await this.config.listLocations(false) };
+  async list(@Query() query: ListLocationsDto) {
+    const result = await this.config.listLocations(false, query);
+    return {
+      data: { items: result.items, nextCursor: result.nextCursor ?? null },
+      meta: { total: result.total ?? result.items.length },
+    };
   }
 
   @Post()

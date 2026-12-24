@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { AdminRole, AdminUser, Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
+import { AuditRow, buildAuditWhere, parseAuditMetadata } from '../admin-query/audit-query.util';
 import { CONTENT_SECURITY_PROVIDER, ContentSecurityProvider } from '../integrations/content-security/content-security.port';
 import { coverPlaceholderFor } from '../listings/listing-cover';
 import { PrismaService } from '../prisma/prisma.service';
@@ -590,15 +591,30 @@ export class GovernanceService {
       before = BigInt(query.cursor);
       if (before > 9223372036854775807n) throw new BadRequestException({ code: 'INVALID_CURSOR', message: '审计日志游标无效' });
     }
-    const rows = await this.prisma.auditLog.findMany({
-      where: { ...(query.targetType ? { targetType: query.targetType } : {}), ...(before !== null ? { id: { lt: before } } : {}) },
-      orderBy: { id: 'desc' }, take: limit + 1,
-    });
+    const where = buildAuditWhere(query, { beforeId: before });
+    const rows = await this.prisma.$queryRaw<AuditRow[]>(Prisma.sql`
+      SELECT id, actor_type, actor_id, action, target_type, target_id,
+             metadata::text AS metadata_text, request_id, created_at
+      FROM audit_logs
+      WHERE ${where}
+      ORDER BY id DESC
+      LIMIT ${limit + 1}
+    `);
     const hasMore = rows.length > limit;
     const page = rows.slice(0, limit);
     return {
       data: {
-        items: page.map((row) => ({ id: row.id.toString(), actorType: row.actorType, actorId: row.actorId, action: row.action, targetType: row.targetType, targetId: row.targetId, metadata: row.metadata, requestId: row.requestId, createdAt: row.createdAt.toISOString() })),
+        items: page.map((row) => ({
+          id: row.id.toString(),
+          actorType: row.actor_type,
+          actorId: row.actor_id,
+          action: row.action,
+          targetType: row.target_type,
+          targetId: row.target_id,
+          metadata: parseAuditMetadata(row.metadata_text),
+          requestId: row.request_id,
+          createdAt: row.created_at.toISOString(),
+        })),
         nextCursor: hasMore && page.length ? page[page.length - 1].id.toString() : null,
       },
       meta: {},

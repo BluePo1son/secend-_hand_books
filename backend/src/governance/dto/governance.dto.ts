@@ -1,7 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsArray, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID,
-  Matches, Max, MaxLength, Min, ValidateIf,
+  Length, Matches, Max, MaxLength, Min, ValidateIf,
 } from 'class-validator';
 import { AppealStatus, EnforcementCaseStatus, ReportStatus, ReportTargetType, ReasonCode, ScanStatus } from '@prisma/client';
 
@@ -138,6 +138,38 @@ export class AuditQueryDto extends CursorQueryDto {
   @IsString()
   @MaxLength(64)
   targetType?: string;
+
+  @Transform(blankToUndefined)
+  @IsOptional()
+  @IsIn(['ADMIN', 'USER', 'SYSTEM'])
+  actorType?: 'ADMIN' | 'USER' | 'SYSTEM';
+
+  @Transform(blankToUndefined)
+  @IsOptional()
+  @IsUUID('4')
+  actorId?: string;
+
+  @Transform(trim)
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  action?: string;
+
+  @Transform(trim)
+  @IsOptional()
+  @IsString()
+  @Length(1, 40)
+  keyword?: string;
+
+  @Transform(blankToUndefined)
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from 日期格式必须为 YYYY-MM-DD' })
+  from?: string;
+
+  @Transform(blankToUndefined)
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to 日期格式必须为 YYYY-MM-DD' })
+  to?: string;
 }
 
 export { Matches, IsUUID };

@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -16,6 +17,7 @@ import { AdminAuthGuard, AdminRequest } from '../admin-auth/admin-auth.guard';
 import { Roles } from '../admin-auth/roles.decorator';
 import { RolesGuard } from '../admin-auth/roles.guard';
 import { CreateInviteCodeDto } from './dto/create-invite-code.dto';
+import { ListInviteCodesDto } from './dto/list-invite-codes.dto';
 import { UpdateInviteCodeDto } from './dto/update-invite-code.dto';
 import { InviteCodesService } from './invite-codes.service';
 
@@ -33,8 +35,12 @@ export class AdminInviteController {
   }
 
   @Get()
-  async list() {
-    return { data: await this.inviteCodes.list() };
+  async list(@Query() query: ListInviteCodesDto) {
+    const result = await this.inviteCodes.list(query);
+    return {
+      data: { items: result.items, nextCursor: result.nextCursor },
+      meta: { total: result.total },
+    };
   }
 
   @Patch(':id')

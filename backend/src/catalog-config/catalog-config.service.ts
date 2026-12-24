@@ -7,12 +7,14 @@ import {
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { decodeLocationCursor, encodeLocationCursor } from '../admin-query/admin-query.util';
 import {
   BUSINESS_TIMEZONE,
   generateBookingSlots,
   type BookableSlot,
 } from '../reservations/booking-time';
 import { CreateLocationDto } from './dto/create-location.dto';
+import { ListLocationsDto } from './dto/list-locations.dto';
 import { UpdateBookingSettingsDto } from './dto/update-booking-settings.dto';
 import { UpdateLocationDto } from './dto/update-location.dto';
 
@@ -148,13 +150,48 @@ export class CatalogConfigService {
     };
   }
 
-  async listLocations(enabledOnly: boolean) {
-    const rows = await this.prisma.location.findMany({
-      where: enabledOnly ? { enabled: true } : undefined,
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-      take: 200,
-    });
-    return { items: rows.map((row) => this.locationView(row)) };
+  async listLocations(enabledOnly: boolean, query?: ListLocationsDto) {
+    const where: Prisma.LocationWhereInput | undefined = enabledOnly ? { enabled: true } : undefined;
+    const orderBy: Prisma.LocationOrderByWithRelationInput[] = [
+      { sortOrder: 'asc' },
+      { name: 'asc' },
+      { id: 'asc' },
+    ];
+    if (!query) {
+      const rows = await this.prisma.location.findMany({ where, orderBy, take: 200 });
+      return { items: rows.map((row) => this.locationView(row)) };
+    }
+    const limit = query.limit ?? 20;
+    const cursor = decodeLocationCursor(query.cursor);
+    const pageWhere: Prisma.LocationWhereInput | undefined = cursor
+      ? {
+          AND: [
+            where ?? {},
+            {
+              OR: [
+                { sortOrder: { gt: cursor.sortOrder } },
+                { sortOrder: cursor.sortOrder, name: { gt: cursor.name } },
+                { sortOrder: cursor.sortOrder, name: cursor.name, id: { gt: cursor.id } },
+              ],
+            },
+          ],
+        }
+      : where;
+    const [rows, total] = await Promise.all([
+      this.prisma.location.findMany({ where: pageWhere, orderBy, take: limit + 1 }),
+      this.prisma.location.count({ where }),
+    ]);
+    const hasMore = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map((row) => this.locationView(row)),
+      nextCursor:
+        hasMore && last
+          ? encodeLocationCursor({ sortOrder: last.sortOrder, name: last.name, id: last.id })
+          : null,
+      total,
+    };
   }
 
   async createLocation(dto: CreateLocationDto, adminId: string, requestId?: string) {
