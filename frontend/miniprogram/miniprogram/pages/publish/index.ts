@@ -5,30 +5,24 @@ import {
   type ListingCategory,
 } from '../../services/api';
 import { ApiError } from '../../services/api-client';
-import {
-  createPublishIntentManager,
-} from '../../services/idempotency';
+import { createPublishIntentManager } from '../../services/idempotency';
 import { api, runtimeStorage } from '../../services/runtime';
+import { chooseListingImagePaths, uploadListingImage } from '../../services/upload';
 import {
   guardVerifiedPage,
   LOGIN_ROUTE,
   VERIFICATION_ROUTE,
 } from '../../state/session';
-import {
-  consumePublishPreset,
-  markBrowseDirty,
-} from '../../state/ui';
-import { resolveBookCover } from '../../utils/book-cover';
+import { consumePublishPreset, markBrowseDirty } from '../../state/ui';
 import { formatApiError, isUncertainError } from '../../utils/errors';
-import {
-  CATEGORY_OPTIONS,
-  CONDITION_OPTIONS,
-} from '../../utils/format';
+import { CATEGORY_OPTIONS, CONDITION_OPTIONS } from '../../utils/format';
+import { resolveListingImageUrl } from '../../utils/listing-image';
 import {
   EMPTY_LISTING_COUNTS,
   EMPTY_LISTING_FORM,
   EDITABLE_LISTING_FIELDS,
   LISTING_ERROR_ORDER,
+  MAX_LISTING_IMAGES,
   countListingForm,
   listingInputToFormValues,
   validateListingForm,
@@ -36,8 +30,32 @@ import {
   type ListingFormValues,
 } from '../../utils/validation';
 
-function coverPreviewFor(title: string, category: string): string {
-  return category ? resolveBookCover(title, category) : '';
+export type PublishPhotoStatus = 'uploading' | 'done' | 'failed';
+
+export interface PublishPhoto {
+  /** 本地临时路径（新选图片）或 imageKey（恢复待重试草稿）。 */
+  localPath: string;
+  /** 用于展示的地址：本地临时路径或后端静态地址。 */
+  src: string;
+  imageKey: string;
+  status: PublishPhotoStatus;
+}
+
+function photosFromKeys(imageKeys: readonly string[]): PublishPhoto[] {
+  return imageKeys
+    .filter((key) => typeof key === 'string' && key.length > 0)
+    .map((key) => ({
+      localPath: key,
+      src: resolveListingImageUrl(key),
+      imageKey: key,
+      status: 'done' as const,
+    }));
+}
+
+function doneImageKeys(photos: readonly PublishPhoto[]): string[] {
+  return photos
+    .filter((photo) => photo.status === 'done' && photo.imageKey)
+    .map((photo) => photo.imageKey);
 }
 
 function intentManagerFor(ownerId: string) {
@@ -48,9 +66,9 @@ interface PublishData {
   categories: typeof CATEGORY_OPTIONS;
   conditions: typeof CONDITION_OPTIONS;
   form: ListingFormValues;
+  photos: PublishPhoto[];
   errors: ListingFormErrors;
-  counts: { title: number; author: number; conditionNote: number };
-  coverPreview: string;
+  counts: { title: number; conditionNote: number };
   isLowCondition: boolean;
   submitting: boolean;
   uncertain: boolean;
@@ -69,6 +87,13 @@ interface PublishMethods {
   }): void;
   onCategorySelect(event: { currentTarget: { dataset: { category?: string } } }): void;
   onConditionSelect(event: { currentTarget: { dataset: { level?: string } } }): void;
+  onAddPhotoTap(): Promise<void>;
+  onRemovePhoto(event: { currentTarget: { dataset: { index?: number | string } } }): void;
+  onRetryPhotoTap(event: { currentTarget: { dataset: { index?: number | string } } }): Promise<void>;
+  onPreviewPhoto(event: { currentTarget: { dataset: { src?: string } } }): void;
+  uploadPhotoAt(localPath: string): Promise<void>;
+  applyPhotoSuccess(localPath: string, imageKey: string): void;
+  applyPhotoFailure(localPath: string, message: string): void;
   onSubmitTap(): Promise<void>;
   onDiscardPendingTap(): void;
   onMyListingsTap(): void;
@@ -80,10 +105,10 @@ Page<PublishData, PublishMethods>({
   data: {
     categories: CATEGORY_OPTIONS,
     conditions: CONDITION_OPTIONS,
-    form: { ...EMPTY_LISTING_FORM },
+    form: { ...EMPTY_LISTING_FORM, imageKeys: [] },
+    photos: [],
     errors: {},
     counts: { ...EMPTY_LISTING_COUNTS },
-    coverPreview: '',
     isLowCondition: false,
     submitting: false,
     uncertain: false,
@@ -109,9 +134,9 @@ Page<PublishData, PublishMethods>({
           this.setData({
             initialized: true,
             form: restoredForm,
+            photos: photosFromKeys(restoredForm.imageKeys),
             counts: countListingForm(restoredForm),
             errors: {},
-            coverPreview: coverPreviewFor(restoredForm.title, restoredForm.category),
             isLowCondition: restoredForm.conditionLevel === 'FAIR_60_OR_BELOW',
             uncertain: true,
             feedback:
@@ -127,7 +152,6 @@ Page<PublishData, PublishMethods>({
         if (preset && (LISTING_CATEGORIES as readonly string[]).includes(preset)) {
           this.setData({
             form: { ...this.data.form, category: preset },
-            coverPreview: coverPreviewFor(this.data.form.title, preset),
             errors: { ...this.data.errors, category: '' },
           });
         }
@@ -153,9 +177,6 @@ Page<PublishData, PublishMethods>({
       form,
       counts: countListingForm(form),
       errors: { ...this.data.errors, [key]: '' },
-      ...(key === 'title' && form.category
-        ? { coverPreview: coverPreviewFor(form.title, form.category) }
-        : {}),
     });
   },
 
@@ -167,7 +188,6 @@ Page<PublishData, PublishMethods>({
     const typedCategory = category as ListingCategory;
     this.setData({
       form: { ...this.data.form, category: typedCategory },
-      coverPreview: coverPreviewFor(this.data.form.title, typedCategory),
       errors: { ...this.data.errors, category: '' },
       feedback: '',
       feedbackKind: '',
@@ -189,6 +209,124 @@ Page<PublishData, PublishMethods>({
     });
   },
 
+  async onAddPhotoTap() {
+    if (this.data.submitting || this.data.readOnly) {
+      return;
+    }
+    const remaining = MAX_LISTING_IMAGES - this.data.photos.length;
+    if (remaining <= 0) {
+      this.setData({
+        errors: { ...this.data.errors, imageKeys: `最多上传 ${MAX_LISTING_IMAGES} 张实拍图` },
+      });
+      return;
+    }
+    const selected = await chooseListingImagePaths(remaining);
+    const existing = new Set(this.data.photos.map((photo) => photo.localPath));
+    const paths = selected
+      .filter((path) => typeof path === 'string' && path.length > 0 && !existing.has(path))
+      .slice(0, remaining);
+    if (paths.length === 0) {
+      return;
+    }
+    const pending: PublishPhoto[] = paths.map((localPath) => ({
+      localPath,
+      src: localPath,
+      imageKey: '',
+      status: 'uploading',
+    }));
+    this.setData({
+      photos: [...this.data.photos, ...pending],
+      errors: { ...this.data.errors, imageKeys: '' },
+      feedback: '',
+      feedbackKind: '',
+    });
+    await Promise.all(paths.map((localPath) => this.uploadPhotoAt(localPath)));
+  },
+
+  async uploadPhotoAt(localPath) {
+    try {
+      const { imageKey } = await uploadListingImage(localPath);
+      this.applyPhotoSuccess(localPath, imageKey);
+    } catch (error) {
+      this.applyPhotoFailure(localPath, formatApiError(error, '图片上传失败，请重试'));
+    }
+  },
+
+  applyPhotoSuccess(localPath, imageKey) {
+    const photos = this.data.photos.map((photo) =>
+      photo.localPath === localPath
+        ? { ...photo, imageKey, status: 'done' as const }
+        : photo,
+    );
+    const imageKeys = doneImageKeys(photos);
+    this.setData({
+      photos,
+      form: { ...this.data.form, imageKeys },
+      errors: { ...this.data.errors, imageKeys: '' },
+    });
+  },
+
+  applyPhotoFailure(localPath, message) {
+    const photos = this.data.photos.map((photo) =>
+      photo.localPath === localPath ? { ...photo, status: 'failed' as const } : photo,
+    );
+    this.setData({
+      photos,
+      form: { ...this.data.form, imageKeys: doneImageKeys(photos) },
+      errors: { ...this.data.errors, imageKeys: message },
+    });
+  },
+
+  async onRetryPhotoTap(event) {
+    if (this.data.submitting) {
+      return;
+    }
+    const index = Number(event.currentTarget.dataset.index);
+    const target = Number.isInteger(index) ? this.data.photos[index] : undefined;
+    if (!target || target.status !== 'failed') {
+      return;
+    }
+    const photos = this.data.photos.map((photo, photoIndex) =>
+      photoIndex === index ? { ...photo, status: 'uploading' as const } : photo,
+    );
+    this.setData({
+      photos,
+      errors: { ...this.data.errors, imageKeys: '' },
+    });
+    await this.uploadPhotoAt(target.localPath);
+  },
+
+  onRemovePhoto(event) {
+    if (this.data.submitting) {
+      return;
+    }
+    const index = Number(event.currentTarget.dataset.index);
+    if (!Number.isInteger(index) || index < 0 || index >= this.data.photos.length) {
+      return;
+    }
+    const photos = this.data.photos.filter((_, photoIndex) => photoIndex !== index);
+    this.setData({
+      photos,
+      form: { ...this.data.form, imageKeys: doneImageKeys(photos) },
+      errors: { ...this.data.errors, imageKeys: '' },
+    });
+  },
+
+  onPreviewPhoto(event) {
+    const src = event.currentTarget.dataset.src;
+    if (!src || typeof wx.previewImage !== 'function') {
+      return;
+    }
+    const urls = this.data.photos
+      .filter((photo) => photo.status !== 'failed')
+      .map((photo) => photo.src)
+      .filter(Boolean);
+    if (urls.length === 0) {
+      return;
+    }
+    wx.previewImage({ current: src, urls });
+  },
+
   async onSubmitTap() {
     if (this.data.submitting) {
       return;
@@ -197,9 +335,22 @@ Page<PublishData, PublishMethods>({
       this.setData({ feedback: '账号已被封禁，不能发布书目', feedbackKind: 'error' });
       return;
     }
-    const validation = validateListingForm(this.data.form);
+    if (this.data.photos.some((photo) => photo.status === 'uploading')) {
+      this.setData({
+        errors: { ...this.data.errors, imageKeys: '图片正在上传，请稍候再提交' },
+        feedback: '图片正在上传，请稍候再提交',
+        feedbackKind: 'error',
+      });
+      return;
+    }
+    const form: ListingFormValues = {
+      ...this.data.form,
+      imageKeys: doneImageKeys(this.data.photos),
+    };
+    const validation = validateListingForm(form);
     if (!validation.ok || !validation.input) {
       this.setData({
+        form,
         errors: validation.errors,
         feedback: '请检查标红栏目后再提交',
         feedbackKind: 'error',
@@ -275,6 +426,9 @@ Page<PublishData, PublishMethods>({
       if (error instanceof ApiError && error.code === 'PRICE_EXCEEDS_ORIGINAL') {
         errors.price = '二手价不能高于原价';
       }
+      if (error instanceof ApiError && error.code === 'LISTING_IMAGE_INVALID') {
+        errors.imageKeys = '实拍图已失效或不属于当前账号，请删除后重新上传';
+      }
       this.setData({
         submitting: false,
         uncertain: false,
@@ -305,10 +459,10 @@ Page<PublishData, PublishMethods>({
 
   resetForm() {
     this.setData({
-      form: { ...EMPTY_LISTING_FORM },
+      form: { ...EMPTY_LISTING_FORM, imageKeys: [] },
+      photos: [],
       errors: {},
       counts: { ...EMPTY_LISTING_COUNTS },
-      coverPreview: '',
       isLowCondition: false,
       uncertain: false,
     });

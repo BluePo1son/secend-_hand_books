@@ -188,11 +188,6 @@
   color: #243d33;
 }
 
-.rd-book-author {
-  margin-top: 6rpx;
-  color: #788a80;
-  font-size: 23rpx;
-}
 
 .rd-book-meta {
   display: flex;

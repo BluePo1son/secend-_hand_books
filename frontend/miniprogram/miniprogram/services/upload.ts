@@ -1,0 +1,116 @@
+import { API_BASE_URL } from '../config';
+import { ApiError, SESSION_TOKEN_KEY } from './api-client';
+import { runtimeStorage } from './runtime';
+
+export interface UploadListingImageResult {
+  imageKey: string;
+}
+
+/** 从相册或相机选择实拍图，返回临时文件路径列表；取消或失败返回空数组。 */
+export function chooseListingImagePaths(count: number): Promise<string[]> {
+  return new Promise((resolve) => {
+    const safeCount = Math.max(1, Math.min(9, Math.trunc(count)));
+    const chooseMedia = wx.chooseMedia;
+    if (typeof chooseMedia === 'function') {
+      chooseMedia({
+        count: safeCount,
+        mediaType: ['image'],
+        sourceType: ['album', 'camera'],
+        sizeType: ['compressed'],
+        success(result) {
+          const paths = (result.tempFiles ?? [])
+            .map((file) => file.tempFilePath)
+            .filter((path): path is string => typeof path === 'string' && path.length > 0);
+          resolve(paths);
+        },
+        fail() {
+          resolve([]);
+        },
+      });
+      return;
+    }
+    if (typeof wx.chooseImage === 'function') {
+      wx.chooseImage({
+        count: safeCount,
+        sizeType: ['compressed'],
+        sourceType: ['album', 'camera'],
+        success(result) {
+          const paths = (result.tempFilePaths ?? []).filter(
+            (path): path is string => typeof path === 'string' && path.length > 0,
+          );
+          resolve(paths);
+        },
+        fail() {
+          resolve([]);
+        },
+      });
+      return;
+    }
+    resolve([]);
+  });
+}
+
+interface UploadResponseEnvelope {
+  data?: { imageKey?: string };
+  error?: { code?: string; message?: string; requestId?: string };
+}
+
+/** 调用 POST /listings/images 上传单张卖家实拍图，返回后端 imageKey。 */
+export function uploadListingImage(filePath: string): Promise<UploadListingImageResult> {
+  return new Promise((resolve, reject) => {
+    const token = runtimeStorage.get(SESSION_TOKEN_KEY);
+    if (!token) {
+      reject(new ApiError('请先登录', 401, 'AUTH_REQUIRED'));
+      return;
+    }
+    if (typeof wx.uploadFile !== 'function') {
+      reject(new ApiError('当前微信版本不支持图片上传，请升级微信后重试', 0, 'UPLOAD_UNAVAILABLE'));
+      return;
+    }
+    wx.uploadFile({
+      url: `${API_BASE_URL}/listings/images`,
+      filePath,
+      name: 'file',
+      header: { Authorization: `Bearer ${token}` },
+      success(response) {
+        let envelope: UploadResponseEnvelope = {};
+        try {
+          envelope =
+            typeof response.data === 'string'
+              ? (JSON.parse(response.data) as UploadResponseEnvelope)
+              : ((response.data as UploadResponseEnvelope | undefined) ?? {});
+        } catch {
+          envelope = {};
+        }
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          const imageKey = envelope.data?.imageKey;
+          if (typeof imageKey === 'string' && imageKey) {
+            resolve({ imageKey });
+            return;
+          }
+          reject(new ApiError('图片上传失败，请重试', response.statusCode, 'UPLOAD_FAILED'));
+          return;
+        }
+        const code = envelope.error?.code ?? 'UPLOAD_FAILED';
+        if (
+          response.statusCode === 401 &&
+          (code === 'AUTH_INVALID_SESSION' || code === 'AUTH_REQUIRED') &&
+          runtimeStorage.get(SESSION_TOKEN_KEY) === token
+        ) {
+          runtimeStorage.remove(SESSION_TOKEN_KEY);
+        }
+        reject(
+          new ApiError(
+            envelope.error?.message ?? '图片上传失败，请重试',
+            response.statusCode,
+            code,
+            envelope.error?.requestId,
+          ),
+        );
+      },
+      fail() {
+        reject(new ApiError('图片上传失败，请检查网络后重试', 0, 'NETWORK_ERROR'));
+      },
+    });
+  });
+}

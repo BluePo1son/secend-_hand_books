@@ -1,5 +1,8 @@
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsEnum,
   IsInt,
   IsString,
@@ -22,12 +25,6 @@ export class UpdateListingDto {
   title?: string;
 
   @ValidateIf((_object, value) => value !== undefined)
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString()
-  @Length(1, 30)
-  author?: string;
-
-  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(1)
   @Max(999999)
@@ -48,4 +45,12 @@ export class UpdateListingDto {
   @IsString()
   @Length(10, 300)
   conditionNote?: string;
+
+  /** 传入时整体替换实拍图列表：1–4 张，第一张作为封面。 */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(4)
+  @IsString({ each: true })
+  imageKeys?: string[];
 }

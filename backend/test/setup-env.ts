@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL ??=
   'postgresql://book_app:book_dev_password@localhost:5432/book_dev?schema=public';
@@ -10,3 +12,4 @@ process.env.IDEMPOTENCY_TTL_HOURS ??= '24';
 process.env.APP_TIMEZONE ??= 'Asia/Shanghai';
 process.env.ROSTER_HASH_SECRET = 'test-roster-hash-secret';
 process.env.PRISMA_LOG_QUERIES = 'true';
+process.env.UPLOAD_DIR = join(tmpdir(), 'shuxiang-upload-e2e');

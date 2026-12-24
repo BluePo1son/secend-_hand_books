@@ -1,6 +1,6 @@
 # backend · 书巷独立后端
 
-> 当前状态：**M2/M3/M4A 已验收；M4B 治理前后端已完成，自动化与真实代理联调通过，产品负责人人工验收未完成；2026-12-24 已完成 PRD v0.4 账号与书封改版首轮实施（学号+密码登录/注册、加密在册名册核验、修改资料与密码、书目封面来源字段），自动化测试通过**。在既有认证/书目/搜索/会话/预约基础上，M4B 新增举报受理与异步内容扫描 worker、平台强制下架/永久移除、账号封禁/解封、处置记录与申诉复核、运营审计查询及 RBAC；对接见 [M4B 对接说明](../docs/design/M4B-后端前端对接说明.md)、[M4A 对接说明](../docs/design/M4-后端前端对接说明.md)，账号改版细节见 [改版方案 v0.1 实施说明](../docs/design/改版方案v0.1-实施说明.md)，运营后台现行状态与分阶段范围见 [运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)。
+> 当前状态：**M2/M3/M4A 已验收；M4B 治理前后端已完成，自动化与真实代理联调通过，产品负责人人工验收未完成；2026-12-24 已完成 PRD v0.4 账号与书封改版首轮实施（学号+密码登录/注册、加密在册名册核验、修改资料与密码、书目封面来源字段）与 PRD v0.5 追加实施（卖家实拍必填：`POST /listings/images` 上传与 `/uploads` 静态服务、书目 `imageKeys` 1–4 张必填与归属校验、创建/编辑强制 `coverSource=SELLER`；全链路移除作者字段并迁移删除 `author` 列），自动化测试与 e2e 通过**。在既有认证/书目/搜索/会话/预约基础上，M4B 新增举报受理与异步内容扫描 worker、平台强制下架/永久移除、账号封禁/解封、处置记录与申诉复核、运营审计查询及 RBAC；对接见 [M4B 对接说明](../docs/design/M4B-后端前端对接说明.md)、[M4A 对接说明](../docs/design/M4-后端前端对接说明.md)，账号改版细节见 [改版方案 v0.1 实施说明](../docs/design/改版方案v0.1-实施说明.md)，运营后台现行状态与分阶段范围见 [运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)。
 
 ## 技术栈
 
@@ -79,6 +79,7 @@ pnpm start:dev
 | `IDEMPOTENCY_TTL_HOURS` | `24` | `POST /listings` 发布幂等记录保留时长 |
 | `TRUST_PROXY_HOPS` | `0` | Express 可信反向代理跳数；直连/本地必须为 `0`。仅当 API 不直接暴露且前方正好有受控反向代理时按实际拓扑设为 `1` 等，不能盲信任意 `X-Forwarded-For` |
 | `APP_TIMEZONE` | `Asia/Shanghai` | 业务时区 |
+| `UPLOAD_DIR` | `uploads` | 卖家实拍图本地存储目录（相对后端工作目录）；Compose 挂载命名卷 `book_uploads` 到 `/app/uploads`，静态访问路径 `/uploads/...` |
 
 ## 常用命令
 
@@ -96,6 +97,7 @@ pnpm start:dev
 | `pnpm roster:import -- --file <csv> --version <版本> [--replace]` | 导入在册名册 CSV（列 `studentId,eligible`），只写学号 HMAC；样例见 `prisma/roster/students.sample.csv` |
 | `pnpm smoke:m2` | 对运行中 API 做 13 项 HTTP 连通性验证 |
 | `pnpm smoke:m3` | 对运行中 API 做 M3 非破坏性业务数据连通性验证（会登录创建会话记录；不改写书目、消息或已读游标） |
+| `pnpm test:e2e -- listing-images` | 仅运行卖家实拍上传、必填与归属校验 e2e |
 
 ## 已实现模块（M1–M4B 后端）
 
@@ -125,7 +127,7 @@ src/
 - 学生 token 与管理员 token 都只存 SHA-256 哈希；管理员会话使用 `HttpOnly; SameSite=Strict; Path=/api/v1/admin` Cookie（生产才 Secure），M2 本地 HTTP 因联调需要不设 Secure。
 - 所有管理员写请求（含登录）需 `x-requested-with: shuxiang-admin`；连续 5 次密码错误锁定 15 分钟，未知/禁用账号也执行 dummy Argon2 校验以降低时间枚举。`SUPER_ADMIN` 才能创建/停用邀请码，其他管理员接口由 `AdminAuthGuard + RolesGuard` 保护。
 - 邀请码只存哈希，明文只在创建/seed 输出出现一次；兑换事务用行锁与唯一约束防超额/重复。
-- 发布必须带 UUID `Idempotency-Key`，24h 内同键同载荷重放首次结果；编辑/上下架使用事务行锁并在锁后重算价格关系；价格范围与 `priceCents <= originalPriceCents` 由服务层 + 数据库 CHECK 双重约束。内容安全检查覆盖公开的 title/author/conditionNote。
+- 发布必须带 UUID `Idempotency-Key`，24h 内同键同载荷重放首次结果；编辑/上下架使用事务行锁并在锁后重算价格关系；价格范围与 `priceCents <= originalPriceCents` 由服务层 + 数据库 CHECK 双重约束。内容安全检查覆盖公开的 title/conditionNote（v0.5 起书目无 author）。
 - 不返回 `openid`、`titleSearch`、密码哈希或内部字段；统一错误 `{error:{code,message,requestId}}`。
 
 ### M3 搜索与沟通要点
@@ -156,14 +158,15 @@ src/
 - 接口（前缀 `/api/v1`）：`POST /auth/student-verify`（200，票据 10 分钟）、`POST /auth/register`（201，事务内创建用户 + `ROSTER` 核验记录并自动签发会话）、`POST /auth/login`（200）、`GET /me`（新增 `studentIdMasked/completedDeals/onSaleCount`）、`PUT /me`（改昵称/预设头像；小程序 `wx.request` 不支持 PATCH 故用 PUT）、`POST /auth/change-password`（204，吊销其他会话）。错误码与提示见 [实施说明 §3.3](../docs/design/改版方案v0.1-实施说明.md)。
 - 名册：`StudentRosterService` 查询 `student_roster_entries`，为空或异常抛 503 `VERIFY_SERVICE_UNAVAILABLE`；该服务即学校官方接口适配位。`scripts/import-roster.mjs` 按 CSV `studentId,eligible` 导入，只写 HMAC，`--replace` 做整批同步。
 - 校验规则（`src/auth/student-id.util.ts`）：学号去空白/大写/保留前导零、4–20 位字母数字；密码 8–20 位含字母与数字且不得与学号相同；昵称 2–12 字，默认「同学+4 位随机」；头像限定 `avatar_default|avatar_leaf|avatar_sun`。
-- 书封：`ListingsService` 的 `ListingView` 输出 `coverSource` 与 `coverImageKey`；`coverSource` 默认 `PLATFORM`，为卖家实拍预留 `SELLER`，本期无上传接口。真实书封图片由小程序端 `utils/book-cover.ts` 按书名匹配本地静态资源并兜底到同类真实封面，后端不存储、不下发图片。
-- 验证记录：单测 13 suites / 73 tests（含 `student-id.util.spec.ts` 13 项）、真实 PostgreSQL e2e 14 suites / 71 tests（新增 `account.e2e-spec.ts`）全部通过。
+- 书封（v0.5 更新）：`ListingView` 输出 `coverSource`、`coverImageKey` 与 `imageKeys`；新发布/编辑书目写入 `SELLER` 与实拍首图，历史种子书目为 `PLATFORM`。卖家实拍经 `POST /listings/images` 落 `UPLOAD_DIR/listings/<sellerId>/<uuid>.<ext>` 并由 `/uploads` 静态服务提供；归属校验失败/文件类型或大小不符返回 422/413/415 对应错误码；限流策略 `listingImageUpload`。平台真实书封仍由小程序端本地静态资源按书名匹配并作为预览/回退。
+- 验证记录：单测 13 suites / 73 tests（含 `student-id.util.spec.ts` 13 项）、真实 PostgreSQL e2e 15 suites / 74 tests（`account.e2e-spec.ts` + v0.5 新增 `listing-images.e2e-spec.ts`）全部通过；Docker 容器实测登录、上传与 `/uploads` 静态访问 200。
 
 ### 当前明确未做
 
 - 真实微信 `jscode2session`、真实微信内容安全、对象存储（M5，依赖 AppID）。
 - 真实生产同源反代与 HTTPS、完整验收证据矩阵仍待后续阶段；不把开发环境自动化通过写成生产或人工验收通过。
 - 人工认证的文件上传：当前人工 provider 收 5–500 字说明供审核；真实材料上传在部署/隐私方案确定后补充。
+- 图片内容安全审核、自动压缩/裁剪、违规图片下架与对象存储迁移：v0.5 仅实现格式、大小、归属校验与本地磁盘存储。
 
 ## 数据库迁移
 
@@ -173,6 +176,7 @@ src/
 - `20261223014521_m3_search_conversations`：会话/参与者/entry 表、BIGSERIAL 条目、幂等唯一键、类型/长度/摘要 CHECK 与未读覆盖索引。
 - `20261223064252_m4a_reservations`：`reservations` 表/枚举、外键、列表与到期索引、部分唯一 active 预约索引、时间/文本/状态一致性 CHECK；不改 M1–M3 历史迁移或数据。
 - `20261223084337_m4b_governance`：新增 `reports`、`content_scan_tasks`、`enforcement_cases`、`appeals` 与治理枚举、外键/索引、文本/证据/生命周期 CHECK、未决举报/未决申诉部分唯一索引及扫描任务 `UNIQUE(target_type,target_id)`；保持 M1–M4A 历史迁移、数据与 M3 覆盖索引不变。
+- `20261224090000_listing_seller_images`（v0.5）：删除 `listings.author` 列并重建 `listings_text_lengths_check`（仅约束 title/condition_note）；`cover_source`、`cover_image_key`、`image_keys` 沿用上一迁移已建字段。本机同样为手写 SQL 经 `psql` 应用并登记 `_prisma_migrations`。
 - `20261224060000_account_student_roster_cover`：`VerificationMethod` 加 `ROSTER`；新增 `ListingCoverSource { PLATFORM, SELLER }`；`users` 加学号哈希/脱敏学号/密码哈希/失败计数/锁定截止/改密时间；`listings` 加 `cover_source/cover_image_key/image_keys`；新建 `student_roster_entries` 及其索引。注：本机 Windows `prisma migrate dev` 的 schema-engine 连库失败（退出码 5），该迁移为手写 SQL 经 `psql` 应用并登记 `_prisma_migrations`；正常环境应使用 `prisma migrate deploy`。
 
 ### M4B 治理后端要点

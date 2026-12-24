@@ -63,11 +63,11 @@ describe.skipIf(!enabled)('live M2 backend through the miniprogram API service',
     const input: ListingInput = {
       category: 'REFERENCE',
       title: `联调演示工具书 ${suffix}`,
-      author: '书巷联调测试',
       originalPriceCents: 6800,
       priceCents: 2800,
       conditionLevel: 'LIKE_NEW_90',
       conditionNote: '本地真实后端联调样书：封面轻微使用痕迹，内页完整，无缺页。',
+      imageKeys: ['/uploads/listings/live-backend-test.jpg'],
     };
 
     const login = await api.loginWithWechatCode('demo-buyer');

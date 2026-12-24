@@ -1,5 +1,8 @@
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsEnum,
   IsInt,
   IsString,
@@ -18,11 +21,6 @@ export class CreateListingDto {
   @Length(1, 40)
   title!: string;
 
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString()
-  @Length(1, 30)
-  author!: string;
-
   @IsInt()
   @Min(1)
   @Max(999999)
@@ -40,5 +38,11 @@ export class CreateListingDto {
   @IsString()
   @Length(10, 300)
   conditionNote!: string;
-}
 
+  /** 卖家实拍图 key（先调用 POST /listings/images 上传），必填 1–4 张，第一张作为封面。 */
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(4)
+  @IsString({ each: true })
+  imageKeys!: string[];
+}

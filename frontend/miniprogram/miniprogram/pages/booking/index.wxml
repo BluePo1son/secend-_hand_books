@@ -20,7 +20,6 @@
   <block wx:else>
     <view class="booking-card listing-summary">
       <view class="summary-title">{{listingTitle}}</view>
-      <view class="summary-author">{{listingAuthor}}</view>
       <view class="summary-meta">
         <text class="summary-price">{{listingPriceText}}</text>
         <text class="summary-status">{{listingStatusLabel}}</text>

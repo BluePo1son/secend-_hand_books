@@ -11,11 +11,11 @@ const baseUrl = 'http://api.test/api/v1';
 const listing: ListingInput = {
   category: 'TEXTBOOK',
   title: '线性代数（第六版）',
-  author: '同济大学数学系',
   originalPriceCents: 4600,
   priceCents: 1800,
   conditionLevel: 'LIKE_NEW_80',
   conditionNote: '封面有轻微使用痕迹，少量勾画，无缺页。',
+  imageKeys: ['/uploads/listings/seller-1/a.jpg'],
 };
 
 function memoryStorage(): ApiStorage {

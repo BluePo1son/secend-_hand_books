@@ -1,6 +1,6 @@
 # 学生端 · 原生微信小程序（视觉与账号改版 + M4A 预约交易 + M4B 举报治理）
 
-当前为可联调的真实后端演示：**学号 + 密码登录/注册（学号核验票据 → 设置密码 → 自动登录）、本机会话恢复、待核验降级页、修改昵称头像与修改密码**；视觉已按「纸本学院 · 墨绿书封」改版，字体统一为系统无衬线栈，列表/详情/聊天摘要使用按书名匹配的真实书封（`components/book-cover` + `utils/book-cover.ts`，未命中时回退到同类真实封面）。首屏为纸白页头（墨色字标 + 朱砂「藏书」印 + 右侧真实书封扇面）+ 「书巷约定」说明条 + 墨绿胶囊搜索 + 吸顶胶囊分类 + 分类导语，卡片带折扣封标、成色/分类标签、作者与卖家认证徽标，列表尾部为墨绿发布引导卡；消息页为墨绿「收件箱」看板 + 「全部/未读」本地筛选 + 统一会话卡（相对时间、纸色书目条、语义状态标签、未读左竖条、骨架加载、返回静默刷新）+ 留言小贴士。业务能力：四分类真实书目、详情、发布幂等、我的发布（编辑/下架/重新上架）、个人中心、登录后的安全深链回跳、书名搜索与本地历史、详情留言、会话列表/总未读 Tab 角标、聊天增量轮询、文字消息幂等发送、已读游标与只读预约卡片。**M4A 已接入真实预约**：详情预约交易入口、服务端可约时段/启用地点、持久化幂等提交、我的预约双视图、接受/拒绝/取消/完成、逾期派生提示、同一会话与真实预约卡片。**M4B 已接入真实治理**：书目/用户/消息举报、我的举报、处置记录只读、申诉与复核结果、封禁只读；运营后台提供举报、处置、申诉、封禁解封与审计查询真实页面。真实 `wx.login`、真实微信内容安全、订阅消息/长连接与正式真机域名不在 M4 范围。
+当前为可联调的真实后端演示：**学号 + 密码登录/注册（学号核验票据 → 设置密码 → 自动登录）、本机会话恢复、待核验降级页、修改昵称头像与修改密码**；视觉已按「纸本学院 · 墨绿书封」改版，字体统一为系统无衬线栈；**发布/编辑旧书必须上传 1–4 张卖家本人实拍图（第一张为封面）**，列表、详情图库、消息与预约统一优先展示卖家实拍首图，历史书目或加载失败时回退按书名匹配的平台真实书封（`components/book-cover` + `utils/book-cover.ts`）；书目已全局移除作者字段。首屏为纸白页头（墨色字标 + 朱砂「藏书」印 + 右侧真实书封扇面）+ 「书巷约定」说明条 + 墨绿胶囊搜索 + 吸顶胶囊分类 + 分类导语，卡片带折扣封标、成色/分类标签、实拍封面与卖家认证徽标（无作者行），列表尾部为墨绿发布引导卡；消息页为墨绿「收件箱」看板 + 「全部/未读」本地筛选 + 统一会话卡（相对时间、纸色书目条、语义状态标签、未读左竖条、骨架加载、返回静默刷新）+ 留言小贴士。业务能力：四分类真实书目、详情、发布幂等、我的发布（编辑/下架/重新上架）、个人中心、登录后的安全深链回跳、书名搜索与本地历史、详情留言、会话列表/总未读 Tab 角标、聊天增量轮询、文字消息幂等发送、已读游标与只读预约卡片。**M4A 已接入真实预约**：详情预约交易入口、服务端可约时段/启用地点、持久化幂等提交、我的预约双视图、接受/拒绝/取消/完成、逾期派生提示、同一会话与真实预约卡片。**M4B 已接入真实治理**：书目/用户/消息举报、我的举报、处置记录只读、申诉与复核结果、封禁只读；运营后台提供举报、处置、申诉、封禁解封与审计查询真实页面。真实 `wx.login`、真实微信内容安全、订阅消息/长连接与正式真机域名不在 M4 范围。
 
 ## 打开与预览
 
@@ -18,9 +18,9 @@
   - `20230003`、`20230004`、`20230005`、`20240001`：在册但未注册，可在注册页走通「核验 → 设置密码 → 自动登录」。
   - 默认密码由后端 `SEED_STUDENT_PASSWORD` 覆盖；重跑后端 seed 会重置上述账号的密码与名册样本。
 - 旧的 `demo-new`（未认证）与演示邀请码 `SHUXIANG-DEMO-2026` 仅作为 admin/manual 夹具保留，学生端登录/注册页已不提供快捷入口或邀请码兑换。
-- `miniprogram/config.ts` 仅保留 `API_BASE_URL`（默认 `http://127.0.0.1:3000/api/v1`），已移除演示模式常量；token 仅保存在本机存储键 `shuxiang.session.token`，不会打印或上传到其他位置。
+- `miniprogram/config.ts` 保留 `API_BASE_URL`（默认 `http://127.0.0.1:3000/api/v1`）与由其派生的 `ASSET_BASE_URL`（拼接 `/uploads/...` 实拍图地址），已移除演示模式常量；token 仅保存在本机存储键 `shuxiang.session.token`，不会打印或上传到其他位置。
 - M3 seed 为 `demo-buyer` 与 `demo-seller` 的《高等数学（第七版）上册》创建 1 条正式会话和 3 条文字消息：初始卖家对第 3 条买家消息有 1 条未读、买家未读 0。重跑后端 seed 会重置这三条演示消息的已读基线，不删除后来新增的其他消息。
-- 公开页仅展示预设头像与本地示意图，无真实照片上传。
+- 公开页展示卖家上传的书籍实拍图与预设头像；种子示例书目为历史平台书封数据，无实拍图时回退平台真实书封。
 
 ## 检查与测试
 
@@ -34,7 +34,7 @@ pnpm typecheck      # npx tsc --noEmit -p tsconfig.json
 pnpm test           # npx vitest run
 ```
 
-最近一次（2026-12-24）验证：`tsc` 通过、`eslint` 通过、Vitest 35 files / 230 tests 通过（3 个 live 联调用例默认 skipped）。
+最近一次（2026-12-24）验证：`tsc` 通过、`eslint` 通过、Vitest 36 files / 242 tests 通过（3 个 live 联调用例默认 skipped）。
 
 - 现有 `package.json` **没有 `build` 脚本**：原生小程序由微信开发者工具 TypeScript 编译插件与 WXML/WXSS 编译器构建，不能在本机没有开发者工具时伪造原生构建结果。Vitest 覆盖纯 TS API、校验、幂等键生命周期、页面控制器（mock `wx`）与本地占位资源完整性。
 - 普通 `pnpm test` 会跳过真实后端联调用例。启动后端后可选运行 PowerShell：
@@ -62,9 +62,9 @@ pnpm test           # npx vitest run
 | `pages/change-password/index` | 校验当前密码后修改密码，成功后其他会话失效 | `POST /auth/change-password` |
 | `pages/home/index` | 四分类真实列表、刷新/分页/竞态保护/空错态；顶部搜索入口进真实搜索页 | `GET /listings?category=&cursor=&limit=20` |
 | `pages/search/index` | 书名搜索、本地搜索历史/清空二次确认、分页、空错态与重试；不提供热门词 | `GET /search?q=&cursor=&limit=20` |
-| `pages/detail/index` | 真实书封主视觉（按书名匹配，固定标注「平台示意图 · 非实物照片」）+ 标题价格区 + 成色书况 + 含举报的卖家行 + 两行安全提示 + 底部双操作栏；符合条件的买家可留言咨询/预约；登录后返回原安全深链 | `GET /listings/:id`、`POST /listings/:id/conversations` |
-| `pages/publish/index` | 发布表单、校验、幂等提交 | `POST /listings` + `Idempotency-Key: <UUID>` |
-| `pages/listing-edit/index` | 编辑在售或主动下架书目；后台切回保留未保存输入 | `GET /listings/:id`、`PUT /listings/:id`（后端 PATCH 为同语义别名） |
+| `pages/detail/index` | 卖家实拍多图 `swiper` 图库（标注「卖家实拍 · N 张」，点按预览；历史/失败回退平台真实书封并标注「平台示意图 · 非实物照片」）+ 标题价格区（无作者）+ 成色书况 + 含举报的卖家行 + 两行安全提示 + 底部双操作栏；符合条件的买家可留言咨询/预约；登录后返回原安全深链 | `GET /listings/:id`、`POST /listings/:id/conversations` |
+| `pages/publish/index` | 发布表单（无作者栏）、书籍实拍图必填 1–4 张（选图上传、上传中遮罩、失败重试、删除、预览）、校验、幂等提交 | `POST /listings` + `Idempotency-Key: <UUID>`、`POST /listings/images` |
+| `pages/listing-edit/index` | 编辑在售或主动下架书目；编辑实拍图（增删/替换、至少保留 1 张）；后台切回保留未保存输入 | `GET /listings/:id`、`PUT /listings/:id`、`POST /listings/images` |
 | `pages/my-listings/index` | 我的发布分页、编辑/下架/重新上架 | `GET /me/listings`、`POST /listings/:id/delist`、`POST /listings/:id/relist` |
 | `pages/profile/index` | 墨绿读者证（头像/昵称/「本校已认证」/脱敏学号/已成交数）、封禁提示、「我的发布」「我的预约」双任务块、记录与帮助/账号分组行（修改资料/修改密码/安全须知/隐私政策/账号注销/退出二次确认） | `GET /me`、`POST /auth/logout` |
 | `pages/messages/index` | 真实会话列表、墨绿收件箱看板（未读留言 / 进行中会话 / 动态状态）、「全部/未读」本地筛选、对方/书目摘要（相对时间、语义状态标签、未读左竖条）、未读徽标、骨架加载、分页、下拉刷新、返回静默刷新（保留筛选）、留言小贴士、消息 Tab 总未读角标 | `GET /conversations?cursor=&limit=20`（使用 `meta.totalUnread`） |
@@ -73,6 +73,14 @@ pnpm test           # npx vitest run
 | `pages/reservations/index` | 我的预约双视图、待确认置顶与待处理数、操作与逾期/原因 | `GET /me/reservations?role=buyer\|seller`、`POST /reservations/:id/{accept,reject,cancel,complete}` |
 | `pages/reservation-detail/index` | 预约详情、按服务端权限操作、同一会话入口 | `GET /reservations/:id`、`POST /reservations/:id/{accept,cancel,reject,complete}` |
 | `pages/placeholder/index` | 仅保留旧编译路径/未知功能的兜底说明（M4A/M4B 业务页均已真实接入） | **不发业务请求**；`onShow` 先经认证守卫（可能需要 `GET /me`） |
+
+### 发布实拍图约定（PRD v0.5）
+
+- 发布/编辑页「书籍实拍图」为必填：至少 1 张、最多 4 张，第一张作为封面；支持相册/拍照（`wx.chooseMedia`，回退 `wx.chooseImage`），压缩图由微信侧生成。
+- 选图后逐张调用 `POST /listings/images`（`wx.uploadFile`，字段名 `file`，Bearer token），成功返回 `imageKey`（`/uploads/listings/<sellerId>/<uuid>.<ext>`）；失败的缩略图显示「上传失败 / 点击重试」，可删除；上传中页面禁止提交。
+- 校验规则：至少 1 张且最多 4 张；提交时只发送已上传成功的 `imageKeys`。后端再校验 1–4 张、归属与存在性（`LISTING_IMAGE_INVALID`）。
+- 图片显示地址由 `utils/listing-image.ts` 解析：相对 key 拼 `ASSET_BASE_URL`；卡片/会话/预约优先 `resolveListingCoverWithFallback` 取实拍首图，无实拍或 `binderror` 回退平台真实书封。
+- 编辑页 `photo.localPath` 对既有图片使用 imageKey，对新图使用本地临时路径；保存时按当前顺序提交 `imageKeys`，整体替换后端列表。
 
 ### 发布幂等约定
 

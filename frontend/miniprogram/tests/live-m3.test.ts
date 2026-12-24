@@ -78,17 +78,16 @@ describe.skipIf(!enabled)('live M3 search, conversations and messages', () => {
       expect(seller.storage.get(SESSION_TOKEN_KEY)).toBeTruthy();
 
       const prefix = `M3联调分页 ${suffix}`;
-      const author = `M3联调作者 ${suffix}`;
       for (const label of ['甲', '乙']) {
         const listing = await seller.api.createListing(
           {
             category: 'REFERENCE',
             title: `${prefix} ${label}`,
-            author,
             originalPriceCents: 5200,
             priceCents: 2600,
             conditionLevel: 'LIKE_NEW_90',
             conditionNote: 'M3真实联调测试书：封面轻微使用痕迹，内页完整无缺页。',
+            imageKeys: ['/uploads/listings/live-m3-test.jpg'],
           },
           generateUuidV4(),
         );
@@ -106,7 +105,6 @@ describe.skipIf(!enabled)('live M3 search, conversations and messages', () => {
       expect(secondPage.items).toHaveLength(1);
       expect(secondPage.nextCursor).toBeNull();
       expect(secondPage.items[0].id).not.toBe(firstPage.items[0].id);
-      expect((await buyer.api.searchListings(normalizeSearchQuery(author))).items).toEqual([]);
       expect(
         (await buyer.api.searchListings(normalizeSearchQuery(`不存在的M3书名-${suffix}`))).items,
       ).toEqual([]);

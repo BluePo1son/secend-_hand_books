@@ -34,12 +34,15 @@ services:
       IDEMPOTENCY_TTL_HOURS: 24
       TRUST_PROXY_HOPS: 0
       APP_TIMEZONE: Asia/Shanghai
+      UPLOAD_DIR: /app/uploads
     command:
       - sh
       - -c
       - ./node_modules/.bin/prisma migrate deploy && node -r ts-node/register/transpile-only prisma/seed.ts && node dist/main.js
     ports:
       - "${API_PORT:-3000}:3000"
+    volumes:
+      - book_uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -55,3 +58,4 @@ services:
 
 volumes:
   book_postgres_data:
+  book_uploads:

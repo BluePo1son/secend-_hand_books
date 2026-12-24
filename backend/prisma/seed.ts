@@ -178,7 +178,6 @@ async function main(): Promise<void> {
     id: string;
     category: ListingCategory;
     title: string;
-    author: string;
     originalPriceCents: number;
     priceCents: number;
     conditionLevel: BookCondition;
@@ -189,7 +188,6 @@ async function main(): Promise<void> {
       id: 'a0000001-0000-4000-8000-000000000001',
       category: 'TEXTBOOK',
       title: '高等数学（第七版）上册',
-      author: '同济大学数学系',
       originalPriceCents: 6800,
       priceCents: 2800,
       conditionLevel: 'LIKE_NEW_90',
@@ -199,7 +197,6 @@ async function main(): Promise<void> {
       id: 'a0000002-0000-4000-8000-000000000002',
       category: 'TEXTBOOK',
       title: '概率论与数理统计（第五版）',
-      author: '盛骤',
       originalPriceCents: 4900,
       priceCents: 2100,
       conditionLevel: 'GOOD_70',
@@ -209,7 +206,6 @@ async function main(): Promise<void> {
       id: 'a0000003-0000-4000-8000-000000000003',
       category: 'TEXTBOOK',
       title: '线性代数（第六版）',
-      author: '同济大学数学系',
       originalPriceCents: 4200,
       priceCents: 1800,
       conditionLevel: 'GOOD_70',
@@ -219,7 +215,6 @@ async function main(): Promise<void> {
       id: 'a0000004-0000-4000-8000-000000000004',
       category: 'EXAM_PREP',
       title: '考研英语一历年真题解析（2026版）',
-      author: '张剑',
       originalPriceCents: 8900,
       priceCents: 4200,
       conditionLevel: 'LIKE_NEW_80',
@@ -229,7 +224,6 @@ async function main(): Promise<void> {
       id: 'a0000005-0000-4000-8000-000000000005',
       category: 'EXAM_PREP',
       title: '大学英语四级真题与高频词汇',
-      author: '新东方考试研究中心',
       originalPriceCents: 5600,
       priceCents: 2200,
       conditionLevel: 'GOOD_70',
@@ -239,7 +233,6 @@ async function main(): Promise<void> {
       id: 'a0000006-0000-4000-8000-000000000006',
       category: 'LITERATURE',
       title: '活着',
-      author: '余华',
       originalPriceCents: 4500,
       priceCents: 1800,
       conditionLevel: 'LIKE_NEW_90',
@@ -249,7 +242,6 @@ async function main(): Promise<void> {
       id: 'a0000007-0000-4000-8000-000000000007',
       category: 'LITERATURE',
       title: '百年孤独',
-      author: '加西亚·马尔克斯',
       originalPriceCents: 5500,
       priceCents: 2600,
       conditionLevel: 'GOOD_70',
@@ -259,7 +251,6 @@ async function main(): Promise<void> {
       id: 'a0000008-0000-4000-8000-000000000008',
       category: 'REFERENCE',
       title: '现代汉语词典（第7版）',
-      author: '中国社会科学院语言研究所词典编辑室',
       originalPriceCents: 12800,
       priceCents: 7600,
       conditionLevel: 'LIKE_NEW_80',
@@ -269,7 +260,6 @@ async function main(): Promise<void> {
       id: 'a0000009-0000-4000-8000-000000000009',
       category: 'REFERENCE',
       title: '牛津高阶英汉双解词典（第10版）',
-      author: 'A. S. Hornby',
       originalPriceCents: 16900,
       priceCents: 8800,
       conditionLevel: 'GOOD_70',
@@ -279,7 +269,6 @@ async function main(): Promise<void> {
       id: 'a0000010-0000-4000-8000-000000000010',
       category: 'TEXTBOOK',
       title: '大学物理实验教程',
-      author: '李学慧',
       originalPriceCents: 3600,
       priceCents: 1200,
       conditionLevel: 'GOOD_70',
@@ -295,7 +284,6 @@ async function main(): Promise<void> {
       category: item.category,
       title: item.title,
       titleSearch: normalizeTitleForSearch(item.title),
-      author: item.author,
       originalPriceCents: item.originalPriceCents,
       priceCents: item.priceCents,
       conditionLevel: item.conditionLevel,

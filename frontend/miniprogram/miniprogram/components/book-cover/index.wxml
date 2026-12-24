@@ -21,7 +21,7 @@
   <view class="cover-body">
     <view class="cover-title">{{title}}</view>
     <view class="cover-rule"></view>
-    <view class="cover-author">{{author}}</view>
+    <view class="cover-author" wx:if="{{author}}">{{author}}</view>
   </view>
   <view class="cover-foot">
     <text class="cover-category">{{categoryLabel}}</text>

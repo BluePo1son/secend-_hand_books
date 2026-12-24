@@ -11,6 +11,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import {
   ListingCategory,
+  ListingCoverSource,
   ListingStatus,
   Prisma,
   ReservationCancelActor,
@@ -75,6 +76,8 @@ interface ReservationRow {
   listingPriceCents: number;
   listingStatus: ListingStatus;
   listingCategory: ListingCategory;
+  listingCoverSource: ListingCoverSource;
+  listingCoverImageKey: string | null;
   counterpartId: string;
   counterpartNickname: string;
   counterpartAvatarKey: string;
@@ -117,6 +120,8 @@ export interface ReservationView {
     priceCents: number;
     status: ListingStatus;
     coverPlaceholder: string;
+    coverSource: ListingCoverSource;
+    coverImageKey: string | null;
   };
   counterpart: { id: string; nickname: string; avatarKey: string };
   conversationId: string | null;
@@ -254,6 +259,8 @@ export class ReservationsService {
         priceCents: row.listingPriceCents,
         status: row.listingStatus,
         coverPlaceholder: coverPlaceholderFor(row.listingCategory),
+        coverSource: row.listingCoverSource,
+        coverImageKey: row.listingCoverImageKey,
       },
       counterpart: {
         id: row.counterpartId,
@@ -287,6 +294,7 @@ export class ReservationsService {
              l.title AS "listingTitle", l.author AS "listingAuthor",
              l.price_cents AS "listingPriceCents", l.status AS "listingStatus",
              l.category AS "listingCategory",
+             l.cover_source AS "listingCoverSource", l.cover_image_key AS "listingCoverImageKey",
              other.id AS "counterpartId", other.nickname AS "counterpartNickname",
              other.avatar_key AS "counterpartAvatarKey",
              c.id AS "conversationId"
@@ -351,6 +359,7 @@ export class ReservationsService {
              l.title AS "listingTitle", l.author AS "listingAuthor",
              l.price_cents AS "listingPriceCents", l.status AS "listingStatus",
              l.category AS "listingCategory",
+             l.cover_source AS "listingCoverSource", l.cover_image_key AS "listingCoverImageKey",
              other.id AS "counterpartId", other.nickname AS "counterpartNickname",
              other.avatar_key AS "counterpartAvatarKey",
              c.id AS "conversationId",

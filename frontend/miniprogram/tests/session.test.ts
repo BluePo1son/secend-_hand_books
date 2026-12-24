@@ -193,11 +193,11 @@ describe('session routing and verified-page guard', () => {
     const payload = {
       category: 'TEXTBOOK' as const,
       title: '线性代数（第六版）',
-      author: '同济大学数学系',
       originalPriceCents: 4600,
       priceCents: 1800,
       conditionLevel: 'LIKE_NEW_80' as const,
       conditionNote: '封面有轻微使用痕迹，少量勾画，无缺页。',
+      imageKeys: ['/uploads/listings/seller-1/a.jpg'],
     };
     const managerA = createPublishIntentManager({
       ownerId: verifiedUser.id,
@@ -252,11 +252,11 @@ describe('session routing and verified-page guard', () => {
     }).prepare({
       category: 'TEXTBOOK',
       title: '线性代数（第六版）',
-      author: '同济大学数学系',
       originalPriceCents: 4600,
       priceCents: 1800,
       conditionLevel: 'LIKE_NEW_80',
       conditionNote: '封面有轻微使用痕迹，少量勾画，无缺页。',
+      imageKeys: ['/uploads/listings/seller-1/a.jpg'],
     });
     reply = (options) => options.success({ statusCode: 204, data: '' });
 
@@ -281,8 +281,8 @@ describe('session routing and verified-page guard', () => {
     setSessionUser(verifiedUser);
     storage.set(SESSION_TOKEN_KEY, 'expired-token');
     createPublishIntentManager({ ownerId: verifiedUser.id, storage: adapter, generateKey: () => 'key-401' }).prepare({
-      category: 'TEXTBOOK', title: '线性代数（第六版）', author: '同济大学数学系', originalPriceCents: 4600, priceCents: 1800,
-      conditionLevel: 'LIKE_NEW_80', conditionNote: '封面有轻微使用痕迹，少量勾画，无缺页。',
+      category: 'TEXTBOOK', title: '线性代数（第六版）', originalPriceCents: 4600, priceCents: 1800,
+      conditionLevel: 'LIKE_NEW_80', conditionNote: '封面有轻微使用痕迹，少量勾画，无缺页。', imageKeys: ['/uploads/listings/seller-1/a.jpg'],
     });
     createReservationIntentManager({ ownerId: verifiedUser.id, storage: adapter, generateKey: () => 'reservation-key-401' }).prepare({
       listingId: 'listing-1', slotStart: '2026-12-24T11:00:00.000Z', locationId: 'loc-1', note: '',

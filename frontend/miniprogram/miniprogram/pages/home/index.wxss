@@ -395,14 +395,6 @@
   overflow: hidden;
 }
 
-.book-author {
-  margin-top: 4rpx;
-  font-size: 24rpx;
-  color: #66756E;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .price-row {
   display: flex;

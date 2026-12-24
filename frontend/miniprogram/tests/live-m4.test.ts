@@ -66,11 +66,11 @@ describe.skipIf(!enabled)('live M4A reservations', () => {
         const listing = await seller.api.createListing({
           category: 'REFERENCE',
           title: `M4A联调预约 ${suffix} ${label}`,
-          author: `M4A联调作者 ${suffix}`,
           originalPriceCents: 5200,
           priceCents: 2600,
           conditionLevel: 'LIKE_NEW_90',
           conditionNote: 'M4A真实预约联调测试书：封面轻微使用痕迹，内页完整无缺页。',
+          imageKeys: ['/uploads/listings/live-m4-test.jpg'],
         }, generateUuidV4());
         return listing;
       };

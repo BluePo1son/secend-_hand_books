@@ -6,6 +6,7 @@ import type {
   ReservationView,
 } from '../services/api';
 import { resolveBookCover } from './book-cover';
+import { resolveListingCoverWithFallback } from './listing-image';
 import { formatApiError } from './errors';
 import {
   CATEGORY_OPTIONS,
@@ -233,7 +234,6 @@ export interface ReservationViewItem {
   overdueText: string;
   statusHint: string;
   listingTitle: string;
-  listingAuthor: string;
   listingPriceText: string;
   listingCover: string;
   listingStatusLabel: string;
@@ -308,11 +308,13 @@ export function toReservationViewItem(reservation: ReservationView): Reservation
     overdueText: reservation.isOverdue === true ? '已超过约定时间，待确认结果' : '',
     statusHint: statusHintFor(reservation.status),
     listingTitle: reservation.listing.title,
-    listingAuthor: reservation.listing.author,
     listingPriceText: formatPrice(reservation.listing.priceCents),
-    listingCover: resolveBookCover(
-      reservation.listing.title,
-      categoryFromPlaceholder(reservation.listing.coverPlaceholder),
+    listingCover: resolveListingCoverWithFallback(
+      reservation.listing,
+      resolveBookCover(
+        reservation.listing.title,
+        categoryFromPlaceholder(reservation.listing.coverPlaceholder),
+      ),
     ),
     listingStatusLabel: getStatusLabel(reservation.listing.status),
     canOpenListing: reservation.listing.status !== 'REMOVED' && reservation.listing.status !== 'FORCE_DELISTED',

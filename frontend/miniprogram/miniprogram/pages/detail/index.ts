@@ -50,6 +50,7 @@ interface DetailMethods {
   onReportSellerTap(): void;
   onReportTap(): void;
   onBackHomeTap(): void;
+  onPreviewImage(event: { currentTarget: { dataset: { src?: string } } }): void;
 }
 
 interface DetailRuntime {
@@ -336,6 +337,15 @@ Page<DetailData, DetailMethods>({
     wx.navigateTo({
       url: `/pages/report/index?targetType=USER&targetId=${encodeURIComponent(sellerId)}`,
     });
+  },
+
+  onPreviewImage(event) {
+    const src = event.currentTarget.dataset.src;
+    const urls = this.data.listing?.images ?? [];
+    if (!src || urls.length === 0 || typeof wx.previewImage !== 'function') {
+      return;
+    }
+    wx.previewImage({ current: src, urls });
   },
 
   onBackHomeTap() {

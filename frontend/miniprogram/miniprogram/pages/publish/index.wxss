@@ -103,44 +103,10 @@
   font-weight: 700;
 }
 
-.cover-preview-card {
-  display: flex;
-  align-items: center;
-  gap: 24rpx;
-  background: #FFFDF7;
-  border: 1rpx solid #DDE3DA;
-}
 
-.publish-cover-preview {
-  width: 132rpx;
-  height: 176rpx;
-  flex-shrink: 0;
-  border-radius: 16rpx;
-}
 
-.preview-title {
-  font-size: 29rpx;
-  font-weight: 700;
-  color: #22463b;
-}
 
-.preview-desc {
-  margin-top: 8rpx;
-  font-size: 24rpx;
-  line-height: 1.65;
-  color: #64766e;
-}
 
-.future-tag {
-  display: inline-block;
-  margin-top: 12rpx;
-  padding: 4rpx 14rpx;
-  border-radius: 999rpx;
-  background: #fff0df;
-  color: #915211;
-  font-size: 21rpx;
-  font-weight: 600;
-}
 
 .price-fields {
   display: flex;
@@ -302,4 +268,113 @@
 .page-shell {
   background: #F6F2E8;
   padding: 32rpx 32rpx 88rpx;
+}
+
+.photo-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+
+.photo-item,
+.photo-add {
+  position: relative;
+  width: calc((100% - 32rpx) / 3);
+  height: 240rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+}
+
+.photo-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #EFE9DC;
+}
+
+.photo-cover-tag {
+  position: absolute;
+  left: 8rpx;
+  top: 8rpx;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #1C4A3E;
+  color: #FFFDF7;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+.photo-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  background: rgba(27, 41, 36, 0.55);
+  color: #FFFDF7;
+  font-size: 22rpx;
+}
+
+.photo-mask-failed {
+  background: rgba(180, 69, 45, 0.78);
+}
+
+.photo-mask-text {
+  font-size: 22rpx;
+}
+
+.photo-mask-retry {
+  font-size: 20rpx;
+  text-decoration: underline;
+}
+
+.photo-remove {
+  position: absolute;
+  right: 6rpx;
+  top: 6rpx;
+  width: 40rpx;
+  height: 40rpx;
+  line-height: 36rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(27, 41, 36, 0.72);
+  color: #FFFDF7;
+  font-size: 30rpx;
+}
+
+.photo-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: #FFFDF7;
+  border: 2rpx dashed #C9D2C7;
+  color: #66756E;
+}
+
+.photo-add-hover {
+  background: #F1EBDD;
+}
+
+.photo-add-icon {
+  font-size: 56rpx;
+  line-height: 1;
+  font-weight: 300;
+  color: #1C4A3E;
+}
+
+.photo-add-text {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #42574e;
+}
+
+.photo-add-count {
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  color: #8A682E;
 }

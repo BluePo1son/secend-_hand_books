@@ -6,6 +6,7 @@ import type {
 } from '../services/api';
 import type { CampusVerificationStatus } from '../services/api-client';
 import { resolveBookCover } from './book-cover';
+import { resolveListingImageUrls } from './listing-image';
 
 export interface CategoryMeta {
   key: ListingCategory;
@@ -182,11 +183,12 @@ export function formatBeijingTime(iso: string | null | undefined): string {
 export interface ListingCardView extends PriceView {
   id: string;
   title: string;
-  author: string;
   category: ListingCategory;
   categoryLabel: string;
   /** 按书名匹配的真实书封（未命中时回退到同类真实封面）。 */
   cover: string;
+  /** 卖家实拍封面（完整地址）；历史书目为空字符串，由 cover 回退。 */
+  coverImage: string;
   coverSource: 'PLATFORM' | 'SELLER';
   coverImageKey: string;
   conditionKey: BookCondition;
@@ -205,19 +207,22 @@ export interface ListingDetailView extends ListingCardView {
   statusLabel: string;
   publishedAt: string;
   completedDeals: number;
+  /** 卖家实拍图完整地址列表（1–4 张）。 */
+  images: string[];
 }
 
 export function toListingCardView(listing: Listing): ListingCardView {
   const category = getCategoryMeta(listing.category);
   const condition = getConditionMeta(listing.conditionLevel);
+  const images = resolveListingImageUrls(listing);
   return {
     id: listing.id,
     title: listing.title,
-    author: listing.author,
     category: listing.category,
     categoryLabel: category.label,
     cover: resolveBookCover(listing.title, listing.category),
-    coverSource: listing.coverSource === 'SELLER' ? 'SELLER' : 'PLATFORM',
+    coverImage: images[0] ?? '',
+    coverSource: images.length > 0 ? 'SELLER' : 'PLATFORM',
     coverImageKey: listing.coverImageKey ?? '',
     conditionKey: listing.conditionLevel,
     conditionLabel: condition.label,
@@ -231,6 +236,7 @@ export function toListingCardView(listing: Listing): ListingCardView {
 
 export function toListingDetailView(listing: Listing): ListingDetailView {
   const condition = getConditionMeta(listing.conditionLevel);
+  const images = resolveListingImageUrls(listing);
   return {
     ...toListingCardView(listing),
     sellerId: listing.seller.id,
@@ -240,5 +246,6 @@ export function toListingDetailView(listing: Listing): ListingDetailView {
     statusLabel: getStatusLabel(listing.status),
     publishedAt: formatBeijingTime(listing.firstPublishedAt),
     completedDeals: listing.seller.completedDeals,
+    images,
   };
 }

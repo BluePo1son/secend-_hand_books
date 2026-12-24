@@ -57,13 +57,13 @@ export interface ConversationView {
   listing: {
     id: string;
     title: string;
-    author: string;
+    author?: string;
     priceCents: number;
     status: ListingStatus;
     category: ListingCategory;
     coverPlaceholder: string;
-  coverSource?: 'PLATFORM' | 'SELLER';
-  coverImageKey?: string | null;
+    coverSource?: 'PLATFORM' | 'SELLER';
+    coverImageKey?: string | null;
   };
   counterpart: {
     id: string;
@@ -167,12 +167,12 @@ export interface ReservationView {
   listing: {
     id: string;
     title: string;
-    author: string;
+    author?: string;
     priceCents: number;
     status: ListingStatus;
     coverPlaceholder: string;
-  coverSource?: 'PLATFORM' | 'SELLER';
-  coverImageKey?: string | null;
+    coverSource?: 'PLATFORM' | 'SELLER';
+    coverImageKey?: string | null;
   };
   counterpart: {
     id: string;
@@ -301,7 +301,8 @@ export interface Listing {
   id: string;
   category: ListingCategory;
   title: string;
-  author: string;
+  /** 历史字段：作者已不作为填写项与展示项，接口不再返回。 */
+  author?: string;
   originalPriceCents: number;
   priceCents: number;
   conditionLevel: BookCondition;
@@ -313,17 +314,19 @@ export interface Listing {
   coverPlaceholder: string;
   coverSource?: 'PLATFORM' | 'SELLER';
   coverImageKey?: string | null;
+  /** 卖家实拍图 key 列表（1–4 张，第一张为封面）；历史平台封面书目为空。 */
+  imageKeys?: string[];
   seller: ListingSeller;
 }
 
 export interface ListingInput {
   category: ListingCategory;
   title: string;
-  author: string;
   originalPriceCents: number;
   priceCents: number;
   conditionLevel: BookCondition;
   conditionNote: string;
+  imageKeys: string[];
 }
 
 export interface PageResult<T> {

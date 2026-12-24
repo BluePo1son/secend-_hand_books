@@ -6,15 +6,17 @@ import {
   type ListingCategory,
   type ListingInput,
 } from '../services/api';
+import { resolveListingImageKeys } from './listing-image';
 
 export interface ListingFormValues {
   category: ListingCategory | '';
   title: string;
-  author: string;
   originalPrice: string;
   price: string;
   conditionLevel: BookCondition | '';
   conditionNote: string;
+  /** 卖家实拍图 key 列表（1–4 张，第一张为封面）。 */
+  imageKeys: string[];
 }
 
 export type ListingFormErrors = Partial<Record<keyof ListingFormValues, string>>;
@@ -28,16 +30,15 @@ export interface ListingValidationResult {
 export const EMPTY_LISTING_FORM: ListingFormValues = {
   category: '',
   title: '',
-  author: '',
   originalPrice: '',
   price: '',
   conditionLevel: '',
   conditionNote: '',
+  imageKeys: [],
 };
 
 export const EDITABLE_LISTING_FIELDS = [
   'title',
-  'author',
   'originalPrice',
   'price',
   'conditionNote',
@@ -46,7 +47,7 @@ export const EDITABLE_LISTING_FIELDS = [
 export const LISTING_ERROR_ORDER = [
   'category',
   'title',
-  'author',
+  'imageKeys',
   'originalPrice',
   'price',
   'conditionLevel',
@@ -55,25 +56,23 @@ export const LISTING_ERROR_ORDER = [
 
 export interface ListingFormCounts {
   title: number;
-  author: number;
   conditionNote: number;
 }
 
 export const EMPTY_LISTING_COUNTS: ListingFormCounts = {
   title: 0,
-  author: 0,
   conditionNote: 0,
 };
 
 export function countListingForm(form: ListingFormValues): ListingFormCounts {
   return {
     title: form.title.length,
-    author: form.author.length,
     conditionNote: form.conditionNote.length,
   };
 }
 
 const YUAN_PATTERN = /^\d{1,4}(?:\.\d{1,2})?$/;
+export const MAX_LISTING_IMAGES = 4;
 
 /** Parses a yuan input string into integer cents without floating point multiplication. */
 export function parseYuanToCents(raw: string): number | null {
@@ -98,11 +97,11 @@ export function listingToFormValues(listing: Listing): ListingFormValues {
   return {
     category: listing.category,
     title: listing.title,
-    author: listing.author,
     originalPrice: formatCentsForInput(listing.originalPriceCents),
     price: formatCentsForInput(listing.priceCents),
     conditionLevel: listing.conditionLevel,
     conditionNote: listing.conditionNote,
+    imageKeys: resolveListingImageKeys(listing),
   };
 }
 
@@ -110,11 +109,11 @@ export function listingInputToFormValues(input: ListingInput): ListingFormValues
   return {
     category: input.category,
     title: input.title,
-    author: input.author,
     originalPrice: formatCentsForInput(input.originalPriceCents),
     price: formatCentsForInput(input.priceCents),
     conditionLevel: input.conditionLevel,
     conditionNote: input.conditionNote,
+    imageKeys: Array.isArray(input.imageKeys) ? [...input.imageKeys] : [],
   };
 }
 
@@ -132,11 +131,16 @@ export function validateListingForm(values: ListingFormValues): ListingValidatio
     errors.title = '书名最多 40 个字';
   }
 
-  const author = values.author.trim();
-  if (!author) {
-    errors.author = '请填写作者，最多 30 个字';
-  } else if (author.length > 30) {
-    errors.author = '作者最多 30 个字';
+  const imageKeys = Array.isArray(values.imageKeys)
+    ? values.imageKeys
+        .filter((key): key is string => typeof key === 'string')
+        .map((key) => key.trim())
+        .filter((key) => key.length > 0)
+    : [];
+  if (imageKeys.length === 0) {
+    errors.imageKeys = '请至少上传 1 张书籍实拍图，第一张将作为封面';
+  } else if (imageKeys.length > MAX_LISTING_IMAGES) {
+    errors.imageKeys = `最多上传 ${MAX_LISTING_IMAGES} 张实拍图`;
   }
 
   const originalPriceCents = parseYuanToCents(values.originalPrice);
@@ -171,11 +175,11 @@ export function validateListingForm(values: ListingFormValues): ListingValidatio
     input: {
       category: category as ListingCategory,
       title,
-      author,
       originalPriceCents: originalPriceCents as number,
       priceCents: priceCents as number,
       conditionLevel: conditionLevel as BookCondition,
       conditionNote,
+      imageKeys,
     },
   };
 }

@@ -87,7 +87,7 @@
           <book-cover
             class="book-cover-wrap"
             title="{{item.title}}"
-            author="{{item.author}}"
+            image-src="{{item.coverImage}}"
             category="{{item.category}}"
             category-label="{{item.categoryLabel}}"
             size="card"

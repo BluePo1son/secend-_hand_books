@@ -115,7 +115,7 @@
           <book-cover
             class="book-cover-inner"
             title="{{item.title}}"
-            author="{{item.author}}"
+            image-src="{{item.coverImage}}"
             category="{{item.category}}"
             category-label="{{item.categoryLabel}}"
             size="card"
@@ -131,7 +131,6 @@
             <view class="tag-chip tag-chip-category">{{item.categoryLabel}}</view>
           </view>
           <view class="book-title serif">{{item.title}}</view>
-          <view class="book-author" wx:if="{{item.author}}">{{item.author}}</view>
           <view class="price-row">
             <text class="price-main">{{item.priceText}}</text>
             <text class="price-original price-struck" wx:if="{{item.originalStruck}}">原价 {{item.originalText}}</text>

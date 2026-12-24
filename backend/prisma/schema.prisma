@@ -291,7 +291,7 @@ model Listing {
   category           ListingCategory
   title              String
   titleSearch        String             @map("title_search")
-  author             String
+  author             String             @default("")
   originalPriceCents Int                @map("original_price_cents")
   priceCents         Int                @map("price_cents")
   conditionLevel     BookCondition      @map("condition_level")

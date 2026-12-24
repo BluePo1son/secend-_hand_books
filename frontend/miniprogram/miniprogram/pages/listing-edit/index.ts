@@ -6,6 +6,7 @@ import {
 } from '../../services/api';
 import { ApiError } from '../../services/api-client';
 import { api } from '../../services/runtime';
+import { chooseListingImagePaths, uploadListingImage } from '../../services/upload';
 import {
   guardVerifiedPage,
   LOGIN_ROUTE,
@@ -13,7 +14,6 @@ import {
   VERIFICATION_ROUTE,
 } from '../../state/session';
 import { markBrowseDirty } from '../../state/ui';
-import { resolveBookCover } from '../../utils/book-cover';
 import { formatApiError } from '../../utils/errors';
 import {
   CATEGORY_OPTIONS,
@@ -21,11 +21,13 @@ import {
   formatBeijingTime,
   getStatusLabel,
 } from '../../utils/format';
+import { resolveListingImageUrl } from '../../utils/listing-image';
 import {
   EMPTY_LISTING_COUNTS,
   EMPTY_LISTING_FORM,
   EDITABLE_LISTING_FIELDS,
   LISTING_ERROR_ORDER,
+  MAX_LISTING_IMAGES,
   countListingForm,
   listingToFormValues,
   validateListingForm,
@@ -33,8 +35,30 @@ import {
   type ListingFormValues,
 } from '../../utils/validation';
 
-function coverPreviewFor(title: string, category: string): string {
-  return category ? resolveBookCover(title, category) : '';
+type EditPhotoStatus = 'uploading' | 'done' | 'failed';
+
+interface EditPhoto {
+  localPath: string;
+  src: string;
+  imageKey: string;
+  status: EditPhotoStatus;
+}
+
+function photosFromKeys(imageKeys: readonly string[]): EditPhoto[] {
+  return imageKeys
+    .filter((key) => typeof key === 'string' && key.length > 0)
+    .map((key) => ({
+      localPath: key,
+      src: resolveListingImageUrl(key),
+      imageKey: key,
+      status: 'done' as const,
+    }));
+}
+
+function doneImageKeys(photos: readonly EditPhoto[]): string[] {
+  return photos
+    .filter((photo) => photo.status === 'done' && photo.imageKey)
+    .map((photo) => photo.imageKey);
 }
 
 interface EditData {
@@ -44,9 +68,9 @@ interface EditData {
   categories: typeof CATEGORY_OPTIONS;
   conditions: typeof CONDITION_OPTIONS;
   form: ListingFormValues;
+  photos: EditPhoto[];
   errors: ListingFormErrors;
-  counts: { title: number; author: number; conditionNote: number };
-  coverPreview: string;
+  counts: { title: number; conditionNote: number };
   isLowCondition: boolean;
   status: string;
   statusNotice: string;
@@ -70,6 +94,13 @@ interface EditMethods {
   }): void;
   onCategorySelect(event: { currentTarget: { dataset: { category?: string } } }): void;
   onConditionSelect(event: { currentTarget: { dataset: { level?: string } } }): void;
+  onAddPhotoTap(): Promise<void>;
+  onRemovePhoto(event: { currentTarget: { dataset: { index?: number | string } } }): void;
+  onRetryPhotoTap(event: { currentTarget: { dataset: { index?: number | string } } }): Promise<void>;
+  onPreviewPhoto(event: { currentTarget: { dataset: { src?: string } } }): void;
+  uploadPhotoAt(localPath: string): Promise<void>;
+  applyPhotoSuccess(localPath: string, imageKey: string): void;
+  applyPhotoFailure(localPath: string, message: string): void;
   onSubmitTap(): Promise<void>;
   onBackTap(): void;
   onHide(): void;
@@ -86,10 +117,10 @@ Page<EditData, EditMethods>({
     loadError: '',
     categories: CATEGORY_OPTIONS,
     conditions: CONDITION_OPTIONS,
-    form: { ...EMPTY_LISTING_FORM },
+    form: { ...EMPTY_LISTING_FORM, imageKeys: [] },
+    photos: [],
     errors: {},
     counts: { ...EMPTY_LISTING_COUNTS },
-    coverPreview: '',
     isLowCondition: false,
     status: '',
     statusNotice: '',
@@ -139,7 +170,8 @@ Page<EditData, EditMethods>({
         loading: false,
         hasLoaded: true,
         loadError: '缺少书目编号，无法编辑',
-        form: { ...EMPTY_LISTING_FORM },
+        form: { ...EMPTY_LISTING_FORM, imageKeys: [] },
+        photos: [],
       });
       return;
     }
@@ -162,8 +194,8 @@ Page<EditData, EditMethods>({
           loading: false,
           status: listing.status,
           loadError: '无权编辑这本书目，仅发布者本人可以编辑。',
-          form: { ...EMPTY_LISTING_FORM },
-          coverPreview: '',
+          form: { ...EMPTY_LISTING_FORM, imageKeys: [] },
+          photos: [],
         });
         return;
       }
@@ -174,9 +206,9 @@ Page<EditData, EditMethods>({
           status: listing.status,
           loadError: `当前状态为「${statusLabel}」，不可编辑。`,
           statusNotice: `当前书目状态：${statusLabel}`,
-          form: { ...EMPTY_LISTING_FORM },
+          form: { ...EMPTY_LISTING_FORM, imageKeys: [] },
+          photos: [],
           counts: { ...EMPTY_LISTING_COUNTS },
-          coverPreview: coverPreviewFor(listing.title, listing.category),
         });
         return;
       }
@@ -185,9 +217,9 @@ Page<EditData, EditMethods>({
         loading: false,
         loadError: '',
         form,
+        photos: photosFromKeys(form.imageKeys),
         errors: {},
         counts: countListingForm(form),
-        coverPreview: coverPreviewFor(listing.title, listing.category),
         isLowCondition: form.conditionLevel === 'FAIR_60_OR_BELOW',
         status: listing.status,
         statusNotice:
@@ -212,7 +244,8 @@ Page<EditData, EditMethods>({
       this.setData({
         loading: false,
         loadError: formatApiError(error, '书目加载失败，请稍后重试'),
-        form: { ...EMPTY_LISTING_FORM },
+        form: { ...EMPTY_LISTING_FORM, imageKeys: [] },
+        photos: [],
       });
     } finally {
       if (this.data.loadToken === loadToken) {
@@ -237,9 +270,6 @@ Page<EditData, EditMethods>({
       form,
       counts: countListingForm(form),
       errors: { ...this.data.errors, [key]: '' },
-      ...(key === 'title' && form.category
-        ? { coverPreview: coverPreviewFor(form.title, form.category) }
-        : {}),
     });
   },
 
@@ -251,7 +281,6 @@ Page<EditData, EditMethods>({
     const typed = category as ListingCategory;
     this.setData({
       form: { ...this.data.form, category: typed },
-      coverPreview: coverPreviewFor(this.data.form.title, typed),
       errors: { ...this.data.errors, category: '' },
     });
   },
@@ -269,6 +298,121 @@ Page<EditData, EditMethods>({
     });
   },
 
+  async onAddPhotoTap() {
+    if (this.data.submitting || this.data.readOnly || this.data.loadError) {
+      return;
+    }
+    const remaining = MAX_LISTING_IMAGES - this.data.photos.length;
+    if (remaining <= 0) {
+      this.setData({
+        errors: { ...this.data.errors, imageKeys: `最多上传 ${MAX_LISTING_IMAGES} 张实拍图` },
+      });
+      return;
+    }
+    const selected = await chooseListingImagePaths(remaining);
+    const existing = new Set(this.data.photos.map((photo) => photo.localPath));
+    const paths = selected
+      .filter((path) => typeof path === 'string' && path.length > 0 && !existing.has(path))
+      .slice(0, remaining);
+    if (paths.length === 0) {
+      return;
+    }
+    const pending: EditPhoto[] = paths.map((localPath) => ({
+      localPath,
+      src: localPath,
+      imageKey: '',
+      status: 'uploading',
+    }));
+    this.setData({
+      photos: [...this.data.photos, ...pending],
+      errors: { ...this.data.errors, imageKeys: '' },
+      feedback: '',
+      feedbackKind: '',
+    });
+    await Promise.all(paths.map((localPath) => this.uploadPhotoAt(localPath)));
+  },
+
+  async uploadPhotoAt(localPath) {
+    try {
+      const { imageKey } = await uploadListingImage(localPath);
+      this.applyPhotoSuccess(localPath, imageKey);
+    } catch (error) {
+      this.applyPhotoFailure(localPath, formatApiError(error, '图片上传失败，请重试'));
+    }
+  },
+
+  applyPhotoSuccess(localPath, imageKey) {
+    const photos = this.data.photos.map((photo) =>
+      photo.localPath === localPath ? { ...photo, imageKey, status: 'done' as const } : photo,
+    );
+    this.setData({
+      photos,
+      form: { ...this.data.form, imageKeys: doneImageKeys(photos) },
+      errors: { ...this.data.errors, imageKeys: '' },
+    });
+  },
+
+  applyPhotoFailure(localPath, message) {
+    const photos = this.data.photos.map((photo) =>
+      photo.localPath === localPath ? { ...photo, status: 'failed' as const } : photo,
+    );
+    this.setData({
+      photos,
+      form: { ...this.data.form, imageKeys: doneImageKeys(photos) },
+      errors: { ...this.data.errors, imageKeys: message },
+    });
+  },
+
+  async onRetryPhotoTap(event) {
+    if (this.data.submitting) {
+      return;
+    }
+    const index = Number(event.currentTarget.dataset.index);
+    const target = Number.isInteger(index) ? this.data.photos[index] : undefined;
+    if (!target || target.status !== 'failed') {
+      return;
+    }
+    const photos = this.data.photos.map((photo, photoIndex) =>
+      photoIndex === index ? { ...photo, status: 'uploading' as const } : photo,
+    );
+    this.setData({
+      photos,
+      errors: { ...this.data.errors, imageKeys: '' },
+    });
+    await this.uploadPhotoAt(target.localPath);
+  },
+
+  onRemovePhoto(event) {
+    if (this.data.submitting) {
+      return;
+    }
+    const index = Number(event.currentTarget.dataset.index);
+    if (!Number.isInteger(index) || index < 0 || index >= this.data.photos.length) {
+      return;
+    }
+    const photos = this.data.photos.filter((_, photoIndex) => photoIndex !== index);
+    this.setData({
+      photos,
+      form: { ...this.data.form, imageKeys: doneImageKeys(photos) },
+      errors: { ...this.data.errors, imageKeys: '' },
+    });
+  },
+
+  onPreviewPhoto(event) {
+    const src = event.currentTarget.dataset.src;
+    if (!src || typeof wx.previewImage !== 'function') {
+      return;
+    }
+    const urls = this.data.photos
+      .filter((photo) => photo.status !== 'failed')
+      .map((photo) => photo.src)
+      .filter(Boolean);
+    if (urls.length === 0) {
+      return;
+    }
+    wx.previewImage({ current: src, urls });
+  },
+
   async onSubmitTap() {
     if (this.data.submitting) {
       return;
@@ -281,9 +425,22 @@ Page<EditData, EditMethods>({
       this.setData({ feedback: this.data.loadError || '无法编辑当前书目', feedbackKind: 'error' });
       return;
     }
-    const validation = validateListingForm(this.data.form);
+    if (this.data.photos.some((photo) => photo.status === 'uploading')) {
+      this.setData({
+        errors: { ...this.data.errors, imageKeys: '图片正在上传，请稍候再保存' },
+        feedback: '图片正在上传，请稍候再保存',
+        feedbackKind: 'error',
+      });
+      return;
+    }
+    const form: ListingFormValues = {
+      ...this.data.form,
+      imageKeys: doneImageKeys(this.data.photos),
+    };
+    const validation = validateListingForm(form);
     if (!validation.ok || !validation.input) {
       this.setData({
+        form,
         errors: validation.errors,
         feedback: '请检查标红栏目后再保存',
         feedbackKind: 'error',
@@ -294,17 +451,19 @@ Page<EditData, EditMethods>({
 
     this.setData({ submitting: true, feedback: '', feedbackKind: '', errors: {} });
     try {
-      const updated = await api.updateListing(this.data.listingId, validation.input);
+      const updated = await api.updateListing(this.data.listingId, {
+        ...validation.input,
+      });
       markBrowseDirty();
       this.setData({ loadToken: this.data.loadToken + 1 });
-      const form = listingToFormValues(updated);
+      const nextForm = listingToFormValues(updated);
       const statusLabel = getStatusLabel(updated.status);
       this.setData({
         submitting: false,
-        form,
-        counts: countListingForm(form),
-        coverPreview: coverPreviewFor(updated.title, updated.category),
-        isLowCondition: form.conditionLevel === 'FAIR_60_OR_BELOW',
+        form: nextForm,
+        photos: photosFromKeys(nextForm.imageKeys),
+        counts: countListingForm(nextForm),
+        isLowCondition: nextForm.conditionLevel === 'FAIR_60_OR_BELOW',
         status: updated.status,
         statusNotice:
           updated.status === 'DELISTED'
@@ -339,11 +498,15 @@ Page<EditData, EditMethods>({
           return;
         }
       }
+      const errors: ListingFormErrors = { ...this.data.errors };
+      if (error instanceof ApiError && error.code === 'PRICE_EXCEEDS_ORIGINAL') {
+        errors.price = '二手价不能高于原价';
+      }
+      if (error instanceof ApiError && error.code === 'LISTING_IMAGE_INVALID') {
+        errors.imageKeys = '实拍图已失效或不属于当前账号，请删除后重新上传';
+      }
       this.setData({
-        errors:
-          error instanceof ApiError && error.code === 'PRICE_EXCEEDS_ORIGINAL'
-            ? { ...this.data.errors, price: '二手价不能高于原价' }
-            : this.data.errors,
+        errors,
         feedback: formatApiError(error, '保存失败，请稍后重试'),
         feedbackKind: 'error',
       });
@@ -363,10 +526,10 @@ Page<EditData, EditMethods>({
 
   resetForm() {
     this.setData({
-      form: { ...EMPTY_LISTING_FORM },
+      form: { ...EMPTY_LISTING_FORM, imageKeys: [] },
+      photos: [],
       errors: {},
       counts: { ...EMPTY_LISTING_COUNTS },
-      coverPreview: '',
       isLowCondition: false,
     });
   },

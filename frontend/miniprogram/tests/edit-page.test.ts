@@ -8,8 +8,8 @@ interface EditData {
   loadError: string;
   form: ListingFormValues;
   errors: ListingFormErrors;
-  counts: { title: number; author: number; conditionNote: number };
-  coverPreview: string;
+  photos: { localPath: string; src: string; imageKey: string; status: string }[];
+  counts: { title: number; conditionNote: number };
   isLowCondition: boolean;
   status: string;
   statusNotice: string;
@@ -27,10 +27,23 @@ interface EditPageInstance {
   loadListing(): Promise<void>;
   onRetryTap(): Promise<void>;
   onFieldInput(event: { currentTarget: { dataset: { field?: string } }; detail: { value: string } }): void;
+  onAddPhotoTap(): Promise<void>;
+  onRemovePhoto(event: { currentTarget: { dataset: { index?: number | string } } }): void;
+  onRetryPhotoTap(event: { currentTarget: { dataset: { index?: number | string } } }): Promise<void>;
+  onPreviewPhoto(event: { currentTarget: { dataset: { src?: string } } }): void;
   onSubmitTap(): Promise<void>;
   onBackTap(): void;
   onHide(): void;
 }
+
+type UploadOptions = {
+  url: string;
+  filePath: string;
+  name: string;
+  header: Record<string, string>;
+  success(response: { statusCode: number; data: string }): void;
+  fail(error?: unknown): void;
+};
 
 type RequestOptions = {
   url: string;
@@ -52,7 +65,6 @@ const ownListing: Listing = {
   id: 'listing-edit-1',
   category: 'TEXTBOOK',
   title: '高等数学（第七版）上册',
-  author: '同济大学数学系',
   originalPriceCents: 6800,
   priceCents: 2800,
   conditionLevel: 'LIKE_NEW_90',
@@ -62,6 +74,9 @@ const ownListing: Listing = {
   createdAt: '2026-12-22T06:00:00.000Z',
   updatedAt: '2026-12-22T06:00:00.000Z',
   coverPlaceholder: 'cover_textbook',
+  coverSource: 'SELLER',
+  coverImageKey: '/uploads/listings/buyer-1/photo-1.jpg',
+  imageKeys: ['/uploads/listings/buyer-1/photo-1.jpg'],
   seller: {
     id: buyer.id,
     nickname: buyer.nickname,
@@ -77,12 +92,22 @@ let requests: RequestOptions[];
 let reply: (request: RequestOptions) => void;
 let backCount: number;
 let navigation: string[];
+let uploadRequests: UploadOptions[];
+let uploadReply: (options: UploadOptions) => void;
+let chooseQueue: string[][];
 
 function createPage(): EditPageInstance {
   const page = Object.create(definition) as EditPageInstance;
+  const form = { ...definition.data.form, imageKeys: [...definition.data.form.imageKeys] };
   page.data = {
     ...definition.data,
-    form: { ...definition.data.form },
+    form,
+    photos: form.imageKeys.map((key) => ({
+      localPath: key,
+      src: `http://127.0.0.1:3000${key}`,
+      imageKey: key,
+      status: 'done',
+    })),
     errors: {},
     counts: { ...definition.data.counts },
   };
@@ -106,6 +131,14 @@ beforeEach(async () => {
   storage.set('shuxiang.session.token', 'buyer-token');
   requests = [];
   navigation = [];
+  uploadRequests = [];
+  chooseQueue = [];
+  uploadReply = (options) => {
+    options.success({
+      statusCode: 201,
+      data: JSON.stringify({ data: { imageKey: '/uploads/listings/buyer-1/new-photo.jpg' } }),
+    });
+  };
   backCount = 0;
   reply = () => {
     throw new Error('Unexpected request');
@@ -122,6 +155,15 @@ beforeEach(async () => {
       requests.push(options);
       reply(options);
     },
+    uploadFile: (options: UploadOptions) => {
+      uploadRequests.push(options);
+      uploadReply(options);
+    },
+    chooseMedia: (options: { success(result: { tempFiles: { tempFilePath: string }[] }): void }) => {
+      const paths = chooseQueue.shift() ?? [];
+      options.success({ tempFiles: paths.map((tempFilePath) => ({ tempFilePath })) });
+    },
+    previewImage: vi.fn(),
     reLaunch: ({ url }: { url: string }) => navigation.push(`reLaunch:${url}`),
     redirectTo: ({ url }: { url: string }) => navigation.push(`redirect:${url}`),
     navigateTo: ({ url }: { url: string }) => navigation.push(`navigate:${url}`),
@@ -166,13 +208,14 @@ describe('edit listing page', () => {
       loadError: '',
       readOnly: false,
       status: 'ON_SALE',
-      coverPreview: '/assets/covers/real_gaoshu.jpg',
     });
+    expect(page.data.photos).toHaveLength(1);
     expect(page.data.form).toMatchObject({
       title: ownListing.title,
       originalPrice: '68.00',
       price: '28.00',
       conditionLevel: 'LIKE_NEW_90',
+      imageKeys: ['/uploads/listings/buyer-1/photo-1.jpg'],
     });
     expect(page.data.statusNotice).toContain('仍保持在售');
 
@@ -345,5 +388,64 @@ describe('edit listing page', () => {
     });
     await firstLoad;
     expect(page.data.form).toMatchObject({ title: '较新的服务端版本', price: '25.00' });
+  });
+
+  it('blocks saving when all real photos are removed', async () => {
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      request.success({ statusCode: 200, data: { data: ownListing } });
+    };
+    const page = createPage();
+    page.onLoad({ id: ownListing.id });
+    await page.onShow();
+    page.onRemovePhoto({ currentTarget: { dataset: { index: 0 } } });
+    await page.onSubmitTap();
+
+    expect(requests.filter((item) => item.method === 'PUT')).toHaveLength(0);
+    expect(page.data.errors.imageKeys).toContain('至少上传 1 张');
+    expect(page.data.feedbackKind).toBe('error');
+  });
+
+  it('uploads a newly added photo and sends the updated imageKeys on save', async () => {
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      if (request.method === 'PUT') {
+        expect(request.data).toMatchObject({
+          imageKeys: [
+            '/uploads/listings/buyer-1/photo-1.jpg',
+            '/uploads/listings/buyer-1/new-photo.jpg',
+          ],
+        });
+        request.success({
+          statusCode: 200,
+          data: {
+            data: {
+              ...ownListing,
+              imageKeys: [
+                '/uploads/listings/buyer-1/photo-1.jpg',
+                '/uploads/listings/buyer-1/new-photo.jpg',
+              ],
+            },
+          },
+        });
+      } else {
+        request.success({ statusCode: 200, data: { data: ownListing } });
+      }
+    };
+    const page = createPage();
+    page.onLoad({ id: ownListing.id });
+    await page.onShow();
+
+    chooseQueue.push(['/tmp/new-photo.jpg']);
+    await page.onAddPhotoTap();
+    expect(uploadRequests).toHaveLength(1);
+    expect(page.data.photos.map((photo) => photo.imageKey)).toEqual([
+      '/uploads/listings/buyer-1/photo-1.jpg',
+      '/uploads/listings/buyer-1/new-photo.jpg',
+    ]);
+
+    await page.onSubmitTap();
+    expect(requests.filter((item) => item.method === 'PUT')).toHaveLength(1);
+    expect(backCount).toBe(1);
   });
 });

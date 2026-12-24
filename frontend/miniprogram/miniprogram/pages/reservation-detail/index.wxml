@@ -35,7 +35,6 @@
         <image class="rd-cover" src="{{item.listingCover}}" mode="aspectFill" />
         <view class="rd-listing-main">
           <view class="rd-book-title">{{item.listingTitle}}</view>
-          <view class="rd-book-author">{{item.listingAuthor}}</view>
           <view class="rd-book-meta">
             <text class="rd-price">{{item.listingPriceText}}</text>
             <text class="rd-book-status">{{item.listingStatusLabel}}</text>

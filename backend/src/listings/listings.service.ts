@@ -27,6 +27,7 @@ import { CreateListingDto } from './dto/create-listing.dto';
 import { ListListingsDto, MyListingsQueryDto } from './dto/list-listings.dto';
 import { SearchListingsDto } from './dto/search-listings.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
+import { ListingImagesService } from './listing-images.service';
 import { coverPlaceholderFor } from './listing-cover';
 import { escapeLikePattern, normalizeTitleForSearch } from './title-search';
 
@@ -43,7 +44,6 @@ export interface ListingView {
   id: string;
   category: ListingCategory;
   title: string;
-  author: string;
   originalPriceCents: number;
   priceCents: number;
   conditionLevel: BookCondition;
@@ -54,8 +54,9 @@ export interface ListingView {
   updatedAt: string;
   coverPlaceholder: string;
   coverSource: ListingCoverSource;
-  /** Reserved for the future seller-photo flow; empty in the platform-cover-only phase. */
   coverImageKey: string | null;
+  /** 卖家实拍图 key 列表（1–4 张，第一张为封面）。 */
+  imageKeys: string[];
   seller: {
     id: string;
     nickname: string;
@@ -65,12 +66,23 @@ export interface ListingView {
   };
 }
 
+function imageKeysOf(listing: {
+  imageKeys: Prisma.JsonValue;
+  coverImageKey: string | null;
+}): string[] {
+  const raw = Array.isArray(listing.imageKeys) ? listing.imageKeys : [];
+  const keys = raw.filter((key): key is string => typeof key === 'string' && key.length > 0);
+  if (keys.length > 0) {
+    return keys;
+  }
+  return listing.coverImageKey ? [listing.coverImageKey] : [];
+}
+
 function toView(listing: ListingWithSeller, completedDeals = 0): ListingView {
   return {
     id: listing.id,
     category: listing.category,
     title: listing.title,
-    author: listing.author,
     originalPriceCents: listing.originalPriceCents,
     priceCents: listing.priceCents,
     conditionLevel: listing.conditionLevel,
@@ -82,6 +94,7 @@ function toView(listing: ListingWithSeller, completedDeals = 0): ListingView {
     coverPlaceholder: coverPlaceholderFor(listing.category),
     coverSource: listing.coverSource,
     coverImageKey: listing.coverImageKey,
+    imageKeys: imageKeysOf(listing),
     seller: {
       id: listing.seller.id,
       nickname: listing.seller.nickname,
@@ -98,6 +111,7 @@ export class ListingsService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     @Inject(CONTENT_SECURITY_PROVIDER) private readonly contentSecurity: ContentSecurityProvider,
+    private readonly listingImages: ListingImagesService,
   ) {}
 
   private assertPrice(originalPriceCents: number, priceCents: number): void {
@@ -279,9 +293,9 @@ export class ListingsService {
       });
     }
     this.assertPrice(dto.originalPriceCents, dto.priceCents);
+    this.listingImages.assertOwnedImageKeys(actor.id, dto.imageKeys);
     await Promise.all([
       this.contentSecurity.checkText({ scene: 'listing_title', openid: actor.openid, text: dto.title }),
-      this.contentSecurity.checkText({ scene: 'listing_author', openid: actor.openid, text: dto.author }),
       this.contentSecurity.checkText({ scene: 'listing_note', openid: actor.openid, text: dto.conditionNote }),
     ]);
     const requestHash = createHash('sha256')
@@ -289,11 +303,11 @@ export class ListingsService {
         JSON.stringify({
           category: dto.category,
           title: dto.title,
-          author: dto.author,
           originalPriceCents: dto.originalPriceCents,
           priceCents: dto.priceCents,
           conditionLevel: dto.conditionLevel,
           conditionNote: dto.conditionNote,
+          imageKeys: dto.imageKeys,
         }),
         'utf8',
       )
@@ -331,11 +345,13 @@ export class ListingsService {
           category: dto.category,
           title: dto.title,
           titleSearch: normalizeTitleForSearch(dto.title),
-          author: dto.author,
           originalPriceCents: dto.originalPriceCents,
           priceCents: dto.priceCents,
           conditionLevel: dto.conditionLevel,
           conditionNote: dto.conditionNote,
+          coverSource: 'SELLER',
+          coverImageKey: dto.imageKeys[0],
+          imageKeys: dto.imageKeys,
           status: 'ON_SALE',
         },
         include: { seller: { select: SELLER_SELECT } },
@@ -368,12 +384,12 @@ export class ListingsService {
     const nextOriginal = dto.originalPriceCents ?? existing.originalPriceCents;
     const nextPrice = dto.priceCents ?? existing.priceCents;
     this.assertPrice(nextOriginal, nextPrice);
+    if (dto.imageKeys !== undefined) {
+      this.listingImages.assertOwnedImageKeys(actor.id, dto.imageKeys);
+    }
     await Promise.all([
       dto.title !== undefined
         ? this.contentSecurity.checkText({ scene: 'listing_title', openid: actor.openid, text: dto.title })
-        : Promise.resolve(),
-      dto.author !== undefined
-        ? this.contentSecurity.checkText({ scene: 'listing_author', openid: actor.openid, text: dto.author })
         : Promise.resolve(),
       dto.conditionNote !== undefined
         ? this.contentSecurity.checkText({ scene: 'listing_note', openid: actor.openid, text: dto.conditionNote })
@@ -400,7 +416,13 @@ export class ListingsService {
           ...(dto.title !== undefined
             ? { title: dto.title, titleSearch: normalizeTitleForSearch(dto.title) }
             : {}),
-          ...(dto.author !== undefined ? { author: dto.author } : {}),
+          ...(dto.imageKeys !== undefined
+            ? {
+                imageKeys: dto.imageKeys,
+                coverSource: 'SELLER' as const,
+                coverImageKey: dto.imageKeys[0],
+              }
+            : {}),
           ...(dto.originalPriceCents !== undefined ? { originalPriceCents: dto.originalPriceCents } : {}),
           ...(dto.priceCents !== undefined ? { priceCents: dto.priceCents } : {}),
           ...(dto.conditionLevel !== undefined ? { conditionLevel: dto.conditionLevel } : {}),
@@ -429,7 +451,6 @@ export class ListingsService {
     }
     await Promise.all([
       this.contentSecurity.checkText({ scene: 'listing_title', openid: actor.openid, text: existing.title }),
-      this.contentSecurity.checkText({ scene: 'listing_author', openid: actor.openid, text: existing.author }),
       this.contentSecurity.checkText({ scene: 'listing_note', openid: actor.openid, text: existing.conditionNote }),
     ]);
     return this.transition(id, actor.id, 'DELISTED', 'ON_SALE');

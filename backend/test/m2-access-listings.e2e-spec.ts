@@ -342,15 +342,28 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
 
   describe('listing authoring and public catalog', () => {
     const validNote = '封面有轻微使用痕迹，前两章有少量铅笔标注，无缺页。';
-    const basePayload = {
+    let sellerImageKey = '';
+    const basePayload: Record<string, unknown> = {
       category: 'TEXTBOOK',
       title: '高等数学（第七版）上册',
-      author: '同济大学数学系',
       originalPriceCents: 6800,
       priceCents: 2800,
       conditionLevel: 'LIKE_NEW_90',
       conditionNote: validNote,
     };
+
+    beforeAll(async () => {
+      const uploaded = await request(app.getHttpServer())
+        .post('/api/v1/listings/images')
+        .set('Authorization', `Bearer ${sellerToken}`)
+        .attach('file', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]), {
+          filename: 'book.jpg',
+          contentType: 'image/jpeg',
+        })
+        .expect(201);
+      sellerImageKey = uploaded.body.data.imageKey as string;
+      basePayload.imageKeys = [sellerImageKey];
+    });
 
     async function createListing(payload: Record<string, unknown>): Promise<Record<string, any>> {
       const response = await request(app.getHttpServer())
@@ -409,7 +422,6 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       const payload = {
         ...basePayload,
         title: '离散数学（第二版）',
-        author: '屈婉玲',
         originalPriceCents: 5200,
         priceCents: 2400,
         conditionLevel: 'LIKE_NEW_80',
@@ -445,7 +457,6 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       const linear = await createListing({
         ...basePayload,
         title: '线性代数（第六版）',
-        author: '同济大学数学系',
         originalPriceCents: 4200,
         priceCents: 1800,
         conditionLevel: 'GOOD_70',
@@ -454,7 +465,6 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       const probability = await createListing({
         ...basePayload,
         title: '概率论与数理统计（第五版）',
-        author: '盛骤',
         originalPriceCents: 4900,
         priceCents: 2100,
         conditionLevel: 'GOOD_70',
@@ -464,7 +474,6 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
         ...basePayload,
         category: 'REFERENCE',
         title: '牛津高阶英汉双解词典（第10版）',
-        author: 'A. S. Hornby',
         originalPriceCents: 16900,
         priceCents: 8800,
         conditionLevel: 'LIKE_NEW_80',
@@ -474,7 +483,6 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
         ...basePayload,
         category: 'EXAM_PREP',
         title: '考研英语历年真题解析',
-        author: '张剑',
         originalPriceCents: 8900,
         priceCents: 4200,
         conditionLevel: 'LIKE_NEW_80',
@@ -518,7 +526,6 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       expect(detail.body.data).toMatchObject({
         id: dictionary.id,
         category: 'REFERENCE',
-        author: 'A. S. Hornby',
         coverPlaceholder: 'cover_reference',
       });
     });
@@ -604,7 +611,6 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       const created = await createListing({
         ...basePayload,
         title: '面向对象程序设计（第三版）',
-        author: '谭浩强',
         originalPriceCents: 5900,
         priceCents: 2600,
         conditionLevel: 'LIKE_NEW_80',
@@ -645,7 +651,6 @@ describe('M2 access, verification, admin and listings (e2e)', () => {
       expect(updated.body.data).toMatchObject({
         id: created.id,
         title: '面向对象程序设计（第三版）（含笔记）',
-        author: '谭浩强',
         originalPriceCents: 5900,
         priceCents: 2300,
         status: 'ON_SALE',

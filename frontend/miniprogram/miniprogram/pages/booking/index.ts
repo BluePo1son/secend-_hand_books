@@ -40,7 +40,6 @@ import {
 interface BookingData {
   listingId: string;
   listingTitle: string;
-  listingAuthor: string;
   listingPriceText: string;
   listingStatusLabel: string;
   listingAvailable: boolean;
@@ -113,7 +112,6 @@ Page<BookingData, BookingMethods>({
   data: {
     listingId: '',
     listingTitle: '',
-    listingAuthor: '',
     listingPriceText: '',
     listingStatusLabel: '',
     listingAvailable: false,
@@ -325,7 +323,6 @@ Page<BookingData, BookingMethods>({
       }
       this.setData({
         listingTitle: listing.title,
-        listingAuthor: listing.author,
         listingPriceText: formatPrice(listing.priceCents),
         listingStatusLabel: getStatusLabel(listing.status),
         listingAvailable,

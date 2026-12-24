@@ -19,22 +19,40 @@
     </view>
 
     <view class="detail-hero">
+      <swiper
+        wx:if="{{listing.images.length > 0}}"
+        class="detail-gallery"
+        indicator-dots="{{listing.images.length > 1}}"
+        indicator-color="rgba(27, 41, 36, 0.18)"
+        indicator-active-color="#1C4A3E"
+        circular="{{listing.images.length > 1}}"
+      >
+        <swiper-item wx:for="{{listing.images}}" wx:key="*this">
+          <image
+            class="detail-photo"
+            src="{{item}}"
+            mode="aspectFill"
+            data-src="{{item}}"
+            bindtap="onPreviewImage"
+          />
+        </swiper-item>
+      </swiper>
       <book-cover
+        wx:else
         title="{{listing.title}}"
-        author="{{listing.author}}"
         category="{{listing.category}}"
         category-label="{{listing.categoryLabel}}"
         size="detail"
       />
       <view class="cover-caption">
-        {{listing.coverSource === 'SELLER' ? '卖家实拍' : '平台示意图 · 非实物照片'}}
+        <text wx:if="{{listing.images.length > 0}}">卖家实拍 · {{listing.images.length}} 张</text>
+        <text wx:else>平台示意图 · 非实物照片</text>
       </view>
     </view>
 
     <view class="detail-section title-section">
       <view class="detail-title serif">{{listing.title}}</view>
       <view class="meta-line">
-        <text class="meta-author">{{listing.author}}</text>
         <text class="tag">{{listing.categoryLabel}}</text>
         <text class="tag" wx:if="{{listing.status !== 'ON_SALE'}}">{{listing.statusLabel}}</text>
       </view>

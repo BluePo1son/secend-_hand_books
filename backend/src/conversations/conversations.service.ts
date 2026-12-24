@@ -12,6 +12,7 @@ import {
   ConversationEntry,
   ConversationEntryKind,
   ListingCategory,
+  ListingCoverSource,
   ListingStatus,
   Prisma,
 } from '@prisma/client';
@@ -51,6 +52,8 @@ interface ConversationRow {
   listingPriceCents: number;
   listingStatus: ListingStatus;
   listingCategory: ListingCategory;
+  listingCoverSource: ListingCoverSource;
+  listingCoverImageKey: string | null;
   counterpartId: string;
   counterpartNickname: string;
   counterpartAvatarKey: string;
@@ -75,6 +78,8 @@ export interface ConversationView {
     status: ListingStatus;
     category: ListingCategory;
     coverPlaceholder: string;
+    coverSource: ListingCoverSource;
+    coverImageKey: string | null;
   };
   counterpart: {
     id: string;
@@ -271,6 +276,8 @@ export class ConversationsService {
         status: row.listingStatus,
         category: row.listingCategory,
         coverPlaceholder: coverPlaceholderFor(row.listingCategory),
+        coverSource: row.listingCoverSource,
+        coverImageKey: row.listingCoverImageKey,
       },
       counterpart: {
         id: row.counterpartId,
@@ -291,6 +298,7 @@ export class ConversationsService {
              COALESCE(u.unread_count, 0)::int AS "unreadCount",
              l.title AS "listingTitle", l.author AS "listingAuthor", l.price_cents AS "listingPriceCents",
              l.status AS "listingStatus", l.category AS "listingCategory",
+             l.cover_source AS "listingCoverSource", l.cover_image_key AS "listingCoverImageKey",
              other.id AS "counterpartId", other.nickname AS "counterpartNickname",
              other.avatar_key AS "counterpartAvatarKey"
       FROM conversation_participants p
@@ -418,6 +426,7 @@ export class ConversationsService {
              page.unread_count AS "unreadCount",
              l.title AS "listingTitle", l.author AS "listingAuthor", l.price_cents AS "listingPriceCents",
              l.status AS "listingStatus", l.category AS "listingCategory",
+             l.cover_source AS "listingCoverSource", l.cover_image_key AS "listingCoverImageKey",
              other.id AS "counterpartId", other.nickname AS "counterpartNickname",
              other.avatar_key AS "counterpartAvatarKey"
       FROM page

@@ -60,11 +60,11 @@ function fingerprintPayload(payload: ListingInput): string {
   return JSON.stringify([
     payload.category,
     payload.title,
-    payload.author,
     payload.originalPriceCents,
     payload.priceCents,
     payload.conditionLevel,
     payload.conditionNote,
+    payload.imageKeys,
   ]);
 }
 
@@ -83,14 +83,16 @@ function isListingInput(value: unknown): value is ListingInput {
     typeof payload.category === 'string' &&
     (LISTING_CATEGORIES as readonly string[]).includes(payload.category) &&
     typeof payload.title === 'string' &&
-    typeof payload.author === 'string' &&
     typeof payload.originalPriceCents === 'number' &&
     Number.isInteger(payload.originalPriceCents) &&
     typeof payload.priceCents === 'number' &&
     Number.isInteger(payload.priceCents) &&
     typeof payload.conditionLevel === 'string' &&
     (BOOK_CONDITIONS as readonly string[]).includes(payload.conditionLevel) &&
-    typeof payload.conditionNote === 'string'
+    typeof payload.conditionNote === 'string' &&
+    Array.isArray(payload.imageKeys) &&
+    payload.imageKeys.length >= 1 &&
+    payload.imageKeys.every((key) => typeof key === 'string' && key.length > 0)
   );
 }
 

@@ -14,6 +14,8 @@ export interface Env {
   TRUST_PROXY_HOPS: number;
   APP_TIMEZONE: string;
   ROSTER_HASH_SECRET: string;
+  /** 卖家实拍图本地存储根目录；对外通过 /uploads/... 静态访问。 */
+  UPLOAD_DIR: string;
 }
 
 function requiredString(raw: Record<string, unknown>, key: string): string {
@@ -101,6 +103,10 @@ export function parseEnv(raw: Record<string, unknown>): Env {
   const defaultRosterSecret = 'shuxiang-dev-roster-secret-change-me';
   const rawRosterSecret = typeof raw.ROSTER_HASH_SECRET === 'string' ? raw.ROSTER_HASH_SECRET.trim() : '';
   const ROSTER_HASH_SECRET = rawRosterSecret || defaultRosterSecret;
+  const UPLOAD_DIR =
+    typeof raw.UPLOAD_DIR === 'string' && raw.UPLOAD_DIR.trim().length > 0
+      ? raw.UPLOAD_DIR.trim()
+      : 'uploads';
 
   return {
     NODE_ENV,
@@ -115,5 +121,6 @@ export function parseEnv(raw: Record<string, unknown>): Env {
     TRUST_PROXY_HOPS,
     APP_TIMEZONE: parseTimezone(raw),
     ROSTER_HASH_SECRET,
+    UPLOAD_DIR,
   };
 }

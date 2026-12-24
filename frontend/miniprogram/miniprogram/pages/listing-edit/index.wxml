@@ -17,15 +17,6 @@
     </view>
     <view class="status-note">{{statusNotice}}</view>
 
-    <view class="publish-card cover-preview-card">
-      <image class="publish-cover-preview" src="{{coverPreview}}" mode="aspectFill" />
-      <view>
-        <view class="preview-title">当前书封预览</view>
-        <view class="preview-desc">平台参考书封不是实物照片；本期不支持更换或上传实拍图。</view>
-        <view class="future-tag">真实图片上传 · 后续开放</view>
-      </view>
-    </view>
-
     <view class="publish-card" id="field-category">
       <view class="field-label"><text class="required">*</text> 书籍分类</view>
       <view class="chip-grid">
@@ -47,11 +38,50 @@
       <view class="field-error" wx:if="{{errors.title}}">{{errors.title}}</view>
     </view>
 
-    <view class="publish-card" id="field-author">
-      <view class="field-label"><text class="required">*</text> 作者</view>
-      <input class="text-input field-input" value="{{form.author}}" maxlength="30" placeholder="请填写作者" data-field="author" bindinput="onFieldInput" />
-      <view class="field-meta"><text class="field-help">最多 30 个字。</text><text>{{counts.author}} / 30</text></view>
-      <view class="field-error" wx:if="{{errors.author}}">{{errors.author}}</view>
+    <view class="publish-card" id="field-imageKeys">
+      <view class="field-label"><text class="required">*</text> 书籍实拍图</view>
+      <view class="field-help">至少 1 张、最多 4 张，第一张作为封面；请拍摄书本实物（封面、书脊与瑕疵处），不要使用网图。</view>
+      <view class="photo-grid">
+        <view class="photo-item" wx:for="{{photos}}" wx:key="localPath">
+          <image
+            class="photo-thumb"
+            src="{{item.src}}"
+            mode="aspectFill"
+            data-src="{{item.src}}"
+            bindtap="onPreviewPhoto"
+          />
+          <view class="photo-cover-tag" wx:if="{{index === 0 && item.status === 'done'}}">封面</view>
+          <view class="photo-mask" wx:if="{{item.status === 'uploading'}}">
+            <text class="photo-mask-text">上传中…</text>
+          </view>
+          <view
+            class="photo-mask photo-mask-failed"
+            wx:elif="{{item.status === 'failed'}}"
+            data-index="{{index}}"
+            bindtap="onRetryPhotoTap"
+          >
+            <text class="photo-mask-text">上传失败</text>
+            <text class="photo-mask-retry">点击重试</text>
+          </view>
+          <view
+            class="photo-remove"
+            wx:if="{{item.status !== 'uploading'}}"
+            data-index="{{index}}"
+            catchtap="onRemovePhoto"
+          >×</view>
+        </view>
+        <view
+          class="photo-add"
+          wx:if="{{photos.length < 4 && !submitting}}"
+          bindtap="onAddPhotoTap"
+          hover-class="photo-add-hover"
+        >
+          <view class="photo-add-icon">+</view>
+          <view class="photo-add-text">添加实拍图</view>
+          <view class="photo-add-count">{{photos.length}} / 4</view>
+        </view>
+      </view>
+      <view class="field-error" wx:if="{{errors.imageKeys}}">{{errors.imageKeys}}</view>
     </view>
 
     <view class="price-fields">

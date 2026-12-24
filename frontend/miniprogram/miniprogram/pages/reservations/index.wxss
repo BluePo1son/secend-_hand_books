@@ -264,11 +264,6 @@
   white-space: nowrap;
 }
 
-.reservation-book-author {
-  margin-top: 4rpx;
-  color: #788980;
-  font-size: 22rpx;
-}
 
 .reservation-book-meta {
   display: flex;

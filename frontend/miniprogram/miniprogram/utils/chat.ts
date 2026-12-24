@@ -5,6 +5,7 @@ import type {
   ReservationCardSnapshot,
 } from '../services/api';
 import { resolveBookCover } from './book-cover';
+import { resolveListingCoverWithFallback } from './listing-image';
 import {
   formatBeijingTime,
   formatPrice,
@@ -145,7 +146,10 @@ export function toConversationItemView(
     counterpartName: conversation.counterpart.nickname,
     counterpartAvatar: getAvatarAsset(conversation.counterpart.avatarKey),
     listingTitle: conversation.listing.title,
-    listingCover: resolveBookCover(conversation.listing.title, conversation.listing.category),
+    listingCover: resolveListingCoverWithFallback(
+      conversation.listing,
+      resolveBookCover(conversation.listing.title, conversation.listing.category),
+    ),
     listingPriceText: formatPrice(conversation.listing.priceCents),
     listingStatus: conversation.listing.status,
     listingStatusLabel: getStatusLabel(conversation.listing.status),
@@ -167,7 +171,10 @@ export function toConversationHeaderView(conversation: ConversationView): Conver
     counterpartName: conversation.counterpart.nickname,
     counterpartAvatar: getAvatarAsset(conversation.counterpart.avatarKey),
     listingTitle: conversation.listing.title,
-    listingCover: resolveBookCover(conversation.listing.title, conversation.listing.category),
+    listingCover: resolveListingCoverWithFallback(
+      conversation.listing,
+      resolveBookCover(conversation.listing.title, conversation.listing.category),
+    ),
     listingPriceText: formatPrice(conversation.listing.priceCents),
     listingStatus: conversation.listing.status,
     listingStatusLabel: getStatusLabel(conversation.listing.status),

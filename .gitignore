@@ -37,3 +37,6 @@ project.private.config.json
 
 # Workspace local agent data
 .workbuddy/
+
+# Seller-uploaded listing photos (runtime files, never commit)
+uploads/

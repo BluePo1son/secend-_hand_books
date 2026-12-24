@@ -71,7 +71,6 @@
           <image class="reservation-cover" src="{{item.listingCover}}" mode="aspectFill" />
           <view class="reservation-listing-main">
             <view class="reservation-book-title">{{item.listingTitle}}</view>
-            <view class="reservation-book-author">{{item.listingAuthor}}</view>
             <view class="reservation-book-meta">
               <text class="reservation-price">{{item.listingPriceText}}</text>
               <text class="reservation-book-status">{{item.listingStatusLabel}}</text>

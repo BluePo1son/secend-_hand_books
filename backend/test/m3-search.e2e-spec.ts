@@ -14,8 +14,21 @@ describe('M3 title search (e2e)', () => {
   const plainOpenid = `fake:jest-m3-search-plain-${suffix}`;
   let sellerToken = '';
   let sellerId = '';
+  let sellerImageKey = '';
   let plainToken = '';
   const listingIds: string[] = [];
+
+  async function uploadSellerImage(token: string): Promise<string> {
+    const response = await request(app.getHttpServer())
+      .post('/api/v1/listings/images')
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]), {
+        filename: 'book.jpg',
+        contentType: 'image/jpeg',
+      })
+      .expect(201);
+    return response.body.data.imageKey as string;
+  }
 
   async function createVerifiedStudent(openid: string): Promise<{ token: string; id: string }> {
     const login = await request(app.getHttpServer())
@@ -30,14 +43,17 @@ describe('M3 title search (e2e)', () => {
     return { token: login.body.data.token, id };
   }
 
-  async function publish(title: string, author = '测试作者', status: 'ON_SALE' | 'SOLD' | 'DELISTED' = 'ON_SALE', at?: Date) {
+  async function publish(
+    title: string,
+    status: 'ON_SALE' | 'SOLD' | 'DELISTED' = 'ON_SALE',
+    at?: Date,
+  ) {
     const listing = await prisma.listing.create({
       data: {
         sellerId,
         category: 'TEXTBOOK',
         title,
         titleSearch: title.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en'),
-        author,
         originalPriceCents: 6900,
         priceCents: 3000,
         conditionLevel: 'LIKE_NEW_90',
@@ -59,6 +75,7 @@ describe('M3 title search (e2e)', () => {
     const seller = await createVerifiedStudent(sellerOpenid);
     sellerToken = seller.token;
     sellerId = seller.id;
+    sellerImageKey = await uploadSellerImage(sellerToken);
     plainToken = (await createVerifiedStudent(plainOpenid)).token;
   });
 
@@ -79,17 +96,17 @@ describe('M3 title search (e2e)', () => {
       .send({
         category: 'TEXTBOOK',
         title: 'Ｌｉｎｅａｒ   Algebra 100% 入门',
-        author: 'AuthorOnlyNeedle',
         originalPriceCents: 8800,
         priceCents: 4200,
         conditionLevel: 'LIKE_NEW_90',
         conditionNote: '仅用于搜索测试的书况说明 uniqueNoteNeedle。',
+        imageKeys: [sellerImageKey],
       })
       .expect(201);
     listingIds.push(created.body.data.id);
     const dot = await publish('C++_程序设计');
-    const sold = await publish('仅已售出的独特关键词', '作者', 'SOLD');
-    const delisted = await publish('仅已下架的独特关键词', '作者', 'DELISTED');
+    const sold = await publish('仅已售出的独特关键词', 'SOLD');
+    const delisted = await publish('仅已下架的独特关键词', 'DELISTED');
 
     const normalizedMatch = await request(app.getHttpServer())
       .get('/api/v1/search')
@@ -112,13 +129,6 @@ describe('M3 title search (e2e)', () => {
       coverPlaceholder: 'cover_textbook',
     });
     expect(fullwidthQuery.body.data.items[0]).not.toHaveProperty('titleSearch');
-
-    const authorSearch = await request(app.getHttpServer())
-      .get('/api/v1/search')
-      .query({ q: 'AuthorOnlyNeedle' })
-      .set('Authorization', `Bearer ${sellerToken}`)
-      .expect(200);
-    expect(authorSearch.body.data).toEqual({ items: [], nextCursor: null });
 
     const noteSearch = await request(app.getHttpServer())
       .get('/api/v1/search')
@@ -168,10 +178,10 @@ describe('M3 title search (e2e)', () => {
 
   it('paginates matches by firstPublishedAt DESC and id DESC without duplicates', async () => {
     const base = Date.parse('2026-12-23T00:00:00.000Z');
-    const pageA = await publish('分页书名检索 常用词 A', '作者', 'ON_SALE', new Date(base - 1000));
-    const pageB = await publish('分页书名检索 常用词 B', '作者', 'ON_SALE', new Date(base - 3000));
-    const pageC = await publish('分页书名检索 常用词 C', '作者', 'ON_SALE', new Date(base - 2000));
-    await publish('分页书名检索 已下架', '作者', 'DELISTED', new Date(base - 500));
+    const pageA = await publish('分页书名检索 常用词 A', 'ON_SALE', new Date(base - 1000));
+    const pageB = await publish('分页书名检索 常用词 B', 'ON_SALE', new Date(base - 3000));
+    const pageC = await publish('分页书名检索 常用词 C', 'ON_SALE', new Date(base - 2000));
+    await publish('分页书名检索 已下架', 'DELISTED', new Date(base - 500));
 
     const first = await request(app.getHttpServer())
       .get('/api/v1/search')

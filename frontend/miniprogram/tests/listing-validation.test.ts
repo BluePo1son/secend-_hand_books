@@ -9,11 +9,11 @@ import {
 const valid: ListingFormValues = {
   category: 'TEXTBOOK',
   title: '  高等数学（第七版）上册  ',
-  author: '  同济大学数学系 ',
   originalPrice: '68.00',
   price: '28.5',
   conditionLevel: 'LIKE_NEW_90',
   conditionNote: '  仅前两章有少量铅笔标注，无缺页，封面九成新。  ',
+  imageKeys: ['/uploads/listings/seller-1/photo-1.jpg'],
 };
 
 describe('listing form validation', () => {
@@ -24,11 +24,11 @@ describe('listing form validation', () => {
     expect(result.input).toEqual({
       category: 'TEXTBOOK',
       title: '高等数学（第七版）上册',
-      author: '同济大学数学系',
       originalPriceCents: 6800,
       priceCents: 2850,
       conditionLevel: 'LIKE_NEW_90',
       conditionNote: '仅前两章有少量铅笔标注，无缺页，封面九成新。',
+      imageKeys: ['/uploads/listings/seller-1/photo-1.jpg'],
     });
   });
 
@@ -36,23 +36,44 @@ describe('listing form validation', () => {
     const result = validateListingForm({
       category: '',
       title: '',
-      author: '',
       originalPrice: '',
       price: '',
       conditionLevel: '',
       conditionNote: '',
+      imageKeys: [],
     });
     expect(result.ok).toBe(false);
     expect(Object.keys(result.errors).sort()).toEqual(
-      ['author', 'category', 'conditionLevel', 'conditionNote', 'originalPrice', 'price', 'title'].sort(),
+      [
+        'category',
+        'conditionLevel',
+        'conditionNote',
+        'imageKeys',
+        'originalPrice',
+        'price',
+        'title',
+      ].sort(),
     );
     expect(result.input).toBeNull();
+  });
+
+  it('requires 1–4 real photos and ignores blank keys', () => {
+    expect(validateListingForm({ ...valid, imageKeys: [] }).errors.imageKeys).toContain('至少上传 1 张');
+    expect(validateListingForm({ ...valid, imageKeys: ['', '  '] }).errors.imageKeys).toBeTruthy();
+    expect(
+      validateListingForm({
+        ...valid,
+        imageKeys: ['a', 'b', 'c', 'd', 'e'],
+      }).errors.imageKeys,
+    ).toContain('最多上传 4 张');
+    expect(
+      validateListingForm({ ...valid, imageKeys: ['', '/uploads/listings/seller-1/a.jpg'] }).ok,
+    ).toBe(true);
   });
 
   it('rejects whitespace-only and overlong text', () => {
     expect(validateListingForm({ ...valid, title: '   ' }).errors.title).toBeTruthy();
     expect(validateListingForm({ ...valid, title: '书'.repeat(41) }).errors.title).toBeTruthy();
-    expect(validateListingForm({ ...valid, author: '作'.repeat(31) }).errors.author).toBeTruthy();
     expect(validateListingForm({ ...valid, conditionNote: '  短说明   ' }).errors.conditionNote).toBeTruthy();
     expect(
       validateListingForm({ ...valid, conditionNote: '书'.repeat(301) }).errors.conditionNote,
