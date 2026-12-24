@@ -1,14 +1,50 @@
 <view class="messages-page">
-  <view class="messages-summary">
-    <text class="messages-tagline">围绕每本旧书的留言，都在这里继续。</text>
-    <view class="unread-pill" wx:if="{{totalUnread > 0}}">
-      <view class="unread-pill-dot"></view>
-      <text>{{totalUnread}} 条未读</text>
+  <view class="messages-board">
+    <view class="board-motif">
+      <view class="board-ring board-ring-outer"></view>
+      <view class="board-ring board-ring-inner"></view>
     </view>
+    <view class="board-top">
+      <text class="board-eyebrow">收件箱</text>
+      <text class="board-status">{{loading ? '正在整理…' : (totalUnread > 0 ? '有新留言待查看' : '留言都已看过')}}</text>
+    </view>
+    <view class="board-metrics">
+      <view class="board-metric">
+        <text class="board-label">未读留言</text>
+        <view class="board-number-row">
+          <text class="board-number">{{loading ? '—' : totalUnread}}</text>
+          <text class="board-unit">条</text>
+        </view>
+      </view>
+      <view class="board-divider"></view>
+      <view class="board-metric">
+        <text class="board-label">进行中会话</text>
+        <view class="board-number-row">
+          <text class="board-number">{{loading ? '—' : conversationCountText}}</text>
+          <text class="board-unit">个</text>
+        </view>
+      </view>
+    </view>
+    <view class="board-tagline">围绕每本旧书的留言，都在这里继续。</view>
   </view>
 
   <view class="readonly-banner" wx:if="{{readOnly}}">
     账号已被封禁，当前仅可只读查看会话与历史消息，不能发送新消息。
+  </view>
+
+  <view class="filter-row" wx:if="{{!loading && !error && !empty}}">
+    <view
+      wx:for="{{filters}}"
+      wx:key="key"
+      class="filter-pill {{filter === item.key ? 'filter-pill-active' : ''}}"
+      data-filter="{{item.key}}"
+      bindtap="onFilterTap"
+      hover-class="filter-pill-hover"
+    >
+      <text class="filter-pill-label">{{item.label}}</text>
+      <text class="filter-pill-count">{{item.count}}</text>
+    </view>
+    <text class="filter-hint">{{filter === 'UNREAD' ? '只看有未读的会话' : '按最近留言排序'}}</text>
   </view>
 
   <view class="skeleton-list" wx:if="{{loading}}">
@@ -37,17 +73,20 @@
   </view>
 
   <block wx:else>
-    <view class="conversation-list">
+    <view class="conversation-list" wx:if="{{visibleItems.length > 0}}">
       <view
-        wx:for="{{items}}"
+        wx:for="{{visibleItems}}"
         wx:key="id"
         class="conversation-card {{item.hasUnread ? 'conversation-unread' : ''}}"
         data-id="{{item.id}}"
         bindtap="onCardTap"
         hover-class="conversation-card-hover"
       >
+        <view class="conversation-accent" wx:if="{{item.hasUnread}}"></view>
         <view class="conversation-avatar-wrap">
-          <image class="conversation-avatar" src="{{item.counterpartAvatar}}" mode="aspectFill" />
+          <view class="conversation-avatar-ring">
+            <image class="conversation-avatar" src="{{item.counterpartAvatar}}" mode="aspectFill" />
+          </view>
           <view class="unread-dot" wx:if="{{item.hasUnread}}">{{item.unreadText}}</view>
         </view>
         <view class="conversation-main">
@@ -62,19 +101,36 @@
               <view class="conversation-book-title">{{item.listingTitle}}</view>
               <view class="conversation-book-meta">
                 <text class="conversation-price">{{item.listingPriceText}}</text>
-                <text class="conversation-status">{{item.listingStatusLabel}}</text>
+                <text class="conversation-status status-chip {{item.listingStatus === 'ON_SALE' ? 'status-on' : (item.listingStatus === 'RESERVED' || item.listingStatus === 'RESERVATION_PENDING' ? 'status-wait' : 'status-off')}}">{{item.listingStatusLabel}}</text>
               </view>
             </view>
-            <view class="icon-arrow conversation-arrow"></view>
+            <view class="conversation-go">
+              <view class="icon-arrow conversation-arrow"></view>
+            </view>
           </view>
         </view>
       </view>
+    </view>
+
+    <view class="filter-empty" wx:else>
+      <view class="filter-empty-mark">阅</view>
+      <view class="filter-empty-title">没有未读留言</view>
+      <view class="filter-empty-copy">所有会话都已看过，新的留言会第一时间出现在这里。</view>
+      <view class="filter-empty-action" data-filter="ALL" bindtap="onFilterTap">查看全部会话</view>
     </view>
 
     <view class="list-footer" wx:if="{{loadingMore}}">正在加载更多…</view>
     <view class="list-footer list-footer-error" wx:elif="{{loadMoreError}}" bindtap="onLoadMoreRetryTap">
       {{loadMoreError}} · 点击重试
     </view>
-    <view class="list-footer" wx:elif="{{!hasMore}}">已展示全部会话</view>
+    <view class="list-footer" wx:elif="{{!hasMore && visibleItems.length > 0}}">已展示全部会话</view>
+
+    <view class="messages-tip" wx:if="{{!loadingMore && !hasMore && visibleItems.length > 0}}">
+      <view class="tip-mark">笺</view>
+      <view class="tip-body">
+        <view class="tip-title">留言小贴士</view>
+        <view class="tip-copy">在书籍详情页给卖家留言，约定时间与地点；生成的预约卡片也会出现在会话里。</view>
+      </view>
+    </view>
   </block>
 </view>

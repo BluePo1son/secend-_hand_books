@@ -1,14 +1,43 @@
 <view class="home-page">
   <view class="home-masthead">
     <view class="home-brand">
-      <view class="home-wordmark">书巷</view>
-      <view class="home-brand-divider"></view>
-      <view class="home-tagline">本校学生的二手书流转</view>
+      <view class="home-brand-main">
+        <view class="home-wordmark-row">
+          <text class="home-wordmark">书巷</text>
+          <view class="home-seal">
+            <text class="home-seal-char">藏</text>
+            <text class="home-seal-char">书</text>
+          </view>
+        </view>
+        <view class="home-tagline">本校学生的二手书流转</view>
+      </view>
+      <view class="home-book-fan">
+        <image class="home-fan-book fan-left" src="/assets/covers/real_gaoshu.jpg" mode="aspectFill" />
+        <image class="home-fan-book fan-mid" src="/assets/covers/real_huozhe.jpg" mode="aspectFill" />
+        <image class="home-fan-book fan-right" src="/assets/covers/real_gailv.jpg" mode="aspectFill" />
+      </view>
     </view>
+
     <view class="home-search" bindtap="onSearchTap" hover-class="home-search-hover">
       <view class="icon-search home-search-icon"></view>
       <text class="home-search-placeholder">搜索书名</text>
       <view class="home-search-action">搜索</view>
+    </view>
+
+    <view class="trust-row">
+      <text class="trust-label">书巷约定</text>
+      <view class="trust-chip trust-chip-ink">
+        <view class="trust-chip-dot"></view>
+        <text>学号认证</text>
+      </view>
+      <view class="trust-chip trust-chip-brass">
+        <view class="trust-chip-dot"></view>
+        <text>平台书封</text>
+      </view>
+      <view class="trust-chip trust-chip-paper">
+        <view class="trust-chip-dot"></view>
+        <text>校内面交</text>
+      </view>
     </view>
   </view>
 
@@ -19,16 +48,24 @@
       class="category-tab {{activeCategory === item.key ? 'category-tab-active' : ''}}"
       data-category="{{item.key}}"
       bindtap="onCategoryTap"
+      hover-class="category-tab-hover"
     >
-      <text class="category-tab-label">{{item.label}}</text>
-      <view class="category-underline"></view>
+      <text>{{item.label}}</text>
     </view>
   </view>
 
   <view class="home-content">
     <view class="list-heading">
-      <text class="list-heading-label">{{activeCategoryLabel}} · 在售</text>
+      <view class="list-heading-main">
+        <view class="list-heading-bar"></view>
+        <text class="list-heading-label">{{activeCategoryLabel}} · 在售</text>
+      </view>
       <text class="list-heading-count" wx:if="{{!loading && !error && !empty && countText}}">{{countText}}</text>
+    </view>
+
+    <view class="list-caption" wx:if="{{!loading && !error && !empty && activeCategoryHint}}">
+      <view class="list-caption-mark"></view>
+      <text>{{activeCategoryHint}}</text>
     </view>
 
     <view class="readonly-banner" wx:if="{{readOnly}}">
@@ -39,8 +76,12 @@
       <view class="skeleton-row" wx:for="{{[1, 2, 3]}}" wx:key="*this">
         <view class="skeleton-cover skeleton-block"></view>
         <view class="skeleton-lines">
-          <view class="skeleton-line skeleton-block short"></view>
+          <view class="skeleton-tags">
+            <view class="skeleton-tag skeleton-block"></view>
+            <view class="skeleton-tag skeleton-block short"></view>
+          </view>
           <view class="skeleton-line skeleton-block wide"></view>
+          <view class="skeleton-line skeleton-block narrow"></view>
           <view class="skeleton-line skeleton-block medium"></view>
           <view class="skeleton-line skeleton-block narrow"></view>
         </view>
@@ -70,32 +111,54 @@
         bindtap="onCardTap"
         hover-class="book-card-hover"
       >
-        <book-cover
-          class="book-cover-wrap"
-          title="{{item.title}}"
-          author="{{item.author}}"
-          category="{{item.category}}"
-          category-label="{{item.categoryLabel}}"
-          size="card"
-        />
+        <view class="book-cover-wrap">
+          <book-cover
+            class="book-cover-inner"
+            title="{{item.title}}"
+            author="{{item.author}}"
+            category="{{item.category}}"
+            category-label="{{item.categoryLabel}}"
+            size="card"
+          />
+          <view class="book-cover-badge" wx:if="{{item.belowOriginal && item.discountText}}">{{item.discountText}}</view>
+        </view>
         <view class="book-body">
-          <view class="book-condition">
-            <image class="condition-icon" src="{{item.conditionIcon}}" mode="aspectFit" />
-            <text>{{item.conditionLabel}}</text>
+          <view class="book-tags">
+            <view class="tag-chip tag-chip-condition">
+              <image class="condition-icon" src="{{item.conditionIcon}}" mode="aspectFit" />
+              <text>{{item.conditionLabel}}</text>
+            </view>
+            <view class="tag-chip tag-chip-category">{{item.categoryLabel}}</view>
           </view>
           <view class="book-title serif">{{item.title}}</view>
+          <view class="book-author" wx:if="{{item.author}}">{{item.author}}</view>
           <view class="price-row">
             <text class="price-main">{{item.priceText}}</text>
             <text class="price-original price-struck" wx:if="{{item.originalStruck}}">原价 {{item.originalText}}</text>
             <text class="price-plain" wx:elif="{{!item.belowOriginal}}">原价出让</text>
-            <text class="price-tag" wx:if="{{item.belowOriginal && item.discountText}}">{{item.discountText}}</text>
           </view>
           <view class="seller-row">
             <image class="seller-avatar" src="{{item.sellerAvatar}}" mode="aspectFill" />
             <text class="seller-name">{{item.sellerName}}</text>
-            <text class="seller-verified" wx:if="{{item.sellerVerified}}">本校已认证</text>
+            <view class="seller-verified" wx:if="{{item.sellerVerified}}">
+              <view class="verified-dot"></view>
+              <text>本校已认证</text>
+            </view>
           </view>
         </view>
+      </view>
+
+      <view
+        class="home-cta"
+        wx:if="{{!hasMore && !loadingMore}}"
+        bindtap="onGoPublishTap"
+        hover-class="home-cta-hover"
+      >
+        <view class="home-cta-copy">
+          <view class="home-cta-title">书架上有闲置？</view>
+          <view class="home-cta-sub">发布到书巷，让它遇见下一位同学</view>
+        </view>
+        <view class="home-cta-btn">去发布</view>
       </view>
 
       <view class="list-footer" wx:if="{{loadingMore}}">正在加载…</view>

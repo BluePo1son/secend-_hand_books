@@ -1,57 +1,208 @@
-/* 消息页 · 纸本留白
-   导航栏已显示「消息」，页内不再重复大标题；以一句说明 + 未读胶囊作摘要行，把首屏留给会话。
-   会话卡：暖白底、细线描边、无投影；未读以朱砂徽标 + 加粗文字表达，书目摘要使用纸色内嵌条。 */
+/* 消息页 · 收件箱
+   墨绿收件箱看板（未读留言 / 进行中会话 / 说明）+ 全部/未读筛选胶囊；
+   会话卡：暖白底、细线描边、无投影；未读以左侧朱砂竖条 + 朱砂徽标 + 加粗文字表达；
+   书目摘要条带状态标签与圆形箭头，列表尾部补充留言小贴士。 */
 .messages-page {
   min-height: 100vh;
-  padding: 24rpx 32rpx 88rpx;
+  padding: 20rpx 32rpx 88rpx;
   box-sizing: border-box;
   background: #F6F2E8;
 }
 
-.messages-summary {
+.messages-board {
+  position: relative;
+  overflow: hidden;
+  padding: 28rpx 30rpx 24rpx;
+  border-radius: 28rpx;
+  background: #1C4A3E;
+  color: #FFFDF7;
+  box-shadow: 0 12rpx 28rpx rgba(28, 74, 62, 0.2);
+}
+
+.board-motif {
+  position: absolute;
+  right: -70rpx;
+  top: -80rpx;
+  width: 280rpx;
+  height: 280rpx;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.board-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2rpx solid #FFFDF7;
+  box-sizing: border-box;
+}
+
+.board-ring-outer {
+  left: 0;
+  top: 0;
+  width: 280rpx;
+  height: 280rpx;
+}
+
+.board-ring-inner {
+  left: 66rpx;
+  top: 66rpx;
+  width: 148rpx;
+  height: 148rpx;
+}
+
+.board-top,
+.board-metrics,
+.board-tagline {
+  position: relative;
+  z-index: 1;
+}
+
+.board-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20rpx;
-  padding: 8rpx 4rpx 24rpx;
+  gap: 16rpx;
 }
 
-.messages-tagline {
-  font-size: 26rpx;
-  color: #66756E;
+.board-eyebrow {
+  font-size: 22rpx;
+  letter-spacing: 4rpx;
+  color: rgba(255, 253, 247, 0.72);
+}
+
+.board-status {
+  flex-shrink: 0;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(255, 253, 247, 0.28);
+  font-size: 20rpx;
+  color: rgba(255, 253, 247, 0.86);
   letter-spacing: 0.5rpx;
 }
 
-.unread-pill {
+.board-metrics {
+  display: flex;
+  align-items: flex-end;
+  gap: 32rpx;
+  margin-top: 22rpx;
+}
+
+.board-metric {
+  display: flex;
+  flex-direction: column;
+}
+
+.board-label {
+  font-size: 22rpx;
+  color: rgba(255, 253, 247, 0.66);
+  letter-spacing: 1rpx;
+}
+
+.board-number-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+  margin-top: 6rpx;
+}
+
+.board-number {
+  font-size: 62rpx;
+  font-weight: 700;
+  line-height: 1.05;
+  color: #FFFDF7;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-unit {
+  font-size: 22rpx;
+  color: rgba(255, 253, 247, 0.72);
+}
+
+.board-divider {
+  width: 1rpx;
+  height: 74rpx;
+  background: rgba(255, 253, 247, 0.22);
+  margin-bottom: 4rpx;
+}
+
+.board-tagline {
+  margin-top: 22rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid rgba(255, 253, 247, 0.16);
+  font-size: 22rpx;
+  color: rgba(255, 253, 247, 0.74);
+  letter-spacing: 0.5rpx;
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-top: 24rpx;
+  padding: 0 2rpx;
+}
+
+.filter-pill {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 10rpx;
-  padding: 8rpx 20rpx;
+  height: 60rpx;
+  padding: 0 22rpx;
   border-radius: 999rpx;
-  background: #FBF1EE;
-  color: #9A3D2A;
-  font-size: 23rpx;
-  font-weight: 600;
-  line-height: 1.5;
+  background: #FFFDF7;
+  border: 1rpx solid #DDE3DA;
+  color: #66756E;
+  font-size: 24rpx;
+  box-sizing: border-box;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
 
-.unread-pill-dot {
-  width: 10rpx;
-  height: 10rpx;
-  border-radius: 50%;
-  background: #B4452D;
+.filter-pill-hover {
+  background: #F1EBDD;
+}
+
+.filter-pill-active {
+  background: #1C4A3E;
+  border-color: #1C4A3E;
+  color: #FFFDF7;
+  font-weight: 600;
+}
+
+.filter-pill-active.filter-pill-hover {
+  background: #173D33;
+}
+
+.filter-pill-count {
+  font-size: 22rpx;
+  color: #8A682E;
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-pill-active .filter-pill-count {
+  color: #D9B878;
+}
+
+.filter-hint {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: 22rpx;
+  color: #8A968F;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .skeleton-list {
-  margin-top: 4rpx;
+  margin-top: 20rpx;
 }
 
 .skeleton-row {
   display: flex;
   gap: 24rpx;
   padding: 28rpx;
-  margin-bottom: 24rpx;
+  margin-bottom: 22rpx;
   border-radius: 24rpx;
   background: #FFFDF7;
   border: 1rpx solid #DDE3DA;
@@ -86,14 +237,16 @@
 }
 
 .conversation-list {
-  margin-top: 4rpx;
+  margin-top: 20rpx;
 }
 
 .conversation-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   gap: 24rpx;
-  margin-bottom: 24rpx;
-  padding: 28rpx;
+  margin-bottom: 22rpx;
+  padding: 26rpx 26rpx 26rpx 30rpx;
   border-radius: 24rpx;
   background: #FFFDF7;
   border: 1rpx solid #DDE3DA;
@@ -104,26 +257,48 @@
   background: #FAF6EC;
 }
 
+.conversation-unread {
+  border-color: #E3C9C0;
+}
+
+.conversation-accent {
+  position: absolute;
+  left: 0;
+  top: 36rpx;
+  bottom: 36rpx;
+  width: 6rpx;
+  border-radius: 0 6rpx 6rpx 0;
+  background: #B4452D;
+}
+
 .conversation-avatar-wrap {
   position: relative;
   flex-shrink: 0;
   align-self: flex-start;
 }
 
+.conversation-avatar-ring {
+  padding: 6rpx;
+  border-radius: 50%;
+  background: #F3EDDF;
+  border: 1rpx solid #E7E1D4;
+  box-sizing: border-box;
+}
+
 .conversation-avatar {
   display: block;
-  width: 92rpx;
-  height: 92rpx;
+  width: 80rpx;
+  height: 80rpx;
   border-radius: 50%;
   background: #EEF4EF;
-  border: 1rpx solid #E7E1D4;
+  border: 2rpx solid #FFFDF7;
   box-sizing: border-box;
 }
 
 .unread-dot {
   position: absolute;
-  top: -8rpx;
-  right: -10rpx;
+  top: -6rpx;
+  right: -8rpx;
   min-width: 34rpx;
   height: 34rpx;
   padding: 0 8rpx;
@@ -194,6 +369,7 @@
   padding: 16rpx;
   border-radius: 16rpx;
   background: #F8F4EA;
+  border: 1rpx solid #F0EADB;
 }
 
 .conversation-cover {
@@ -223,8 +399,8 @@
 
 .conversation-book-meta {
   display: flex;
-  align-items: baseline;
-  gap: 14rpx;
+  align-items: center;
+  gap: 12rpx;
   margin-top: 6rpx;
 }
 
@@ -235,15 +411,89 @@
   font-variant-numeric: tabular-nums;
 }
 
-.conversation-status {
+.status-chip {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.status-on {
+  background: #E8F0EA;
+  color: #1C4A3E;
+}
+
+.status-wait {
+  background: #F7F2E8;
+  color: #8A682E;
+}
+
+.status-off {
+  background: #EFECE3;
   color: #66756E;
-  font-size: 22rpx;
+}
+
+.conversation-go {
+  flex-shrink: 0;
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #FFFDF7;
+  border: 1rpx solid #E7E1D4;
 }
 
 .conversation-arrow {
-  flex-shrink: 0;
-  color: #A7B0A9;
-  transform: scale(0.9);
+  color: #8A968F;
+  transform: scale(0.78);
+}
+
+.filter-empty {
+  margin-top: 20rpx;
+  padding: 56rpx 32rpx;
+  border-radius: 24rpx;
+  background: #FFFDF7;
+  border: 1rpx solid #DDE3DA;
+  text-align: center;
+}
+
+.filter-empty-mark {
+  width: 64rpx;
+  height: 64rpx;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 2rpx solid #1C4A3E;
+  color: #1C4A3E;
+  font-size: 30rpx;
+  line-height: 60rpx;
+  box-sizing: border-box;
+}
+
+.filter-empty-title {
+  margin-top: 22rpx;
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1B2924;
+}
+
+.filter-empty-copy {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  line-height: 1.7;
+  color: #66756E;
+}
+
+.filter-empty-action {
+  display: inline-block;
+  margin-top: 24rpx;
+  padding: 14rpx 34rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid #1C4A3E;
+  color: #1C4A3E;
+  font-size: 26rpx;
+  font-weight: 600;
 }
 
 .list-footer {
@@ -256,4 +506,48 @@
 
 .list-footer-error {
   color: #B4452D;
+}
+
+.messages-tip {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 14rpx;
+  padding: 26rpx 28rpx;
+  border-radius: 24rpx;
+  background: #FFFDF7;
+  border: 1rpx solid #DDE3DA;
+}
+
+.tip-mark {
+  flex-shrink: 0;
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 12rpx;
+  background: #F7F2E8;
+  border: 1rpx solid #E7DCC4;
+  color: #8A682E;
+  font-size: 26rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.tip-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.tip-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1B2924;
+}
+
+.tip-copy {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  line-height: 1.65;
+  color: #66756E;
 }

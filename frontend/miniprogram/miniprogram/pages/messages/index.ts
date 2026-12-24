@@ -17,8 +17,21 @@ import { applyMessagesTabBadge } from '../../utils/tab-badge';
 
 const PAGE_SIZE = 20;
 
+type MessageFilter = 'ALL' | 'UNREAD';
+
+interface MessageFilterOption {
+  key: MessageFilter;
+  label: string;
+  count: string;
+}
+
 interface MessagesData {
   items: ConversationItemView[];
+  visibleItems: ConversationItemView[];
+  filter: MessageFilter;
+  filters: MessageFilterOption[];
+  conversationCountText: string;
+  unreadConversationCount: number;
   loading: boolean;
   loadingMore: boolean;
   error: string;
@@ -43,6 +56,7 @@ interface MessagesMethods {
   onLoadMoreRetryTap(): Promise<void>;
   loadMore(): Promise<void>;
   onPullDownRefresh(): Promise<void>;
+  onFilterTap(event: { currentTarget: { dataset: { filter?: string } } }): void;
   onCardTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onGoHomeTap(): void;
 }
@@ -66,9 +80,44 @@ function isRequestLocal(page: { data: MessagesData }, generation: number, token:
   return runtimeFor(page).generation === generation && page.data.loadToken === token;
 }
 
+/**
+ * 由完整会话列表派生看板/筛选所需的视图状态：
+ * 看板「进行中会话」在还有下一页时显示 N+，避免把已加载条数误当成全部；
+ * 「全部 / 未读」筛选只作用于已加载会话，不改动服务端聚合的 totalUnread。
+ */
+function buildListState(
+  items: ConversationItemView[],
+  filter: MessageFilter,
+  hasMore: boolean,
+): Pick<
+  MessagesData,
+  'visibleItems' | 'filters' | 'conversationCountText' | 'unreadConversationCount'
+> {
+  const unreadConversationCount = items.filter((item) => item.hasUnread).length;
+  const visibleItems = filter === 'UNREAD' ? items.filter((item) => item.hasUnread) : items;
+  return {
+    visibleItems,
+    unreadConversationCount,
+    conversationCountText: `${items.length}${hasMore ? '+' : ''}`,
+    filters: [
+      { key: 'ALL', label: '全部', count: `${items.length}${hasMore ? '+' : ''}` },
+      { key: 'UNREAD', label: '未读', count: String(unreadConversationCount) },
+    ],
+  };
+}
+
+function emptyListPatch() {
+  return { filter: 'ALL' as MessageFilter, ...buildListState([], 'ALL', false) };
+}
+
 Page<MessagesData, MessagesMethods>({
   data: {
     items: [],
+    visibleItems: [],
+    filter: 'ALL',
+    filters: [],
+    conversationCountText: '0',
+    unreadConversationCount: 0,
     loading: true,
     loadingMore: false,
     error: '',
@@ -107,6 +156,7 @@ Page<MessagesData, MessagesMethods>({
         initialized: true,
         empty: false,
         error: formatApiError(error, '消息列表加载失败，请稍后重试'),
+        ...emptyListPatch(),
       });
     }
   },
@@ -141,6 +191,7 @@ Page<MessagesData, MessagesMethods>({
         hasMore: false,
         initialized: false,
         empty: false,
+        ...emptyListPatch(),
       });
     } else {
       this.setData({ loading: true, error: '' });
@@ -154,10 +205,14 @@ Page<MessagesData, MessagesMethods>({
         return;
       }
       const items = page.items.map((conversation) => toConversationItemView(conversation));
+      const hasMore = Boolean(page.nextCursor);
+      const filter: MessageFilter = items.length === 0 ? 'ALL' : this.data.filter;
       this.setData({
         items,
+        filter,
+        ...buildListState(items, filter, hasMore),
         nextCursor: page.nextCursor,
-        hasMore: Boolean(page.nextCursor),
+        hasMore,
         loading: false,
         initialized: true,
         empty: items.length === 0,
@@ -193,6 +248,7 @@ Page<MessagesData, MessagesMethods>({
         nextCursor: null,
         hasMore: false,
         error: formatApiError(error, '消息列表加载失败，请稍后重试'),
+        ...emptyListPatch(),
       });
     }
   },
@@ -217,10 +273,14 @@ Page<MessagesData, MessagesMethods>({
         return;
       }
       const items = page.items.map((conversation) => toConversationItemView(conversation));
+      const hasMore = Boolean(page.nextCursor);
+      const filter: MessageFilter = items.length === 0 ? 'ALL' : this.data.filter;
       this.setData({
         items,
+        filter,
+        ...buildListState(items, filter, hasMore),
         nextCursor: page.nextCursor,
-        hasMore: Boolean(page.nextCursor),
+        hasMore,
         initialized: true,
         empty: items.length === 0,
         error: '',
@@ -291,10 +351,13 @@ Page<MessagesData, MessagesMethods>({
           appended.push(toConversationItemView(conversation));
         }
       }
+      const merged = [...this.data.items, ...appended];
+      const hasMore = Boolean(page.nextCursor);
       this.setData({
-        items: [...this.data.items, ...appended],
+        items: merged,
+        ...buildListState(merged, this.data.filter, hasMore),
         nextCursor: page.nextCursor,
-        hasMore: Boolean(page.nextCursor),
+        hasMore,
         loadingMore: false,
         loadMoreError: '',
         totalUnread: page.totalUnread,
@@ -342,6 +405,17 @@ Page<MessagesData, MessagesMethods>({
         wx.stopPullDownRefresh();
       }
     }
+  },
+
+  onFilterTap(event) {
+    const filter: MessageFilter = event.currentTarget.dataset.filter === 'UNREAD' ? 'UNREAD' : 'ALL';
+    if (filter === this.data.filter) {
+      return;
+    }
+    this.setData({
+      filter,
+      ...buildListState(this.data.items, filter, this.data.hasMore),
+    });
   },
 
   onCardTap(event) {

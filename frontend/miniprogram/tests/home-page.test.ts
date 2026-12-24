@@ -4,6 +4,7 @@ import type { Listing } from '../miniprogram/services/api';
 interface HomeData {
   categories: readonly { key: string; label: string }[];
   activeCategory: string;
+  activeCategoryHint: string;
   items: Array<{ id: string; title: string }>;
   loading: boolean;
   loadingMore: boolean;
@@ -169,6 +170,7 @@ describe('four-category home page', () => {
     ]);
     expect(page.data).toMatchObject({
       activeCategory: 'TEXTBOOK',
+      activeCategoryHint: '教材、习题册与课堂用书',
       loading: false,
       initialized: true,
       empty: false,

@@ -27,6 +27,7 @@ interface HomeData {
   categories: typeof CATEGORY_OPTIONS;
   activeCategory: ListingCategory;
   activeCategoryLabel: string;
+  activeCategoryHint: string;
   countText: string;
   items: ListingCardView[];
   loading: boolean;
@@ -65,6 +66,7 @@ Page<HomeData, HomeMethods>({
     categories: CATEGORY_OPTIONS,
     activeCategory: 'TEXTBOOK',
     activeCategoryLabel: '教材课本',
+    activeCategoryHint: '教材、习题册与课堂用书',
     countText: '',
     items: [],
     loading: true,
@@ -123,6 +125,7 @@ Page<HomeData, HomeMethods>({
       loadToken: requestToken,
       activeCategory: category,
       activeCategoryLabel: categoryMeta?.label ?? '在售书目',
+      activeCategoryHint: categoryMeta?.hint ?? '',
       countText: '',
       items: [],
       loading: true,

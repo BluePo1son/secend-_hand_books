@@ -11,7 +11,12 @@ interface MessagesData {
     preview: string;
     unreadCount: number;
     hasUnread: boolean;
-  }>;
+  }  >;
+  visibleItems: Array<{ id: string; hasUnread: boolean }>;
+  filter: 'ALL' | 'UNREAD';
+  filters: Array<{ key: string; label: string; count: string }>;
+  conversationCountText: string;
+  unreadConversationCount: number;
   loading: boolean;
   loadingMore: boolean;
   error: string;
@@ -35,6 +40,7 @@ interface MessagesPageInstance {
   onReachBottom(): Promise<void>;
   onLoadMoreRetryTap(): Promise<void>;
   onPullDownRefresh(): Promise<void>;
+  onFilterTap(event: { currentTarget: { dataset: { filter?: string } } }): void;
   onCardTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onGoHomeTap(): void;
 }
@@ -480,6 +486,56 @@ describe('messages tab conversation list', () => {
 
     expect(page.data.items.map((item) => item.id)).toEqual(['c1']);
     expect(page.data).toMatchObject({ loading: false, error: '', totalUnread: 1 });
+  });
+
+  it('filters to unread conversations locally and keeps the chosen filter across quiet refreshes', async () => {
+    let round = 0;
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      round += 1;
+      request.success(
+        conversationsResponse(
+          [
+            makeConversation('c1', {
+              unreadCount: round === 1 ? 2 : 0,
+              lastEntryPreview: round === 1 ? '未读留言' : '已回复',
+            }),
+            makeConversation('c2', { unreadCount: 0, lastEntryPreview: '已读留言' }),
+          ],
+          round === 1 ? 2 : 0,
+          round === 1 ? 'opaque-next' : null,
+        ),
+      );
+    };
+    const page = createPage();
+    await page.onShow();
+
+    expect(page.data).toMatchObject({
+      filter: 'ALL',
+      conversationCountText: '2+',
+      unreadConversationCount: 1,
+    });
+    expect(page.data.visibleItems.map((item) => item.id)).toEqual(['c1', 'c2']);
+    expect(page.data.filters).toEqual([
+      { key: 'ALL', label: '全部', count: '2+' },
+      { key: 'UNREAD', label: '未读', count: '1' },
+    ]);
+
+    page.onFilterTap({ currentTarget: { dataset: { filter: 'UNREAD' } } });
+    expect(page.data.filter).toBe('UNREAD');
+    expect(page.data.visibleItems.map((item) => item.id)).toEqual(['c1']);
+
+    await page.onShow();
+    expect(page.data.filter).toBe('UNREAD');
+    expect(page.data.items).toHaveLength(2);
+    expect(page.data.visibleItems).toEqual([]);
+    expect(page.data.unreadConversationCount).toBe(0);
+
+    page.onFilterTap({ currentTarget: { dataset: { filter: 'ALL' } } });
+    expect(page.data.visibleItems.map((item) => item.id)).toEqual(['c1', 'c2']);
+
+    page.onFilterTap({ currentTarget: { dataset: { filter: 'ALL' } } });
+    expect(page.data.filter).toBe('ALL');
   });
 
   it('still clears the current session and redirects when the active token gets a 401', async () => {
