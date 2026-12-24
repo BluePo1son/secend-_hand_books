@@ -109,4 +109,11 @@ describe('RateLimitGuard', () => {
     }
     expect(rateLimitPoliciesForEnv('development').reservationWrite.limit).toBeGreaterThan(0);
   });
+
+  it('reserves the admin login policy and keeps test ceilings high for existing suites', () => {
+    const development = rateLimitPoliciesForEnv('development');
+    const test = rateLimitPoliciesForEnv('test');
+    expect(development.adminLogin).toEqual({ limit: 30, windowMs: 60_000 });
+    expect(test.adminLogin.limit).toBeGreaterThanOrEqual(10_000);
+  });
 });

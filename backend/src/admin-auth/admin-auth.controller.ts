@@ -20,6 +20,8 @@ import {
   toAdminPublicView,
 } from './admin-auth.service';
 import { AdminLoginDto } from './dto/admin-login.dto';
+import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
+import { RateLimit } from '../common/rate-limit/rate-limit.types';
 
 @Controller('admin/auth')
 export class AdminAuthController {
@@ -40,6 +42,8 @@ export class AdminAuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(RateLimitGuard)
+  @RateLimit('adminLogin')
   async login(
     @Body() dto: AdminLoginDto,
     @Req() request: AdminRequest,

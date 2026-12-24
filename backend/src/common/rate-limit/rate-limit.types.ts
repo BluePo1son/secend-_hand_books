@@ -6,6 +6,7 @@ export type RateLimitPolicyName =
   | 'messageSend'
   | 'readReport'
   | 'reservationWrite'
+  | 'adminLogin'
   | 'reportCreate'
   | 'appealCreate'
   | 'adminGovernanceWrite';
@@ -48,6 +49,7 @@ export const DEFAULT_RATE_LIMIT_POLICIES: RateLimitPolicies = {
   messageSend: { limit: 30, windowMs: MINUTE_MS },
   readReport: { limit: 120, windowMs: MINUTE_MS },
   reservationWrite: { limit: 20, windowMs: MINUTE_MS },
+  adminLogin: { limit: 30, windowMs: MINUTE_MS },
   reportCreate: { limit: 20, windowMs: MINUTE_MS },
   appealCreate: { limit: 10, windowMs: MINUTE_MS },
   adminGovernanceWrite: { limit: 120, windowMs: MINUTE_MS },
@@ -63,6 +65,7 @@ export const TEST_RATE_LIMIT_POLICIES: RateLimitPolicies = {
   messageSend: { limit: 100_000, windowMs: MINUTE_MS },
   readReport: { limit: 100_000, windowMs: MINUTE_MS },
   reservationWrite: { limit: 100_000, windowMs: MINUTE_MS },
+  adminLogin: { limit: 100_000, windowMs: MINUTE_MS },
   reportCreate: { limit: 100_000, windowMs: MINUTE_MS },
   appealCreate: { limit: 100_000, windowMs: MINUTE_MS },
   adminGovernanceWrite: { limit: 100_000, windowMs: MINUTE_MS },
