@@ -24,8 +24,13 @@
     </view>
   </view>
   <view class="report-card" wx:else>
-    <view class="report-note">请先到“我的举报”核对另一目标的待确认提交，或返回原目标重试。</view>
-    <button class="primary-button" bindtap="onViewProgressTap">去我的举报</button>
+    <view class="report-note">待确认举报目标：{{pendingTargetLabel}}</view>
+    <view class="report-note">可直接去原目标沿用同一提交标识重试；若确认不再举报，也可放弃后重新填写当前目标。</view>
+    <view class="report-buttons">
+      <button class="primary-button" bindtap="onRetryPendingTap">去原目标重试</button>
+      <button class="secondary-button" bindtap="onDiscardPendingTap">放弃待确认并重新填写当前目标</button>
+      <button class="secondary-button" bindtap="onViewProgressTap">查看我的举报进度</button>
+    </view>
   </view>
   <view class="report-footnote">同一用户对同一目标只允许一条未决举报；重复提交不会生成第二笔，受理与扫描不代表最终处罚结论。</view>
 </view>

@@ -272,6 +272,7 @@ describe('session routing and verified-page guard', () => {
     const { setSessionUser, guardVerifiedPage } = await import('../miniprogram/state/session');
     const { createPublishIntentManager, publishIntentStorageKey } = await import('../miniprogram/services/idempotency');
     const { createReservationIntentManager, reservationIntentStorageKey } = await import('../miniprogram/services/reservation-idempotency');
+    const { createReportIntentManager, reportIntentStorageKey } = await import('../miniprogram/services/report-idempotency');
     const adapter = {
       get: (key: string) => (typeof storage.get(key) === 'string' ? (storage.get(key) as string) : null),
       set: (key: string, value: string) => void storage.set(key, value),
@@ -286,13 +287,18 @@ describe('session routing and verified-page guard', () => {
     createReservationIntentManager({ ownerId: verifiedUser.id, storage: adapter, generateKey: () => 'reservation-key-401' }).prepare({
       listingId: 'listing-1', slotStart: '2026-12-24T11:00:00.000Z', locationId: 'loc-1', note: '',
     });
+    createReportIntentManager({ ownerId: verifiedUser.id, storage: adapter, generateKey: () => 'report-key-401' }).prepare({
+      targetType: 'LISTING', targetId: 'listing-1', reasonCode: 'OTHER', detail: '会话过期后不应保留举报草稿',
+    });
     expect(storage.has(publishIntentStorageKey(verifiedUser.id))).toBe(true);
     expect(storage.has(reservationIntentStorageKey(verifiedUser.id))).toBe(true);
+    expect(storage.has(reportIntentStorageKey(verifiedUser.id))).toBe(true);
     reply = (options) => options.success({ statusCode: 401, data: { error: { code: 'AUTH_INVALID_SESSION', message: '会话失效', requestId: 'rid-401' } } });
 
     await guardVerifiedPage();
 
     expect(storage.has(publishIntentStorageKey(verifiedUser.id))).toBe(false);
     expect(storage.has(reservationIntentStorageKey(verifiedUser.id))).toBe(false);
+    expect(storage.has(reportIntentStorageKey(verifiedUser.id))).toBe(false);
   });
 });

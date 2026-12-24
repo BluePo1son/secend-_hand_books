@@ -13,7 +13,7 @@ function setup(wx: Record<string, unknown>) { (globalThis as Record<string, unkn
 beforeEach(() => { vi.resetModules(); storage.clear(); storage.set('shuxiang.session.token', 'token-1'); requests = []; nav = []; });
 describe('M4B report page controller', () => {
   let reportDefinition: any;
-  async function load() {
+  async function load(targetId = 'listing-1', targetType = 'LISTING') {
     (globalThis as Record<string, unknown>).Page = (v: unknown) => { reportDefinition = v; };
     setup({
       getStorageSync: (k: string) => storage.get(k) ?? '', setStorageSync: (k: string, v: unknown) => storage.set(k, v), removeStorageSync: (k: string) => storage.delete(k),
@@ -23,7 +23,7 @@ describe('M4B report page controller', () => {
     const page = Object.create(reportDefinition) as any;
     page.data = { ...reportDefinition.data, reasons: [...reportDefinition.data.reasons] };
     page.setData = (patch: Record<string, unknown>) => Object.assign(page.data, patch);
-    page.onLoad({ targetType: 'LISTING', targetId: 'listing-1' });
+    page.onLoad({ targetType, targetId });
     return page;
   }
   it('submits reason/detail with UUID header and never sends slot/extra fields; shows accepted report id', async () => {
@@ -46,6 +46,9 @@ describe('M4B report page controller', () => {
     expect(page.data).toMatchObject({ submittedId: 'report-new', hasPending: false, feedbackKind: 'success', submitting: false });
     expect(page.data.feedback).toContain('受理编号：report-new');
     expect(storage.has('shuxiang.report.pending.buyer-1')).toBe(false);
+    expect(page.data.canSubmit).toBe(false);
+    await page.onSubmitTap();
+    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1);
   });
   it('retains pending key/draft on network failure and reuses same key after rebuilding page', async () => {
     const keys: string[] = []; let posts = 0;
@@ -63,6 +66,29 @@ describe('M4B report page controller', () => {
     await rebuilt.onSubmitTap();
     expect(keys).toHaveLength(2); expect(new Set(keys).size).toBe(1);
     expect(storage.has('shuxiang.report.pending.buyer-1')).toBe(false);
+  });
+  it('offers explicit retry at the original target or discard from a different target pending screen', async () => {
+    reply = (req) => {
+      if (req.url.endsWith('/me')) req.success({ statusCode: 200, data: { data: active } });
+      else req.fail({ errMsg: 'timeout' });
+    };
+    const first = await load(); await first.onShow();
+    first.onReasonTap({ currentTarget: { dataset: { code: 'FRAUD' } } });
+    first.onDetailInput({ detail: { value: '待确认' } });
+    await first.onSubmitTap();
+    expect(storage.has('shuxiang.report.pending.buyer-1')).toBe(true);
+
+    const second = await load('listing-2'); await second.onShow();
+    expect(second.data).toMatchObject({ foreignPending: true, hasPending: false, canSubmit: false });
+    expect(second.data.pendingTargetLabel).toContain('listing-1');
+    second.onRetryPendingTap();
+    expect(nav[nav.length - 1]).toBe('redirect:/pages/report/index?targetType=LISTING&targetId=listing-1');
+    second.onDiscardPendingTap();
+    expect(storage.has('shuxiang.report.pending.buyer-1')).toBe(false);
+    expect(second.data).toMatchObject({ foreignPending: false, canSubmit: false, pendingTargetLabel: '' });
+    second.onReasonTap({ currentTarget: { dataset: { code: 'OTHER' } } });
+    second.onDetailInput({ detail: { value: '当前书目说明' } });
+    expect(second.data.canSubmit).toBe(true);
   });
 });
 describe('M4B enforcement/ban page controller', () => {

@@ -28,7 +28,7 @@ export function AuditPage() {
   useEffect(() => {
     let cancelled = false;
     const token = requests.begin();
-    setLoading(true); setLoadError(''); setFeedback('');
+    setLoading(true); setLoadError(''); setFeedback(''); setLoadingMore(false); setItems([]); setNextCursor(null);
     adminApi.listAuditLogs({ ...(targetType === 'ALL' ? {} : { targetType }), limit: 20 }).then((page) => {
       if (cancelled || !requests.isCurrent(token)) return;
       setItems(page.items); setNextCursor(page.nextCursor); setLoading(false);
@@ -42,7 +42,7 @@ export function AuditPage() {
   }, [targetType, reloadKey, handleSessionError, requests]);
 
   const loadMore = async () => {
-    if (!nextCursor || loadingMore) return;
+    if (!nextCursor || loadingMore || loading) return;
     const token = requests.begin(); setLoadingMore(true);
     try {
       const page = await adminApi.listAuditLogs({ ...(targetType === 'ALL' ? {} : { targetType }), cursor: nextCursor, limit: 20 });
@@ -81,7 +81,7 @@ export function AuditPage() {
       {loadError && <Alert className="page-alert" type="error" showIcon message={loadError} />}
       <Card className="page-card table-card">
         <Table<AuditLogItem> rowKey="id" columns={columns} dataSource={items} loading={loading} pagination={false} locale={{ emptyText: loading ? '正在加载审计日志…' : loadError ? '加载失败，请重试' : '当前筛选条件下暂无审计日志' }} scroll={{ x: 1100 }} />
-        {nextCursor && <div className="pagination-footer"><Button onClick={() => void loadMore()} loading={loadingMore} disabled={loadingMore}>加载更多</Button></div>}
+        {nextCursor && <div className="pagination-footer"><Button onClick={() => void loadMore()} loading={loadingMore} disabled={loadingMore || loading}>加载更多</Button></div>}
       </Card>
     </Space>
   );

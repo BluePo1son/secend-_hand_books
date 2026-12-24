@@ -95,6 +95,7 @@ export function clearSessionState(forceBadgeClear = false): void {
     // Automatic 401 invalidation must clear the same pending intents as an explicit logout.
     clearPublishIntentForUser(runtimeStorage, previousUserId);
     clearReservationIntentForUser(runtimeStorage, previousUserId);
+    clearReportIntentForUser(runtimeStorage, previousUserId);
   }
   clearConversationCache();
   if (hadSession) {

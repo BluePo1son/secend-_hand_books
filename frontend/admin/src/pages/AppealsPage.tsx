@@ -41,7 +41,7 @@ export function AppealsPage() {
   useEffect(() => {
     let cancelled = false;
     const token = requests.begin();
-    setLoading(true); setLoadError('');
+    setLoading(true); setLoadError(''); setLoadingMore(false); setItems([]); setNextCursor(null);
     adminApi.listAppeals({
       ...(statusFilter === 'ALL' ? {} : { status: statusFilter }),
       ...(scanFilter === 'ALL' ? {} : { scanStatus: scanFilter }),
@@ -59,7 +59,7 @@ export function AppealsPage() {
   }, [statusFilter, scanFilter, reloadKey, handleSessionError, requests]);
 
   const loadMore = async () => {
-    if (!nextCursor || loadingMore) return;
+    if (!nextCursor || loadingMore || loading) return;
     const token = requests.begin(); setLoadingMore(true);
     try {
       const page = await adminApi.listAppeals({
@@ -134,7 +134,7 @@ export function AppealsPage() {
       {loadError && <Alert className="page-alert" type="error" showIcon message={loadError} />}
       <Card className="page-card table-card">
         <Table<AdminAppealItem> rowKey="id" columns={columns} dataSource={items} loading={loading} pagination={false} locale={{ emptyText: loading ? '正在加载申诉列表…' : loadError ? '加载失败，请重试' : '当前筛选条件下暂无申诉' }} scroll={{ x: 1100 }} />
-        {nextCursor && <div className="pagination-footer"><Button onClick={() => void loadMore()} loading={loadingMore} disabled={loadingMore}>加载更多</Button></div>}
+        {nextCursor && <div className="pagination-footer"><Button onClick={() => void loadMore()} loading={loadingMore} disabled={loadingMore || loading}>加载更多</Button></div>}
       </Card>
 
       <Modal open={selected !== null && !decisionOpen} title="申诉与处置详情" width={780} onCancel={() => setSelected(null)} footer={null} destroyOnHidden>

@@ -234,8 +234,8 @@ export function createAdminApi(options: { baseUrl?: string; fetchImpl?: FetchLik
       return request<AdminReportItem>(`${ADMIN_AUTH_PATH}/reports/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: input });
     },
 
-    enforceListing(id: string, action: 'force-delist' | 'permanently-remove', input: EnforcementFieldsInput, idempotencyKey: string): Promise<AdminEnforcementCase> {
-      return request<AdminEnforcementCase>(`${ADMIN_AUTH_PATH}/listings/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: input, idempotencyKey });
+    enforceListing(id: string, action: 'force-delist' | 'permanently-remove', input: EnforcementFieldsInput, idempotencyKey: string, reportId?: string): Promise<AdminEnforcementCase> {
+      return request<AdminEnforcementCase>(`${ADMIN_AUTH_PATH}/listings/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: reportId ? { ...input, reportId } : input, idempotencyKey });
     },
 
     listAppeals(params: { status?: GovAppealStatus; scanStatus?: GovScanStatus; cursor?: string; limit?: number } = {}): Promise<AdminPage<AdminAppealItem>> {

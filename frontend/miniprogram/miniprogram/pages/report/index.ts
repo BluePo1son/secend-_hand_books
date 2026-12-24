@@ -40,6 +40,7 @@ interface ReportData {
   feedbackKind: 'error' | 'warning' | 'success' | '';
   submittedId: string;
   fieldError: string;
+  pendingTargetLabel: string;
 }
 interface ReportRuntime {
   generation: number;
@@ -59,6 +60,7 @@ interface ReportMethods {
   onReasonTap(event: { currentTarget: { dataset: { code?: string } } }): void;
   onDetailInput(event: { detail: { value: string } }): void;
   onDiscardPendingTap(): void;
+  onRetryPendingTap(): void;
   onSubmitTap(): Promise<void>;
   onViewProgressTap(): void;
   handleAuthError(error: unknown, guard: SessionGuard): boolean;
@@ -68,7 +70,7 @@ Page<ReportData, ReportMethods>({
     targetType: '', targetId: '', targetLabel: '', reasons: REASON_OPTIONS, reasonCode: '', detail: '',
     detailLength: 0, detailError: '', loading: true, readOnly: false, submitting: false,
     hasPending: false, foreignPending: false, canSubmit: false, feedback: '', feedbackKind: '',
-    submittedId: '', fieldError: '',
+    submittedId: '', fieldError: '', pendingTargetLabel: '',
   },
   onLoad(options) {
     const targetType = options.targetType ?? '';
@@ -105,23 +107,25 @@ Page<ReportData, ReportMethods>({
       if (runtime.identityKey !== identityKey) {
         runtime.identityKey = identityKey;
         runtime.manager = createReportIntentManager({ ownerId: user.id, storage: runtimeStorage });
-        this.setData({ reasonCode: '', detail: '', detailLength: 0, detailError: '', feedback: '', feedbackKind: '', submittedId: '', hasPending: false, foreignPending: false, submitting: false });
+        this.setData({ reasonCode: '', detail: '', detailLength: 0, detailError: '', feedback: '', feedbackKind: '', submittedId: '', hasPending: false, foreignPending: false, submitting: false, pendingTargetLabel: '' });
       }
       const pending = runtime.manager?.peek() ?? null;
       let hasPending = false; let foreignPending = false; let reasonCode = this.data.reasonCode; let detail = this.data.detail;
       let feedback = this.data.feedback; let feedbackKind = this.data.feedbackKind;
+      let pendingTargetLabel = '';
       if (pending) {
+        pendingTargetLabel = `${labelTargetType(pending.payload.targetType)}（${pending.payload.targetId}）`;
         if (pending.payload.targetType === this.data.targetType && pending.payload.targetId === this.data.targetId) {
           hasPending = true; reasonCode = pending.payload.reasonCode; detail = pending.payload.detail;
           feedback = '上次举报提交结果尚未确认，已恢复填写内容；请重试沿用同一提交标识，避免重复受理。';
           feedbackKind = 'warning';
         } else {
           foreignPending = true;
-          feedback = '你在另一个举报目标有提交结果待确认，请先到“我的举报”核对，或回到原目标重试。';
+          feedback = `你在另一举报目标 ${pendingTargetLabel} 有提交结果待确认；可直接去原目标重试，或放弃后重新举报当前目标。`;
           feedbackKind = 'warning';
         }
       }
-      this.setData({ loading: false, readOnly: user.status === 'BANNED', hasPending, foreignPending, reasonCode, detail,
+      this.setData({ loading: false, readOnly: user.status === 'BANNED', hasPending, foreignPending, reasonCode, detail, pendingTargetLabel,
         detailLength: charCount(detail), feedback, feedbackKind });
       this.syncSubmitState();
     } catch (error) {
@@ -132,17 +136,17 @@ Page<ReportData, ReportMethods>({
   syncSubmitState(patch = {}) {
     const merged = { ...this.data, ...patch } as ReportData;
     const valid = validateReportForm(merged).ok;
-    this.setData({ ...patch, canSubmit: !merged.submitting && !merged.readOnly && !merged.foreignPending && valid });
+    this.setData({ ...patch, canSubmit: !merged.submitting && !merged.readOnly && !merged.foreignPending && !merged.submittedId && valid });
   },
   onReasonTap(event) {
-    if (this.data.hasPending || this.data.foreignPending || this.data.submitting) return;
+    if (this.data.hasPending || this.data.foreignPending || this.data.submitting || this.data.submittedId) return;
     const code = event.currentTarget.dataset.code ?? '';
     if (!REASON_OPTIONS.some((o) => o.value === code)) return;
     this.setData({ fieldError: '' });
     this.syncSubmitState({ reasonCode: code });
   },
   onDetailInput(event) {
-    if (this.data.hasPending || this.data.foreignPending || this.data.submitting) return;
+    if (this.data.hasPending || this.data.foreignPending || this.data.submitting || this.data.submittedId) return;
     const detail = event.detail.value;
     const length = charCount(detail);
     this.setData({ fieldError: '' });
@@ -151,11 +155,17 @@ Page<ReportData, ReportMethods>({
   onDiscardPendingTap() {
     if (this.data.submitting) return;
     runtimeFor(this).manager?.discard();
-    this.setData({ hasPending: false, foreignPending: false, feedback: '已放弃本次待确认举报，可修改后重新提交。', feedbackKind: 'warning' });
-    this.syncSubmitState({ hasPending: false, foreignPending: false });
+    this.setData({ hasPending: false, foreignPending: false, pendingTargetLabel: '', feedback: '已放弃本次待确认举报，可修改后重新提交。', feedbackKind: 'warning' });
+    this.syncSubmitState({ hasPending: false, foreignPending: false, pendingTargetLabel: '' });
+  },
+  onRetryPendingTap() {
+    if (this.data.submitting) return;
+    const pending = runtimeFor(this).manager?.peek();
+    if (!pending) return;
+    wx.redirectTo({ url: `/pages/report/index?targetType=${encodeURIComponent(pending.payload.targetType)}&targetId=${encodeURIComponent(pending.payload.targetId)}` });
   },
   async onSubmitTap() {
-    if (this.data.submitting) return;
+    if (this.data.submitting || this.data.submittedId) return;
     const runtime = runtimeFor(this);
     const manager = runtime.manager;
     if (!manager) return;

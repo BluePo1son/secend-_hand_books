@@ -27,9 +27,10 @@ describe('M4B admin API service through same-origin proxy', () => {
     expect(calls[2]).toMatchObject({ url: '/api/v1/admin/reports/r%201/resolve', init: { method: 'POST', credentials: 'include', body: JSON.stringify({ status: 'DISMISSED', resolutionNote: ' 不成立 ' }) } });
     expect((calls[2].init.headers as Record<string, string>)[ADMIN_CSRF_HEADER]).toBe('shuxiang-admin');
     const input = { reasonCode: 'FRAUD' as const, reasonDetail: '原因', ruleBasis: '依据', evidenceRefs: ['引用'] };
-    await api.enforceListing('l1', 'force-delist', input, 'uuid-key');
+    await api.enforceListing('l1', 'force-delist', input, 'uuid-key', 'report-1');
     expect(calls[3].url).toBe('/api/v1/admin/listings/l1/force-delist');
     expect((calls[3].init.headers as Record<string, string>)['Idempotency-Key']).toBe('uuid-key');
+    expect(JSON.parse(String(calls[3].init.body))).toEqual({ ...input, reportId: 'report-1' });
     await api.enforceListing('l1', 'permanently-remove', input, 'uuid-key-2');
     expect(calls[4].url).toBe('/api/v1/admin/listings/l1/permanently-remove');
     await api.decideAppeal('a1', { decision: 'ACCEPTED', decisionNote: '通过', restorationStatus: 'ON_SALE' });

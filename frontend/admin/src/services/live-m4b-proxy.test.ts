@@ -145,14 +145,17 @@ describe.skipIf(!enabled)('live M4B governance full flow through Vite proxy', ()
       expect([403, 404]).toContain(hiddenSecond.status);
 
       const enforceKey = uuid();
-      const removed = await superApi.enforceListing(listingId, 'permanently-remove', fields, enforceKey);
+      const removed = await superApi.enforceListing(listingId, 'permanently-remove', fields, enforceKey, reportId);
       expect(removed).toMatchObject({ listingId, caseType: 'PERMANENT_REMOVE', status: 'ACTIVE', listing: { status: 'REMOVED' } });
-      const replayedEnforcement = await superApi.enforceListing(listingId, 'permanently-remove', fields, enforceKey);
+      const replayedEnforcement = await superApi.enforceListing(listingId, 'permanently-remove', fields, enforceKey, reportId);
       expect(replayedEnforcement.id).toBe(removed.id);
       const hiddenMain = await studentRequest(reporter.token, 'GET', `/listings/${listingId}`);
       expect([403, 404]).toContain(hiddenMain.status);
       const resolved = await superApi.resolveReport(reportId, { status: 'RESOLVED', resolutionNote: 'M4B联调：举报成立，已永久移除并留审计。' });
-      expect(resolved).toMatchObject({ id: reportId, status: 'RESOLVED', resolutionNote: 'M4B联调：举报成立，已永久移除并留审计。' });
+      expect(resolved).toMatchObject({
+        id: reportId, status: 'RESOLVED', resolutionNote: 'M4B联调：举报成立，已永久移除并留审计。',
+        reporter: { id: reporter.user.id }, handledByAdminId: expect.any(String), target: { type: 'LISTING', id: listingId, listing: { id: listingId, status: 'REMOVED' } }, needsPriorityReview: false,
+      });
 
       const sellerCases = await studentRequest(seller.token, 'GET', '/me/enforcement-cases');
       expect(sellerCases.status).toBe(200);

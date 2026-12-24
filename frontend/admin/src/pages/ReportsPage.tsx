@@ -53,6 +53,9 @@ export function ReportsPage() {
     const token = requests.begin();
     setLoading(true);
     setLoadError('');
+    setLoadingMore(false);
+    setItems([]);
+    setNextCursor(null);
     adminApi.listReports({
       ...(statusFilter === 'ALL' ? {} : { status: statusFilter }),
       ...(scanFilter === 'ALL' ? {} : { scanStatus: scanFilter }),
@@ -70,7 +73,7 @@ export function ReportsPage() {
   }, [statusFilter, scanFilter, reloadKey, handleSessionError, requests]);
 
   const loadMore = async () => {
-    if (!nextCursor || loadingMore) return;
+    if (!nextCursor || loadingMore || loading) return;
     const token = requests.begin();
     setLoadingMore(true);
     try {
@@ -132,7 +135,7 @@ export function ReportsPage() {
     try {
       if (enforce && listing && fields?.ok && !enforcementDone) {
         if (!enforcementKeyRef.current) enforcementKeyRef.current = newIdempotencyKey();
-        const result = await adminApi.enforceListing(listing.id, action as 'force-delist' | 'permanently-remove', fields.value, enforcementKeyRef.current);
+        const result = await adminApi.enforceListing(listing.id, action as 'force-delist' | 'permanently-remove', fields.value, enforcementKeyRef.current, selected.id);
         enforcementDone = true; enforcementDoneRef.current = true;
         enforcedMessage = `已执行${govTargetLabel('LISTING')}处置 ${result.caseType === 'PERMANENT_REMOVE' ? '永久移除' : '强制下架'}（处置单 ${result.id}）`;
       }
@@ -146,6 +149,7 @@ export function ReportsPage() {
       const message = formatAdminError(error, '举报处理失败，请稍后重试');
       setFormError(enforcementDone ? `书目处置已成功，但举报归档失败：${message}` : message);
       setFeedback({ type: 'error', text: message });
+      if (enforcementDone) setSelected(null);
       refresh();
     } finally { setSubmitting(false); }
   };
@@ -206,7 +210,7 @@ export function ReportsPage() {
       {loadError && <Alert className="page-alert" type="error" showIcon message={loadError} />}
       <Card className="page-card table-card">
         <Table<AdminReportItem> rowKey="id" columns={columns} dataSource={items} loading={loading} pagination={false} locale={{ emptyText: loading ? '正在加载举报队列…' : loadError ? '加载失败，请重试' : '当前筛选条件下暂无举报' }} scroll={{ x: 1050 }} />
-        {nextCursor && <div className="pagination-footer"><Button onClick={() => void loadMore()} loading={loadingMore} disabled={loadingMore}>加载更多</Button></div>}
+        {nextCursor && <div className="pagination-footer"><Button onClick={() => void loadMore()} loading={loadingMore} disabled={loadingMore || loading}>加载更多</Button></div>}
       </Card>
       <Modal open={selected !== null} title="举报详情与处置" width={760} onCancel={closeModal} footer={null} destroyOnHidden>
         {selected && (
@@ -223,7 +227,7 @@ export function ReportsPage() {
               <div className="detail-block">
                 <Text strong>填写处理结论并执行</Text>
                 <label className="form-label" htmlFor="report-resolution-status">举报结论</label>
-                <Select id="report-resolution-status" value={resolutionStatus} onChange={(v) => { setResolutionStatus(v); if (v === 'DISMISSED') { setAction('NONE'); resetEnforcementKey(); } setFormError(''); }} style={{ width: '100%' }} options={[{ value: 'RESOLVED', label: '成立/已核实 → 已处理（RESOLVED）' }, { value: 'DISMISSED', label: '不成立 → 不成立（DISMISSED；不得处置书目）' }]} />
+                <Select id="report-resolution-status" value={resolutionStatus} onChange={(v) => { setResolutionStatus(v); if (v === 'DISMISSED') { setAction('NONE'); resetEnforcementKey(); } setFormError(''); }} style={{ width: '100%' }} disabled={submitting || enforcementDoneRef.current} options={[{ value: 'RESOLVED', label: '成立/已核实 → 已处理（RESOLVED）' }, { value: 'DISMISSED', label: '不成立 → 不成立（DISMISSED；不得处置书目）' }]} />
                 <label className="form-label" htmlFor="report-resolution-note">处理结论说明（1–500 字，纯文本）</label>
                 <TextArea id="report-resolution-note" rows={3} value={resolutionNote} maxLength={500} showCount onChange={(e) => { setResolutionNote(e.target.value); setFormError(''); }} disabled={submitting} placeholder="说明核实情况与结论；链接按纯文本保存显示" />
                 {resolutionStatus === 'RESOLVED' && target?.listing && (
