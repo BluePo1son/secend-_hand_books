@@ -186,9 +186,9 @@ src/
 - `20261223014521_m3_search_conversations`：会话/参与者/entry 表、BIGSERIAL 条目、幂等唯一键、类型/长度/摘要 CHECK 与未读覆盖索引。
 - `20261223064252_m4a_reservations`：`reservations` 表/枚举、外键、列表与到期索引、部分唯一 active 预约索引、时间/文本/状态一致性 CHECK；不改 M1–M3 历史迁移或数据。
 - `20261223084337_m4b_governance`：新增 `reports`、`content_scan_tasks`、`enforcement_cases`、`appeals` 与治理枚举、外键/索引、文本/证据/生命周期 CHECK、未决举报/未决申诉部分唯一索引及扫描任务 `UNIQUE(target_type,target_id)`；保持 M1–M4A 历史迁移、数据与 M3 覆盖索引不变。
-- `20261224090000_listing_seller_images`（v0.5）：删除 `listings.author` 列并重建 `listings_text_lengths_check`（仅约束 title/condition_note）；`cover_source`、`cover_image_key`、`image_keys` 沿用上一迁移已建字段。本机同样为手写 SQL 经 `psql` 应用并登记 `_prisma_migrations`。
-- `20261224100000_drop_listing_author`（v0.6）：`ALTER TABLE "listings" DROP COLUMN IF EXISTS "author"`，彻底落地 v0.5 声明的作者列删除；本机同样经 `psql` 应用并登记 `_prisma_migrations`。
 - `20261224060000_account_student_roster_cover`：`VerificationMethod` 加 `ROSTER`；新增 `ListingCoverSource { PLATFORM, SELLER }`；`users` 加学号哈希/脱敏学号/密码哈希/失败计数/锁定截止/改密时间；`listings` 加 `cover_source/cover_image_key/image_keys`；新建 `student_roster_entries` 及其索引。注：本机 Windows `prisma migrate dev` 的 schema-engine 连库失败（退出码 5），该迁移为手写 SQL 经 `psql` 应用并登记 `_prisma_migrations`；正常环境应使用 `prisma migrate deploy`。
+- `20261224090000_listing_seller_images`（v0.5）：**保留** `listings.author` 历史列并 `SET DEFAULT ''`，重建 `listings_text_lengths_check`（仅约束 title/condition_note），并把已有图片的书目回填 `cover_source='SELLER'`/`cover_image_key`；`cover_source`、`cover_image_key`、`image_keys` 沿用上一迁移已建字段。本机同样为手写 SQL 经 `psql` 应用并登记 `_prisma_migrations`。
+- `20261224100000_drop_listing_author`（v0.6）：`ALTER TABLE "listings" DROP COLUMN IF EXISTS "author"`，彻底落地 v0.5 声明的作者列删除；本机同样经 `psql` 应用并登记 `_prisma_migrations`。
 
 ### M4B 治理后端要点
 

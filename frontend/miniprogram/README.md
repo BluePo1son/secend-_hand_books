@@ -34,7 +34,7 @@ pnpm typecheck      # npx tsc --noEmit -p tsconfig.json
 pnpm test           # npx vitest run
 ```
 
-最近一次（2026-12-24）验证：`tsc` 通过、`eslint` 通过、Vitest 36 files / 242 tests 通过（3 个 live 联调用例默认 skipped）。
+最近一次（2026-12-24）验证：`tsc` 通过、`eslint` 通过、Vitest 38 files / 250 tests 通过（另 3 个 live 联调文件默认 skipped，合计 41 files / 253 tests）。
 
 - 现有 `package.json` **没有 `build` 脚本**：原生小程序由微信开发者工具 TypeScript 编译插件与 WXML/WXSS 编译器构建，不能在本机没有开发者工具时伪造原生构建结果。Vitest 覆盖纯 TS API、校验、幂等键生命周期、页面控制器（mock `wx`）与本地占位资源完整性。
 - 普通 `pnpm test` 会跳过真实后端联调用例。启动后端后可选运行 PowerShell：
