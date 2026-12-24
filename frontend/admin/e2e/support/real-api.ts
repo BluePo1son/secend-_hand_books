@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 
@@ -71,15 +72,42 @@ export async function createStudent(label: string, inviteCode: string, runId: st
   return { token, user: me.data.data };
 }
 
+/** 最小 JPEG 头字节：仅需通过服务端魔数校验，不参与展示。 */
+const E2E_JPEG_BYTES = Buffer.from([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
+]);
+
+export async function uploadListingImage(token: string): Promise<string> {
+  const context = await playwrightRequest.newContext({ baseURL: E2E_ORIGIN });
+  try {
+    const response = await context.post('/api/v1/listings/images', {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: {
+        file: { name: 'e2e-book.jpg', mimeType: 'image/jpeg', buffer: E2E_JPEG_BYTES },
+      },
+    });
+    if (response.status() !== 201) {
+      throw new Error(
+        `Listing image upload failed with HTTP ${response.status()}: ${await response.text()}`,
+      );
+    }
+    const body = (await response.json()) as { data: { imageKey: string } };
+    return body.data.imageKey;
+  } finally {
+    await context.dispose();
+  }
+}
+
 export async function createListing(token: string, label: string, suffix: string): Promise<string> {
+  const imageKey = await uploadListingImage(token);
   const response = await studentCall<{ data: { id: string } }>(token, 'POST', '/listings', {
     category: 'REFERENCE',
     title: `E2E ${label} ${suffix}`,
-    author: `E2E作者 ${suffix}`,
     originalPriceCents: 6600,
     priceCents: 3300,
     conditionLevel: 'LIKE_NEW_90',
     conditionNote: '仅供自动化浏览器测试使用的真实联调书目，请勿当作真实商品。',
+    imageKeys: [imageKey],
   }, { 'Idempotency-Key': randomUUID() });
   if (response.status !== 201) {
     throw new Error(`Listing creation failed with HTTP ${response.status}`);

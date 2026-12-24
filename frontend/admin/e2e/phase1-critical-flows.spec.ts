@@ -91,7 +91,8 @@ test('登录、正式文案与真实 401 会话失效回到登录页', async ({ 
   await expect(page).toHaveURL(/\/admin\/#\/verifications$/);
   await expect(page.getByRole('heading', { name: '认证审核' })).toBeVisible();
   const navigation = page.getByRole('menu');
-  await expect(navigation.getByText('准入与账号', { exact: true })).toBeVisible();
+  await expect(navigation.getByText('用户与准入', { exact: true })).toBeVisible();
+  await expect(navigation.getByText('内容与交易', { exact: true })).toBeVisible();
   await expect(navigation.getByText('风险与治理', { exact: true })).toBeVisible();
   await expect(page.getByText(/M4B 本地联调|M2 运营管理|M4B 举报 · 处置/)).toHaveCount(0);
 
@@ -238,7 +239,8 @@ test('审计查询：真实目标筛选、requestId 留痕与刷新保留筛选'
   await expect(auditRow).toBeVisible();
   await expect(auditRow).toContainText('ADMIN');
   await expect(auditRow.locator('td').nth(4)).not.toBeEmpty();
-  expect(await page.getByRole('button', { name: /编辑|删除|导出/ }).count()).toBe(0);
+  await expect(page.getByRole('button', { name: /编辑|删除/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /导出 CSV/ })).toBeVisible();
 
   await page.reload();
   await expect(page).toHaveURL(/targetType=REPORT/);
