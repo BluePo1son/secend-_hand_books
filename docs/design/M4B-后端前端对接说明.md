@@ -1,6 +1,6 @@
 # M4B 后端 → 前端对接说明（举报、处置、申诉与运营治理）
 
-> 状态：**合同冻结（2026-12-23）**。仅后端实现；M4B 前端 B5 与人工验收另开前端阶段。M4A 预约合同继续有效。
+> 状态：**合同冻结（2026-12-23）；合同字段、权限与错误码不变。** 当前进展（2026-12-24 Phase 0 状态勘误）：M4B 举报、处置、申诉与运营治理前后端已完成，自动化与真实代理联调通过，**产品负责人人工验收未完成**；现行能力与验收口径见[运营后台产品基线与信息架构](./运营后台产品基线与信息架构.md)。M4A 预约合同继续有效。
 > 依据：PRD v0.3 §6.9/§7/AC-13/19/20/23；技术方案 v0.2 §5.2/§6.7/§6.8/§7.3/§12；M4 实施计划 B1–B4；产品确认 Q2/Q3/Q4。
 
 ## 1. 通用约定
@@ -201,7 +201,7 @@ Body 仅：
 - **迁移**：`20261223084337_m4b_governance` 已在已有 M4A 数据库成功应用；仅新增 M4B 表/枚举/外键/索引/CHECK/部分唯一索引，保留 M1–M4A 历史迁移、数据及 M3 `conversation_entries_unread_idx`。复核新增 `20261224015043_m4b_restrict_admin_history`，将治理审计关联的管理员外键从 `SET NULL` 改为 `RESTRICT`，与终态 CHECK 一致，保留历史管理员追溯。
 - **最终验证（含复核修复）**：`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm test:e2e`、`pnpm build` 全部通过；后端单元 **12 suites / 59 tests**；真实 PostgreSQL e2e **12 suites / 65 tests**（M4B 5 项场景 + M1–M4A 全部回归）。小程序 lint/typecheck 通过，Vitest **33 个文件 / 222 项通过、3 个 live 文件默认跳过**；运营后台 lint/typecheck/test/build 通过，**23 项通过、3 项 live 默认跳过**；`LIVE_M4B=1` 经真实 Vite 同源代理与 Cookie 全链路通过。
 - **e2e 覆盖**：MESSAGE 举报在内容安全故障中仍 201 受理、同键重放/冲突/未决防重、异步 worker 失败 attempts=1→1 分钟、再失败→5 分钟、恢复后 PASSED 不改业务状态/原文、FLAGGED 仅优先标记不自动处置；OPERATOR 强制下架真实并发同键两请求同 201 只建一单，取消 PENDING 预约 PLATFORM 且不回售、公开隐藏；SUPER_ADMIN 永久移除取消逾期 CONFIRMED 不回售、公开详情/搜索不可见、卖家记录/我的发布可见；申诉内容故障仍受理、重复未决 409、跨用户 404、OPERATOR 接受越权 403、驳回维持、重新申诉后 SUPER_ADMIN 恢复 ON_SALE 的内容 FLAGGED/503 fail-closed 与成功恢复、FORCE_DELISTED 第二分支；封禁/解封超级管理员独占、级联下架并取消 PENDING/CONFIRMED、封禁用户只读/可申诉、解封不恢复书目；审计只追加、双角色可查、targetType 过滤与游标分页非法 cursor 400。
-- **Docker Compose**：最终镜像重建并健康检查通过（见交付报告）；实际接口与迁移在本地 `book_dev` PostgreSQL 16 验证。当前仍为 fake 微信/内容安全联调环境；M4B 小程序与运营后台前端已完成并通过自动化/真实代理联调，待产品负责人人工验收。
+- **Docker Compose**：最终镜像重建并健康检查通过（见交付报告）；实际接口与迁移在本地 `book_dev` PostgreSQL 16 验证。当前仍为 fake 微信/内容安全联调环境；M4B 小程序与运营后台前端已完成，自动化与真实代理联调通过，产品负责人人工验收未完成。
 - **独立评审加固**：发布/重新上架与申诉恢复 ON_SALE 在事务内先锁卖家用户行校验 ACTIVE（与封禁 user→listings 锁序一致），消除封禁并发漏掉新上架书目的竞态；申诉提交先锁处置单行；内容扫描/恢复重检增加 10 秒调用超时及显式 15 秒事务超时；举报目标 UUID/消息 id 规范化；到期幂等记录用 `deleteMany` 容忍后台清理并发；强制下架升级永久移除后旧单申诉 409，最新永久移除单接受时同事务撤销全部旧 ACTIVE 单；恢复 FORCE_DELISTED 新建 ACTIVE 整改单供整改后再次申诉；adminGovernanceWrite 按管理员 id 独立计数。e2e 增补旧单绕过失败、最新永久移除恢复、FORCE_DELISTED 整改新单再次申诉成功场景。
 - **已知风险/边界**：举报/申诉原文不可变，仅本人及授权运营可见；后台 JSON 返回纯文本，前端必须按文本渲染不将链接可点；worker 外部检测调用发生在任务行锁内（单条领取），高并发时可能降低吞吐但不会重复处理；审计仅提供分页查询与 targetType 过滤，无全文检索/导出；发送、书目同步内容检测与原 M1–M4A 语义保持不变。
 - **交付前独立复核修复**：已售书目（存在 `COMPLETED` 预约）申诉不得选择 ON_SALE，返回 422 `SOLD_LISTING_CANNOT_RESTORE_ON_SALE`（整改单再次申诉同样拦截），仅可恢复 FORCE_DELISTED 保持隐藏；接受申诉撤销覆盖处置前按 listing→active cases 稳定锁序，若覆盖范围还有其他未决申诉返回 409 `OTHER_PENDING_APPEALS_EXIST`，不再留下无法决定的 SUBMITTED 申诉；提交申诉改为先锁 listing 再锁 case，避免与撤销并发。举报 MESSAGE 仅会话参与者可提交，其他已认证用户与不存在统一 404；列表/处置返回 AdminReportView、学生 latestAppeal.case、APPEAL_ACCEPTED metadata.appealId 对齐契约；平台取消预约补 `RESERVATION_CANCELLED` 审计；管理员队列批量查询消除 N+1；自由文本与证据引用由 service 统一返回 422 业务错误码；强制处置可选 `reportId` 在锁内核对仍为 OPEN/IN_REVIEW 且目标匹配，过期举报不得再执行处置。运营后台修复筛选/刷新与加载更多竞态、提交中锁定结论、过期处置成功后关闭失效弹框；小程序修复跨目标待确认提供去原目标重试/放弃、已受理举报禁止重复提交、401 清举报草稿、清理 README 旧占位说明。

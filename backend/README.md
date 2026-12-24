@@ -1,6 +1,6 @@
 # backend · 书巷独立后端
 
-> 当前状态：**M2/M3/M4A 已验收，M4B 治理前后端已完成并通过自动化/真实代理联调，待人工验收**。在既有认证/书目/搜索/会话/预约基础上，M4B 新增举报受理与异步内容扫描 worker、平台强制下架/永久移除、账号封禁/解封、处置记录与申诉复核、运营审计查询及 RBAC；对接见 [M4B 对接说明](../docs/design/M4B-后端前端对接说明.md)、[M4A 对接说明](../docs/design/M4-后端前端对接说明.md)。
+> 当前状态：**M2/M3/M4A 已验收；M4B 治理前后端已完成，自动化与真实代理联调通过，产品负责人人工验收未完成**。在既有认证/书目/搜索/会话/预约基础上，M4B 新增举报受理与异步内容扫描 worker、平台强制下架/永久移除、账号封禁/解封、处置记录与申诉复核、运营审计查询及 RBAC；对接见 [M4B 对接说明](../docs/design/M4B-后端前端对接说明.md)、[M4A 对接说明](../docs/design/M4-后端前端对接说明.md)，运营后台现行状态与分阶段范围见 [运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)。
 
 ## 技术栈
 
@@ -27,7 +27,7 @@ docker compose -f backend/docker-compose.yml logs -f api
 - 开发 seed 自动导入：演示学生、演示书目、邀请码、管理员、预约地点与预约设置
 - 停止：`docker compose -f backend/docker-compose.yml down`（保留数据卷；`-v` 会清空本地数据）
 
-> Compose 是当前 M2/M3 开发联调环境：`NODE_ENV=development`、fake 微信登录、fake 内容安全、邀请码校内认证、公开的开发默认管理员密码。不能用于生产。
+> Compose 是当前本地开发联调环境（已含 M1–M4B）：`NODE_ENV=development`、fake 微信登录、fake 内容安全、邀请码校内认证、公开的开发默认管理员密码。不能用于生产。
 
 ### 开发演示账号
 
@@ -94,7 +94,7 @@ pnpm start:dev
 | `pnpm smoke:m2` | 对运行中 API 做 13 项 HTTP 连通性验证 |
 | `pnpm smoke:m3` | 对运行中 API 做 M3 非破坏性业务数据连通性验证（会登录创建会话记录；不改写书目、消息或已读游标） |
 
-## 已实现模块（M1/M2 + M3）
+## 已实现模块（M1–M4B 后端）
 
 ```text
 src/
@@ -106,7 +106,7 @@ src/
 ├─ reservations/            # M4A 可约时段、提交预约、状态机、实时成交数、到期任务与幂等清理
 ├─ governance/              # M4B 举报/异步扫描、平台处置、封禁解封、申诉复核、审计查询与 RBAC
 ├─ catalog-config/          # 公共地点、预约设置（只做配置，不含预约创建）
-├─ audit/                   # 管理员操作审计日志（仅写入，查询接口留 M4）
+├─ audit/                   # 管理员操作审计日志（应用层只新增写入；只读查询由 governance/audit-logs 提供）
 ├─ integrations/
 │  ├─ wechat/               # fake 登录适配器
 │  └─ content-security/     # 内容安全端口 + fake 适配器
@@ -144,11 +144,12 @@ src/
 - 预约创建/动作/查询有效状态/可约时段/到期任务/幂等过期统一使用数据库时钟并截断到毫秒，避免 Node 与 PostgreSQL 主机时钟偏差；操作事务内所有查询复用同一 `tx` 连接，单连接池不会互相等待。
 - 预约写接口使用 `reservationWrite` 限流策略；后台定时器在 `NODE_ENV=test` 关闭，测试通过 `ReservationsService.runExpiryOnce(now?)` 与 `runIdempotencyCleanupOnce(now?)` 注入验证。
 
+> **验收状态：** M4A 预约交易已通过自动化、真实联调与人工验收；M4B 举报/处置/申诉/封禁/审计查询后端与运营后台真实页面已完成，自动化与真实代理联调通过，**产品负责人人工验收未完成**。运营后台归 `frontend/admin/`，其现行能力、确认的 Phase 2 扩展与权限矩阵见[运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)。
+
 ### 当前明确未做
 
 - 真实微信 `jscode2session`、真实微信内容安全、对象存储（M5，依赖 AppID）。
-- M4A 预约交易已通过自动化、真实联调与人工验收；M4B 举报/处置/申诉/封禁/审计查询及后台页面正在进入实施。
-- `/admin/audit-logs` 查询接口与运营后台审计/治理页面（M4）；M2 的登录、认证审核、邀请码、地点与预约设置页面已实现。
+- 真实生产同源反代与 HTTPS、完整验收证据矩阵仍待后续阶段；不把开发环境自动化通过写成生产或人工验收通过。
 - 人工认证的文件上传：当前人工 provider 收 5–500 字说明供审核；真实材料上传在部署/隐私方案确定后补充。
 
 ## 数据库迁移
@@ -166,5 +167,5 @@ src/
 - 处置/封禁统一 `listings → reservations` 锁序；有 PENDING_CONFIRMATION/CONFIRMED 时锁预约并置 `CANCELLED,cancelledBy=PLATFORM,cancelReason='平台处置'`，不回售；书目置 `FORCE_DELISTED/REMOVED`，写 `enforcement_cases(ACTIVE)` 与审计。`REMOVED` 不重复建单；恢复只可由 SUPER_ADMIN 接受申诉后经后台接口完成（ON_SALE 需内容重检通过且卖家未封禁；否则可选 FORCE_DELISTED）。
 - RBAC：OPERATOR 可举报处理、强制下架、查询/处理申诉（仅驳回）；SUPER_ADMIN 独享永久移除、封禁/解封、接受申诉恢复、撤销处置；`GET /admin/audit-logs` 两角色只读分页追加日志。封禁用户仍可只读及提交本人申诉，不能发布/举报/交易；解封不自动恢复书目。
 - 新限流策略 `reportCreate`/`appealCreate`/`adminGovernanceWrite` 沿用 RateLimitGuard 与 TRUST_PROXY_HOPS；后台处置必须 UUID Idempotency-Key，24h 幂等响应与业务/审计同事务，同键并发等待并重放。
-- 验证：单元 12 suites/59 tests；真实 PostgreSQL e2e 12 suites/65 tests（M4B 新增 5 项，M1–M4A 全部回归）；M4B 前端 B5 与人工验收未开始，本轮不改 frontend。
+- 验证记录：后端单元 12 suites/59 tests；真实 PostgreSQL e2e 12 suites/65 tests（M4B 新增 5 项，M1–M4A 全部回归）；运营后台自动化与真实代理联调通过（记录见 [M4B 对接说明 §9](../docs/design/M4B-后端前端对接说明.md)，含 admin 23 项通过、3 个 live 默认跳过与 `LIVE_M4B=1` 全链路）；**产品负责人人工验收未完成**。Phase 0 仅修订文档，未重跑这些测试/联调。
 - 已应用迁移不手改；修改 `prisma/schema.prisma` 后生成新迁移。生产不执行 seed。不提交 `.env`、`node_modules/`、`dist/`、`coverage/`、真实密钥或真实学生信息。
