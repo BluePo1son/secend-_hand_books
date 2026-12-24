@@ -111,6 +111,7 @@ src/
 ├─ reservations/            # M4A 可约时段、提交预约、状态机、实时成交数、到期任务与幂等清理
 ├─ governance/              # M4B 举报/异步扫描、平台处置、封禁解封、申诉复核、审计查询与 RBAC
 ├─ catalog-config/          # 公共地点、预约设置（只做配置，不含预约创建）
+├─ admin-query/             # 运营后台 Phase 2 只读查询：总览、书目/用户/预约列表与详情、审计扩展筛选与 CSV 导出
 ├─ audit/                   # 管理员操作审计日志（应用层只新增写入；只读查询由 governance/audit-logs 提供）
 ├─ integrations/
 │  ├─ wechat/               # fake 登录适配器
@@ -151,7 +152,7 @@ src/
 - 预约创建/动作/查询有效状态/可约时段/到期任务/幂等过期统一使用数据库时钟并截断到毫秒，避免 Node 与 PostgreSQL 主机时钟偏差；操作事务内所有查询复用同一 `tx` 连接，单连接池不会互相等待。
 - 预约写接口使用 `reservationWrite` 限流策略；后台定时器在 `NODE_ENV=test` 关闭，测试通过 `ReservationsService.runExpiryOnce(now?)` 与 `runIdempotencyCleanupOnce(now?)` 注入验证。
 
-> **验收状态：** M4A 预约交易已通过自动化、真实联调与人工验收；M4B 举报/处置/申诉/封禁/审计查询后端与运营后台真实页面已完成，自动化与真实代理联调通过，**产品负责人人工验收未完成**。运营后台归 `frontend/admin/`，其现行能力、确认的 Phase 2 扩展与权限矩阵见[运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)。
+> **验收状态：** M4A 预约交易已通过自动化、真实联调与人工验收；M4B 举报/处置/申诉/封禁/审计查询后端与运营后台真实页面已完成，自动化与真实代理联调通过，**产品负责人人工验收未完成**。运营后台 Phase 2 扩展（合同 v1.0 已冻结）已完成只读查询模块 `admin-query` 与旧列表游标分页，自动化检查通过（后端单元 13/73、真实 PostgreSQL e2e 18/95），真实浏览器/代理 live 联调与人工验收未完成。运营后台归 `frontend/admin/`，其现行能力、Phase 2 扩展与权限矩阵见[运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)，接口合同见[运营后台 Phase 2 · API 合同](../docs/design/运营后台-Phase2-API合同.md)。
 
 ### 学号账号与平台书封要点（2026-12-24）
 
@@ -159,7 +160,16 @@ src/
 - 名册：`StudentRosterService` 查询 `student_roster_entries`，为空或异常抛 503 `VERIFY_SERVICE_UNAVAILABLE`；该服务即学校官方接口适配位。`scripts/import-roster.mjs` 按 CSV `studentId,eligible` 导入，只写 HMAC，`--replace` 做整批同步。
 - 校验规则（`src/auth/student-id.util.ts`）：学号去空白/大写/保留前导零、4–20 位字母数字；密码 8–20 位含字母与数字且不得与学号相同；昵称 2–12 字，默认「同学+4 位随机」；头像限定 `avatar_default|avatar_leaf|avatar_sun`。
 - 书封（v0.6 更新）：`ListingView` 输出 `coverSource`、`coverImageKey` 与 `imageKeys`；新发布/编辑书目写入 `SELLER` 与实拍首图；种子与 `listings:backfill-images` 为历史/演示无图书目补写 `/uploads/listings/<sellerId>/...` 占位实拍并置 `coverSource=SELLER`（幂等）。卖家实拍经 `POST /listings/images` 落 `UPLOAD_DIR/listings/<sellerId>/<uuid>.<ext>` 并由 `/uploads` 静态服务提供；归属校验失败/文件类型或大小不符返回 422/413/415 对应错误码；限流策略 `listingImageUpload`。平台真实书封仍由小程序端本地静态资源按书名匹配并作为预览/回退。
-- 验证记录：单测 13 suites / 73 tests（含 `student-id.util.spec.ts` 13 项）、真实 PostgreSQL e2e 16 suites / 76 tests（`account.e2e-spec.ts`、`listing-images.e2e-spec.ts` + v0.6 新增 `avatar-upload.e2e-spec.ts` 2 项；另有一套独立于本轮的运营后台 Phase 2 查询套件在并行开发中）全部通过；Docker 容器实测登录、书目列表（72/72 有图且 `SELLER`）、书目封面与头像上传/静态访问 200、切回预设后旧头像 404。
+- 验证记录：单测 13 suites / 73 tests（含 `student-id.util.spec.ts` 13 项）、真实 PostgreSQL e2e 18 suites / 95 tests（`account.e2e-spec.ts`、`listing-images.e2e-spec.ts`、v0.6 新增 `avatar-upload.e2e-spec.ts` 2 项、Phase 2 新增 `admin-query.e2e-spec.ts` 17 项与 `admin-query-rate-limit.e2e-spec.ts` 2 项）全部通过；Docker 容器实测登录、书目列表（72/72 有图且 `SELLER`）、书目封面与头像上传/静态访问 200、切回预设后旧头像 404。
+
+### 运营后台 Phase 2 只读查询要点（2026-12-24）
+
+- 合同依据：[运营后台 Phase 2 · API 合同](../docs/design/运营后台-Phase2-API合同.md) v1.0（D-1～D-9 全部按建议确认）。新增模块 `src/admin-query/`：`GET /admin/overview`、`GET /admin/listings`、`GET /admin/listings/:id`、`GET /admin/users`、`GET /admin/users/:id`、`GET /admin/reservations`、`GET /admin/reservations/:id`、`GET /admin/audit-logs/export`；全部显式 `@Roles(OPERATOR, SUPER_ADMIN)`，只读不写业务数据。
+- 旧列表分页：`GET /admin/verifications`（`submittedAt ASC, id ASC`）、`GET /admin/invite-codes`（`createdAt DESC, id DESC`）、`GET /admin/locations`（`sortOrder ASC, name ASC, id ASC`）改为 keyset 游标 + `limit`（默认 20/最大 50），统一返回 `{items,nextCursor}` 与 `meta.total`，取消固定 200 条上限；学生端 `GET /api/v1/locations` 行为不变。
+- 时间与筛选：自然日按固定 UTC+8（上海）解析，`from` 取当日 00:00+08:00、`to` 取次日 00:00+08:00（不含）；总览 `range` 默认 7 天、最大 90 天（超限 422 `OVERVIEW_RANGE_TOO_LARGE`），按日聚合且不缓存；用户搜索为昵称/脱敏学号 `ILIKE`（转义通配符）+ 精确 UUID；书目搜索仅书名；审计筛选支持 `targetType/actorType/actorId/action/keyword/from/to`，非法游标 422 `INVALID_CURSOR`。
+- 审计导出：`from/to` 必填、区间 ≤31 自然日（`EXPORT_RANGE_REQUIRED`/`EXPORT_RANGE_TOO_LARGE`）、最多 5000 行（超限 422 `EXPORT_ROW_LIMIT_EXCEEDED`）；输出 UTF-8 BOM + CRLF 的 RFC4180 CSV，文本单元格中和公式注入前缀；`Cache-Control: no-store`；成功写入审计 `AUDIT_LOG_EXPORTED`（`targetType=AUDIT_LOG`）；列表/详情/总览不写审计。
+- 限流与敏感字段：新增 `adminRead`（300 次/分）与 `adminAuditExport`（10 次/分）策略；用户详情不返回认证 `statement`，列表/详情字段按合同白名单输出，详情关联列表各截取最近 20 条，批量 `groupBy` 避免 N+1。
+- 验证记录：`tsc`、`eslint`、`nest build` 通过；真实 PostgreSQL e2e 新增 `test/admin-query.e2e-spec.ts`（17 项：总览/书目/用户/预约/审计筛选导出/旧列表分页/权限/错误码/公式注入中和）与 `test/admin-query-rate-limit.e2e-spec.ts`（2 项），全量 18 suites / 95 tests 通过。
 
 ### 当前明确未做
 
