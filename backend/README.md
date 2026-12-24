@@ -99,6 +99,8 @@ pnpm start:dev
 | `pnpm smoke:m3` | 对运行中 API 做 M3 非破坏性业务数据连通性验证（会登录创建会话记录；不改写书目、消息或已读游标） |
 | `pnpm test:e2e -- listing-images` | 仅运行卖家实拍上传、必填与归属校验 e2e |
 
+> **测试库隔离（重要）**：`test/setup-env.ts` 默认指向独立 `book_test`，并在启动时拒绝任何库名不以 `_test` 结尾的 `DATABASE_URL`（除非显式设 `ALLOW_NON_TEST_DATABASE=1`）。e2e 夹具为保留审计/重放断言不逐条删除；**禁止把 e2e 指向 `book_dev`**，否则“M3联调分页 / M4A联调预约 / M4B联调 / 联调演示工具书”等夹具会留在演示库并出现在小程序「工具词典」列表。运营后台 `LIVE_M4B=1` 真实代理联调测试会在 `finally` 中尽力把新建书目强制下架，避免失败中断时残留公开卡片。
+
 ## 已实现模块（M1–M4B 后端）
 
 ```text

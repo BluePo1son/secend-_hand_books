@@ -59,8 +59,8 @@ function adminSession() {
 /**
  * Optional full M4B integration through the actual Vite dev proxy (admin API client + student raw API).
  * Requires LIVE_M4B=1, LIVE_ADMIN_PASSWORD, LIVE_OPERATOR_PASSWORD and a running `pnpm dev` + local M4B API.
- * Creates throwaway verified students/listings/reports/appeals/audit logs. No delete API: the listings remain
- * FORCE_DELISTED (non-public) in local dev data with titles "M4B联调..." for identification.
+ * Creates throwaway verified students/listings/reports/appeals/audit logs. No delete API: listings are
+ * best-effort force-delisted in finally even when an assertion fails, so they never stay visible on the storefront.
  */
 describe.skipIf(!enabled)('live M4B governance full flow through Vite proxy', () => {
   it('reports -> operator force delist -> permanent remove -> appeal reject -> super restore -> ban/unban -> audit', async () => {
@@ -70,6 +70,7 @@ describe.skipIf(!enabled)('live M4B governance full flow through Vite proxy', ()
     const operatorApi = adminSession();
     let reporter: Awaited<ReturnType<typeof loginStudent>> | null = null;
     let seller: Awaited<ReturnType<typeof loginStudent>> | null = null;
+    const createdListingIds: string[] = [];
     try {
       await expect(superApi.getMe()).rejects.toMatchObject({ status: 401 });
       await superApi.login('admin', adminPassword);
@@ -85,9 +86,11 @@ describe.skipIf(!enabled)('live M4B governance full flow through Vite proxy', ()
       const created = await studentRequest(seller.token, 'POST', '/listings', listingBody('主流程'), { 'Idempotency-Key': uuid() });
       expect(created.status).toBe(201);
       const listingId = created.data.data.id as string;
+      createdListingIds.push(listingId);
       const second = await studentRequest(seller.token, 'POST', '/listings', listingBody('运营强制下架'), { 'Idempotency-Key': uuid() });
       expect(second.status).toBe(201);
       const secondId = second.data.data.id as string;
+      createdListingIds.push(secondId);
 
       const maliciousText = '联调举报：疑似诈骗，请勿打开 https://example.invalid/a?x=1&y=<script>alert(1)</script> 保留为纯文本';
       const reportKey = uuid();
@@ -247,6 +250,16 @@ describe.skipIf(!enabled)('live M4B governance full flow through Vite proxy', ()
       expect(reportQueueAgain.items.find((r) => r.id === reportId)?.status).toBe('RESOLVED');
       await expect(superApi.listAuditLogs({ targetType: 'USER', cursor: 'not-a-cursor' })).rejects.toMatchObject({ status: 400, code: 'INVALID_CURSOR' });
     } finally {
+      for (const listingId of createdListingIds) {
+        try {
+          await superApi.enforceListing(listingId, 'force-delist', {
+            reasonCode: 'OTHER',
+            reasonDetail: 'M4B联调自动化测试收尾：确保残留书目不对学生端公开展示。',
+            ruleBasis: '联调测试数据清理：联调脚本产生的临时书目。',
+            evidenceRefs: ['自动化联调收尾清理'],
+          }, uuid());
+        } catch { /* best-effort: already FORCE_DELISTED/REMOVED or session unavailable */ }
+      }
       for (const session of [reporter, seller]) {
         if (session) { try { await studentRequest(session.token, 'POST', '/auth/logout'); } catch { /* best-effort */ } }
       }
