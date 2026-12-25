@@ -13,9 +13,26 @@ const { Paragraph, Text } = Typography;
 const RANGE_VALUES = ['7', '30', '90'] as const;
 type RangeValue = (typeof RANGE_VALUES)[number];
 
-function Metric({ label, value }: { label: string; value: number }) {
+const TREND_SERIES = [
+  { key: 'newUsers', label: '新增用户', color: '#157a5d' },
+  { key: 'newListings', label: '新增书目', color: '#bf8a3d' },
+  { key: 'newReservations', label: '新增预约', color: '#4c7896' },
+  { key: 'completedReservations', label: '完成预约', color: '#96698a' },
+] as const;
+
+type TrendKey = (typeof TREND_SERIES)[number]['key'];
+
+function Metric({
+  label,
+  value,
+  primary = false,
+}: {
+  label: string;
+  value: number;
+  primary?: boolean;
+}) {
   return (
-    <div className="metric-item">
+    <div className={primary ? 'metric-item metric-item-primary' : 'metric-item'}>
       <span className="metric-label">{label}</span>
       <span className="metric-value">{value}</span>
     </div>
@@ -37,6 +54,131 @@ function MetricCard({
       {hint && <div className="metric-card-hint">{hint}</div>}
       <div className="metric-grid">{children}</div>
     </Card>
+  );
+}
+
+function shortDate(date: string) {
+  const parts = date.split('-');
+  if (parts.length !== 3) {
+    return date;
+  }
+  return `${Number(parts[1])}/${Number(parts[2])}`;
+}
+
+function TrendChart({ trend }: { trend: AdminOverviewTrendPoint[] }) {
+  if (trend.length === 0) {
+    return null;
+  }
+  const width = 920;
+  const height = 248;
+  const padding = { top: 16, right: 18, bottom: 32, left: 42 };
+  const innerWidth = width - padding.left - padding.right;
+  const innerHeight = height - padding.top - padding.bottom;
+  const rawMax = Math.max(
+    1,
+    ...trend.flatMap((point) => TREND_SERIES.map((series) => point[series.key as TrendKey])),
+  );
+  const yMax = Math.max(4, Math.ceil(rawMax / 4) * 4);
+  const ticks = [0, yMax / 4, yMax / 2, (yMax * 3) / 4, yMax];
+  const stepX = trend.length > 1 ? innerWidth / (trend.length - 1) : 0;
+  const xAt = (index: number) =>
+    trend.length > 1 ? padding.left + index * stepX : padding.left + innerWidth / 2;
+  const yAt = (value: number) => padding.top + innerHeight - (value / yMax) * innerHeight;
+  const labelEvery = Math.max(1, Math.ceil(trend.length / 8));
+  const lastShown = Math.floor((trend.length - 1) / labelEvery) * labelEvery;
+  const showDots = trend.length <= 31;
+
+  return (
+    <div className="trend-chart">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+        aria-label="按日趋势折线图"
+      >
+        {ticks.map((tick) => {
+          const y = yAt(tick);
+          return (
+            <g key={tick}>
+              <line
+                x1={padding.left}
+                x2={width - padding.right}
+                y1={y}
+                y2={y}
+                stroke={tick === 0 ? '#dfe5df' : '#eef1ed'}
+                strokeWidth="1"
+              />
+              <text
+                x={padding.left - 10}
+                y={y + 4}
+                textAnchor="end"
+                fontSize="11"
+                fill="#98a49f"
+              >
+                {tick}
+              </text>
+            </g>
+          );
+        })}
+
+        {trend.map((point, index) => {
+          const isLast = index === trend.length - 1;
+          const showLabel =
+            index % labelEvery === 0 ||
+            (isLast &&
+              trend.length - 1 - lastShown >= Math.max(1, Math.floor(labelEvery / 2)));
+          if (!showLabel) {
+            return null;
+          }
+          return (
+            <text
+              key={point.date}
+              x={xAt(index)}
+              y={height - 8}
+              textAnchor={index === 0 ? 'start' : isLast ? 'end' : 'middle'}
+              fontSize="11"
+              fill="#8c9a94"
+            >
+              {shortDate(point.date)}
+            </text>
+          );
+        })}
+
+        {TREND_SERIES.map((series) => {
+          const points = trend.map(
+            (point, index) => `${xAt(index).toFixed(1)},${yAt(point[series.key]).toFixed(1)}`,
+          );
+          return (
+            <g key={series.key}>
+              <polyline
+                points={points.join(' ')}
+                fill="none"
+                stroke={series.color}
+                strokeWidth="2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+              {showDots &&
+                trend.map((point, index) => (
+                  <circle
+                    key={point.date}
+                    cx={xAt(index)}
+                    cy={yAt(point[series.key])}
+                    r="2.8"
+                    fill="#ffffff"
+                    stroke={series.color}
+                    strokeWidth="1.8"
+                  >
+                    <title>
+                      {`${point.date} · ${series.label} ${point[series.key]}`}
+                    </title>
+                  </circle>
+                ))}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 
@@ -70,15 +212,16 @@ export function OverviewPage({ query }: { query: RouteQuery }) {
 
   return (
     <Space direction="vertical" size="middle" className="page-stack">
-      <Card className="page-card">
+      <Card className="page-card overview-hero">
         <div className="page-heading-row">
-          <div>
+          <div className="page-heading-copy">
+            <span className="page-eyebrow">OVERVIEW</span>
             <h1 className="page-heading">运营总览</h1>
             <p className="page-description">
               展示真实运行指标与待办：当前快照为全量实时统计，趋势按上海自然日聚合（UTC+8）。统计口径以 Phase 2 API 合同为准，不提供缓存或预估数据。
             </p>
           </div>
-          <Space wrap>
+          <Space wrap className="page-heading-actions">
             <Segmented<RangeValue>
               aria-label="统计区间"
               value={range}
@@ -112,8 +255,11 @@ export function OverviewPage({ query }: { query: RouteQuery }) {
         </Card>
       ) : overview ? (
         <>
-          <Card className="page-card">
-            <div className="metric-card-title">待办队列</div>
+          <Card className="page-card todo-panel">
+            <div className="todo-panel-head">
+              <div className="metric-card-title">待办队列</div>
+              <span className="todo-panel-hint">优先处理以下待办，保持审核与处置时效</span>
+            </div>
             <div className="todo-grid">
               <button
                 type="button"
@@ -151,7 +297,7 @@ export function OverviewPage({ query }: { query: RouteQuery }) {
 
           <div className="metric-cards">
             <MetricCard title="用户" hint="当前全量快照 / 区间新增">
-              <Metric label="用户总数" value={overview.totals.users.total} />
+              <Metric label="用户总数" value={overview.totals.users.total} primary />
               <Metric label="正常" value={overview.totals.users.active} />
               <Metric label="已封禁" value={overview.totals.users.banned} />
               <Metric label="已认证" value={overview.totals.users.verified} />
@@ -159,7 +305,7 @@ export function OverviewPage({ query }: { query: RouteQuery }) {
               <Metric label="区间新增" value={overview.totals.users.newInRange} />
             </MetricCard>
             <MetricCard title="书目" hint="含已移除与强制下架">
-              <Metric label="书目总数" value={overview.totals.listings.total} />
+              <Metric label="书目总数" value={overview.totals.listings.total} primary />
               <Metric label="在售" value={overview.totals.listings.onSale} />
               <Metric label="预约待确认" value={overview.totals.listings.reservationPending} />
               <Metric label="已预约" value={overview.totals.listings.reserved} />
@@ -170,7 +316,7 @@ export function OverviewPage({ query }: { query: RouteQuery }) {
               <Metric label="区间新增" value={overview.totals.listings.newInRange} />
             </MetricCard>
             <MetricCard title="预约" hint="按当前状态与区间新增">
-              <Metric label="预约总数" value={overview.totals.reservations.total} />
+              <Metric label="预约总数" value={overview.totals.reservations.total} primary />
               <Metric label="待确认" value={overview.totals.reservations.pendingConfirmation} />
               <Metric label="已确认" value={overview.totals.reservations.confirmed} />
               <Metric label="已完成" value={overview.totals.reservations.completed} />
@@ -180,7 +326,7 @@ export function OverviewPage({ query }: { query: RouteQuery }) {
               <Metric label="区间新增" value={overview.totals.reservations.newInRange} />
             </MetricCard>
             <MetricCard title="举报与申诉" hint="未决含 OPEN/IN_REVIEW、SUBMITTED/UNDER_REVIEW">
-              <Metric label="待处理举报" value={overview.totals.reports.open} />
+              <Metric label="待处理举报" value={overview.totals.reports.open} primary />
               <Metric label="复核中举报" value={overview.totals.reports.inReview} />
               <Metric label="已处理举报" value={overview.totals.reports.resolved} />
               <Metric label="不成立举报" value={overview.totals.reports.dismissed} />
@@ -191,14 +337,37 @@ export function OverviewPage({ query }: { query: RouteQuery }) {
               <Metric label="已驳回申诉" value={overview.totals.appeals.rejected} />
             </MetricCard>
             <MetricCard title="处置单" hint="当前生效与已撤销">
-              <Metric label="生效 · 强制下架" value={overview.totals.enforcementCases.activeForceDelist} />
-              <Metric label="生效 · 永久移除" value={overview.totals.enforcementCases.activePermanentRemove} />
+              <Metric
+                label="生效 · 强制下架"
+                value={overview.totals.enforcementCases.activeForceDelist}
+                primary
+              />
+              <Metric
+                label="生效 · 永久移除"
+                value={overview.totals.enforcementCases.activePermanentRemove}
+              />
               <Metric label="已撤销" value={overview.totals.enforcementCases.revoked} />
             </MetricCard>
           </div>
 
-          <Card className="page-card table-card">
-            <div className="metric-card-title">按日趋势（{overview.range.from} 至 {overview.range.to}）</div>
+          <Card className="page-card table-card trend-card">
+            <div className="trend-panel-head">
+              <div>
+                <div className="metric-card-title">
+                  按日趋势（{overview.range.from} 至 {overview.range.to}）
+                </div>
+                <div className="metric-card-hint">按上海自然日聚合，纵轴为当日条数</div>
+              </div>
+              <div className="trend-legend" aria-hidden="true">
+                {TREND_SERIES.map((series) => (
+                  <span key={series.key} className="trend-legend-item">
+                    <i style={{ background: series.color }} />
+                    {series.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <TrendChart trend={overview.trend} />
             <Table<AdminOverviewTrendPoint>
               rowKey="date"
               size="small"
