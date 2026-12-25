@@ -69,6 +69,9 @@ describe('Admin Phase 2 queries (e2e)', () => {
   const exportMarker = `JESTEXPORT${suffix}`;
   const bulkAction = `JEST_${suffix}_BULK`;
   const formulaAction = '=SUM(A1:A2)';
+  // 导出夹具（formulaAction 与 EXPORT2 两行审计日志）固定落在 2026-12-24（上海日）。
+  // 导出查询必须使用同一固定日期，不能跟随系统当天日期，否则跨天后导出区间内没有数据行。
+  const exportFixtureDay = '2026-12-24';
 
   async function createAdmin(username: string, role: 'SUPER_ADMIN' | 'OPERATOR') {
     const raw = `Jest-Admin-${suffix}!A`;
@@ -495,7 +498,8 @@ describe('Admin Phase 2 queries (e2e)', () => {
     });
 
     it('matches direct database counts for totals, todos and trend definitions', async () => {
-      const from = '2026-12-20';
+      // 用相对今天的 7 天窗口，避免写死起始日导致超过 90 天上限后失败。
+      const from = shanghaiDay(-6);
       const to = shanghaiDay(0);
       const response = await request(app.getHttpServer())
         .get(`/api/v1/admin/overview?from=${from}&to=${to}`)
@@ -503,7 +507,7 @@ describe('Admin Phase 2 queries (e2e)', () => {
         .expect(200);
       const data = response.body.data;
 
-      const start = new Date('2026-12-20T00:00:00.000+08:00');
+      const start = new Date(`${from}T00:00:00.000+08:00`);
       const end = new Date(`${to}T00:00:00.000+08:00`);
       end.setUTCDate(end.getUTCDate() + 1);
       const inRange = { gte: start, lt: end };
@@ -591,7 +595,7 @@ describe('Admin Phase 2 queries (e2e)', () => {
       const expectedNewUsers = await prisma.user.count({
         where: { createdAt: { gte: start, lt: firstDayEnd } },
       });
-      expect(data.trend[0]).toMatchObject({ date: '2026-12-20', newUsers: expectedNewUsers });
+      expect(data.trend[0]).toMatchObject({ date: from, newUsers: expectedNewUsers });
     });
 
     it('validates range bounds and format', async () => {
@@ -1028,33 +1032,33 @@ describe('Admin Phase 2 queries (e2e)', () => {
     });
 
     it('exports CSV with BOM, neutralized formulas, whitelisted columns and an audit trail', async () => {
-      const today = shanghaiDay(0);
+      const day = exportFixtureDay;
       const missing = await request(app.getHttpServer())
-        .get(`/api/v1/admin/audit-logs/export?to=${today}`)
+        .get(`/api/v1/admin/audit-logs/export?to=${day}`)
         .set('Cookie', operatorCookie);
       expect(missing.status).toBe(422);
       expect(missing.body.error).toMatchObject({ code: 'EXPORT_RANGE_REQUIRED' });
 
       const tooLong = await request(app.getHttpServer())
-        .get('/api/v1/admin/audit-logs/export?from=2026-11-01&to=2026-12-24')
+        .get(`/api/v1/admin/audit-logs/export?from=2026-11-01&to=${day}`)
         .set('Cookie', operatorCookie);
       expect(tooLong.status).toBe(422);
       expect(tooLong.body.error).toMatchObject({ code: 'EXPORT_RANGE_TOO_LARGE' });
 
       const rejectedCursor = await request(app.getHttpServer())
-        .get(`/api/v1/admin/audit-logs/export?from=${today}&to=${today}&cursor=1`)
+        .get(`/api/v1/admin/audit-logs/export?from=${day}&to=${day}&cursor=1`)
         .set('Cookie', operatorCookie);
       expect(rejectedCursor.status).toBe(400);
       expect(rejectedCursor.body.error).toMatchObject({ code: 'VALIDATION_ERROR' });
 
       const response = await request(app.getHttpServer())
-        .get(`/api/v1/admin/audit-logs/export?from=${today}&to=${today}&keyword=${exportMarker}`)
+        .get(`/api/v1/admin/audit-logs/export?from=${day}&to=${day}&keyword=${exportMarker}`)
         .set('Cookie', operatorCookie)
         .expect(200);
       expect(response.headers['content-type']).toContain('text/csv');
       expect(response.headers['content-type']).toContain('charset=utf-8');
       expect(response.headers['content-disposition']).toBe(
-        `attachment; filename="audit-logs-${today}_${today}.csv"`,
+        `attachment; filename="audit-logs-${day}_${day}.csv"`,
       );
       expect(response.headers['cache-control']).toBe('no-store');
       const csv = response.text;
@@ -1078,8 +1082,8 @@ describe('Admin Phase 2 queries (e2e)', () => {
       expect(exportAudit).not.toBeNull();
       expect(exportAudit?.targetType).toBe('AUDIT_LOG');
       expect(exportAudit?.metadata).toMatchObject({
-        from: today,
-        to: today,
+        from: day,
+        to: day,
         filters: { keyword: exportMarker },
         rowCount: 2,
       });
@@ -1092,11 +1096,12 @@ describe('Admin Phase 2 queries (e2e)', () => {
           action: bulkAction,
           targetType: 'SYSTEM',
           targetId: String(index),
+          createdAt: new Date('2026-12-24T05:00:00.000Z'),
         })),
       });
-      const today = shanghaiDay(0);
+      const day = exportFixtureDay;
       const response = await request(app.getHttpServer())
-        .get(`/api/v1/admin/audit-logs/export?from=${today}&to=${today}&action=${bulkAction}`)
+        .get(`/api/v1/admin/audit-logs/export?from=${day}&to=${day}&action=${bulkAction}`)
         .set('Cookie', operatorCookie);
       expect(response.status).toBe(422);
       expect(response.body.error).toMatchObject({
