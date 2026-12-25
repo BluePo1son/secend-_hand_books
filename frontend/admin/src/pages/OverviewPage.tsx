@@ -112,7 +112,7 @@ function TrendChart({ trend }: { trend: AdminOverviewTrendPoint[] }) {
                 x={padding.left - 10}
                 y={y + 4}
                 textAnchor="end"
-                fontSize="11"
+                fontSize="12"
                 fill="#98a49f"
               >
                 {tick}
@@ -136,7 +136,7 @@ function TrendChart({ trend }: { trend: AdminOverviewTrendPoint[] }) {
               x={xAt(index)}
               y={height - 8}
               textAnchor={index === 0 ? 'start' : isLast ? 'end' : 'middle'}
-              fontSize="11"
+              fontSize="12"
               fill="#8c9a94"
             >
               {shortDate(point.date)}
