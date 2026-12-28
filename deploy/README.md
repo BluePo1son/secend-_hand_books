@@ -21,7 +21,7 @@
   宝塔 PostgreSQL（宿主机，127.0.0.1:5432 + 本地 Unix socket）
 ```
 
-- 只对外发布一个端口（默认 `6163`）：运营后台 `http://<IP>:6163/admin/`，小程序接口 `http://<IP>:6163/api/v1`，图片 `http://<IP>:6163/uploads/...`。`api` 不映射宿主机端口，只在 Compose 内网可达；`web` 走 Docker 发布端口，外部访问不依赖宿主机防火墙额外放行 API 端口。
+- 只对外发布一个端口（默认 `6163`）：运营后台 `http://<IP>:6163/admin/`，学生端 H5 演示版 `http://<IP>:6163/demo/`，小程序接口 `http://<IP>:6163/api/v1`，图片 `http://<IP>:6163/uploads/...`。`api` 不映射宿主机端口，只在 Compose 内网可达；`web` 走 Docker 发布端口，外部访问不依赖宿主机防火墙额外放行 API 端口。
 - 复用的是宿主机宝塔已运行的 PostgreSQL，不创建 `db` 容器。API 通过只读挂载宿主机 PostgreSQL 的 Unix socket（`/tmp/.s.PGSQL.5432` → 容器内 `/tmp/.s.PGSQL.5432`）连接，不要求数据库监听 Docker 网关；也不要把 5432 暴露到公网。
 - MySQL、Redis 由宝塔继续提供，本部署不启动、不重启它们，也未在 Compose 中声明这些服务；当前书巷后端使用 PostgreSQL，不依赖 MySQL/Redis 容器。
 - 本项目在共享服务器上统一使用 `lylx` 前缀：Compose 项目 `lylx-shuxiang-test`，容器 `lylx-shuxiang-test-api-1` / `lylx-shuxiang-test-web-1`，镜像 `lylx-shuxiang-test-api:latest` / `lylx-shuxiang-test-web:latest`，PostgreSQL 库 `lylx_book_dev`、账号 `lylx_book_app`。
