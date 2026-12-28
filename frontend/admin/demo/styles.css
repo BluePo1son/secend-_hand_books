@@ -68,13 +68,14 @@ img {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(430px, 100vw);
-  height: min(880px, calc(100vh - 36px));
+  width: min(375px, 100vw);
+  height: min(812px, calc(100vh - 36px));
   background: var(--paper);
   border: 1px solid rgba(255, 255, 255, 0.5);
   border-radius: 34px;
   box-shadow: var(--shadow);
   overflow: hidden;
+  transform: translateZ(0);
 }
 
 .screen {
@@ -2804,4 +2805,158 @@ a.record-card:hover {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: rgba(28, 74, 62, 0.04);
+}
+
+/* ---------- Restored original miniprogram pages ---------- */
+.wx-nav {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 8px;
+  background: #f6f2e8;
+  color: #1b2924;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+  border-bottom: 0.5px solid rgba(221, 227, 218, 0.75);
+}
+
+.wx-nav.is-dark {
+  background: #1c4a3e;
+  color: #fffdf7;
+  border-bottom-color: transparent;
+}
+
+.wx-nav-back {
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  color: inherit;
+}
+
+.wx-nav-title {
+  max-width: 56%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.wx-capsule {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  width: 76px;
+  height: 28px;
+  border-radius: 14px;
+  border: 0.5px solid rgba(0, 0, 0, 0.1);
+  background: rgba(255, 253, 247, 0.52);
+  color: #1b2924;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  line-height: 1;
+}
+
+.wx-nav.is-dark .wx-capsule {
+  background: rgba(16, 40, 33, 0.4);
+  border-color: rgba(255, 253, 247, 0.25);
+  color: #fffdf7;
+}
+
+.orig-ui {
+  position: relative;
+  min-height: 100%;
+  width: 100%;
+}
+
+.orig-ui.auth-screen .auth-page {
+  min-height: auto;
+}
+
+.orig-ui .cover.has-image .cover-grain,
+.orig-ui .cover.has-image .cover-head,
+.orig-ui .cover.has-image .cover-motif,
+.orig-ui .cover.has-image .cover-body,
+.orig-ui .cover.has-image .cover-foot {
+  display: none !important;
+}
+
+.orig-ui .cover-real.is-broken {
+  display: none !important;
+}
+
+.orig-ui .book-card,
+.orig-ui .conversation-card,
+.orig-ui .detail-action-bar {
+  cursor: pointer;
+}
+
+.orig-ui .page-shell {
+  min-height: 100%;
+}
+
+/* Native-like tabbar for all H5 tabs */
+.tabbar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  flex: 0 0 auto;
+  padding: 4px 0 calc(3px + env(safe-area-inset-bottom, 0px));
+  background: #fffdf7;
+  border-top: 0.5px solid rgba(0, 0, 0, 0.08);
+  backdrop-filter: none;
+}
+
+.tab-item {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 0;
+  border-radius: 0;
+  color: #66756e;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.tab-item.is-active {
+  color: #1c4a3e;
+  font-weight: 500;
+}
+
+.tab-item.is-active::before {
+  display: none;
+}
+
+.tab-icon {
+  display: block;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.tab-badge {
+  top: 0;
+  left: calc(50% + 5px);
+  min-width: 15px;
+  height: 15px;
+  font-size: 9px;
 }

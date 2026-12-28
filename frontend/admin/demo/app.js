@@ -39,6 +39,17 @@ const state = {
 let toastTimer = null;
 let objectUrls = new Set();
 
+function clearObjectUrls() {
+  for (const url of objectUrls) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      /* ignore */
+    }
+  }
+  objectUrls = new Set();
+}
+
 function readToken() {
   try {
     return localStorage.getItem(TOKEN_KEY) || '';
@@ -197,6 +208,176 @@ async function uploadListingImage(file) {
   return data;
 }
 
+/* ---------- Original miniprogram view helpers ---------- */
+
+const ORIGINAL_CONDITIONS = [
+  { key: 'BRAND_NEW', label: '全新', icon: '/assets/conditions/brand_new.png', description: '未拆封或从未使用，无阅读、书写痕迹' },
+  { key: 'LIKE_NEW_90', label: '九成新', icon: '/assets/conditions/like_new_90.png', description: '几乎无使用痕迹，封面书脊完整，可有极少量标注' },
+  { key: 'LIKE_NEW_80', label: '八成新', icon: '/assets/conditions/like_new_80.png', description: '有正常使用痕迹，少量笔记或划线，无缺页' },
+  { key: 'GOOD_70', label: '七成新', icon: '/assets/conditions/good_70.png', description: '明显使用痕迹，较多笔记/划线或边角磨损，正文完整' },
+  { key: 'FAIR_60_OR_BELOW', label: '六成新及以下', icon: '/assets/conditions/fair_60_or_below.png', description: '明显破损、污渍、缺页、脱页或大量书写，须具体披露' },
+];
+const ORIGINAL_STATUS_LABELS = {
+  ON_SALE: '在售',
+  RESERVATION_PENDING: '预约中',
+  RESERVED: '已预约',
+  SOLD: '已售出',
+  DELISTED: '已下架（主动下架）',
+  FORCE_DELISTED: '已下架（运营强制）',
+  REMOVED: '已移除',
+};
+const ORIGINAL_VERIFY_LABELS = { UNVERIFIED: '未认证', PENDING: '审核中', VERIFIED: '已认证', REJECTED: '未通过' };
+const ORIGINAL_AVATARS = {
+  avatar_default: '/assets/avatars/avatar_default.png',
+  avatar_leaf: '/assets/avatars/avatar_leaf.png',
+  avatar_sun: '/assets/avatars/avatar_sun.png',
+};
+const BOOK_COVER_RULES = [
+  ['高等数学', '/assets/covers/real_gaoshu.jpg'],
+  ['概率论与数理统计', '/assets/covers/real_gailv.jpg'],
+  ['线性代数', '/assets/covers/real_xianxing.jpg'],
+  ['考研英语', '/assets/covers/real_kaoyan.jpg'],
+  ['大学英语四级', '/assets/covers/real_cet4.jpg'],
+  ['活着', '/assets/covers/real_huozhe.jpg'],
+  ['百年孤独', '/assets/covers/real_bainian.jpg'],
+  ['现代汉语词典', '/assets/covers/real_hanyu.jpg'],
+  ['牛津高阶', '/assets/covers/real_niujin.jpg'],
+  ['大学物理', '/assets/covers/real_wuli.jpg'],
+];
+const CATEGORY_FALLBACK_COVERS = {
+  TEXTBOOK: '/assets/covers/real_gaoshu.jpg',
+  EXAM_PREP: '/assets/covers/real_kaoyan.jpg',
+  LITERATURE: '/assets/covers/real_huozhe.jpg',
+  REFERENCE: '/assets/covers/real_hanyu.jpg',
+};
+const COVER_TONE = { TEXTBOOK: 'tone-textbook', EXAM_PREP: 'tone-exam', LITERATURE: 'tone-literature', REFERENCE: 'tone-reference' };
+
+function normalizeCoverTitle(title) {
+  return String(title || '').replace(/[(（【[].*?[）)\]】]/g, '').replace(/\s+/g, '').toLowerCase();
+}
+
+function resolveBookCover(title, category) {
+  const normalized = normalizeCoverTitle(title);
+  if (normalized) {
+    const matched = BOOK_COVER_RULES.find(([needle]) => normalized.indexOf(needle) !== -1);
+    if (matched) return matched[1];
+  }
+  return CATEGORY_FALLBACK_COVERS[category] || CATEGORY_FALLBACK_COVERS.TEXTBOOK;
+}
+
+function coverHash(title, category) {
+  let hash = 2166136261;
+  const text = `${title}|${category}`;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function originalAvatarUrl(avatarKey) {
+  const key = typeof avatarKey === 'string' ? avatarKey.trim() : '';
+  if (key.startsWith('/uploads/avatars/')) return key;
+  return ORIGINAL_AVATARS[key] || ORIGINAL_AVATARS.avatar_default;
+}
+
+function originalCondition(level) {
+  return ORIGINAL_CONDITIONS.find((item) => item.key === level) || ORIGINAL_CONDITIONS[0];
+}
+
+function originalStatus(status) {
+  return ORIGINAL_STATUS_LABELS[status] || status || '';
+}
+
+const STATUS_LABELS = {
+  ON_SALE: '在售',
+  RESERVATION_PENDING: '预约中',
+  RESERVED: '已预订',
+  SOLD: '已售出',
+  DELISTED: '已下架',
+  FORCE_DELISTED: '已强制下架',
+  REMOVED: '已移除',
+};
+
+function statusLabel(status) {
+  return STATUS_LABELS[status] || status || '';
+}
+
+function originalPriceView(priceCents, originalPriceCents) {
+  const belowOriginal = priceCents < originalPriceCents;
+  const equalOriginal = priceCents === originalPriceCents;
+  const oneDecimal = belowOriginal ? Math.round((priceCents * 100) / originalPriceCents) / 10 : 0;
+  return {
+    belowOriginal,
+    priceText: formatPrice(priceCents),
+    originalText: formatPrice(originalPriceCents),
+    originalStruck: belowOriginal,
+    discountText: belowOriginal ? `${oneDecimal.toFixed(1)}折` : equalOriginal ? '原价出让' : '',
+  };
+}
+
+function coverHtml({ title, category, imageSrc = '', size = 'card' }) {
+  const seed = coverHash(title, category);
+  const motif = seed % 4;
+  const serial = String((seed % 97) + 1).padStart(2, '0');
+  const tone = COVER_TONE[category] || COVER_TONE.TEXTBOOK;
+  const fallback = resolveBookCover(title, category);
+  const image = imageSrc || fallback;
+  return `<div class="cover cover-${size} ${tone} motif-${motif} has-image">
+    <img class="cover-real" src="${escapeHtml(image)}" data-fallback="${escapeHtml(fallback)}" alt="" loading="lazy" />
+    <div class="cover-grain"></div>
+    <div class="cover-head"><span class="cover-series">书巷文库</span><span class="cover-no">No.${serial}</span></div>
+    <div class="cover-motif"><div class="motif-shape shape-a"></div><div class="motif-shape shape-b"></div><div class="motif-shape shape-c"></div></div>
+    <div class="cover-body"><div class="cover-title">${escapeHtml(title)}</div><div class="cover-rule"></div></div>
+    <div class="cover-foot"><span class="cover-category">${escapeHtml(categoryLabel(category))}</span><span class="cover-imprint">平台书封</span></div>
+  </div>`;
+}
+
+function originalCardView(item) {
+  const rawCover = item.coverImageKey || (Array.isArray(item.imageKeys) && item.imageKeys.length ? item.imageKeys[0] : '');
+  const coverImage = rawCover ? imageUrlFor(rawCover) : '';
+  const price = originalPriceView(item.priceCents, item.originalPriceCents);
+  const condition = originalCondition(item.conditionLevel);
+  const sellerName = item.seller?.nickname || '同学';
+  return {
+    ...price,
+    id: item.id,
+    title: item.title,
+    category: item.category,
+    categoryLabel: categoryLabel(item.category),
+    coverImage,
+    conditionIcon: condition.icon,
+    conditionLabel: condition.label,
+    sellerName,
+    sellerAvatar: originalAvatarUrl(item.seller?.avatarKey),
+    sellerVerified: Boolean(item.seller?.verified),
+    sellerId: item.seller?.id || '',
+    completedDeals: Number(item.seller?.completedDeals) || 0,
+    conditionNote: item.conditionNote || '',
+    status: item.status || '',
+    statusLabel: originalStatus(item.status),
+    publishedAt: formatDateTime(item.firstPublishedAt),
+    conditionDescription: condition.description,
+  };
+}
+
+function wxNav(title, { backHref = '', dark = false } = {}) {
+  return `<div class="wx-nav ${dark ? 'is-dark' : ''}">
+    ${backHref ? `<a class="wx-nav-back" href="${escapeHtml(backHref)}" aria-label="返回"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></a>` : '<span></span>'}
+    <span class="wx-nav-title">${escapeHtml(title)}</span>
+    <span class="wx-capsule" aria-hidden="true"><span>•••</span><span>◎</span></span>
+  </div>`;
+}
+
+function miniCover(item) {
+  const cover =
+    imageUrlFor(item?.coverImageKey) || resolveBookCover(item?.title || '', item?.category || 'TEXTBOOK');
+  return `<div class="mini-cover">
+    <div class="mini-cover-fallback">${escapeHtml(firstChar(item?.title || '书'))}</div>
+    <img src="${escapeHtml(cover)}" alt="" loading="lazy" />
+  </div>`;
+}
+
 /* ---------- App shell components ---------- */
 
 const ICONS = {
@@ -227,9 +408,15 @@ function tabbar(active) {
   const unread = state.totalUnread;
   const badge =
     unread > 0 ? `<span class="tab-badge">${unread > 99 ? '99+' : unread}</span>` : '';
+  const icons = {
+    home: ['/assets/tabs/home.png', '/assets/tabs/home_active.png'],
+    publish: ['/assets/tabs/publish.png', '/assets/tabs/publish_active.png'],
+    messages: ['/assets/tabs/messages.png', '/assets/tabs/messages_active.png'],
+    profile: ['/assets/tabs/profile.png', '/assets/tabs/profile_active.png'],
+  };
   const item = (key, href, label, extra = '') => `
     <a class="tab-item ${active === key ? 'is-active' : ''}" data-tab="${key}" href="${href}">
-      ${ICONS[key]}${extra}<span>${label}</span>
+      <img class="tab-icon" src="${active === key ? icons[key][1] : icons[key][0]}" alt="" />${extra}<span>${label}</span>
     </a>`;
   return `<nav class="tabbar" aria-label="主导航">
     ${item('home', '#/home', '首页')}
@@ -268,74 +455,84 @@ function stateCard(symbol, title, copy, actionLabel = '', actionId = '') {
 
 function renderLogin(seq) {
   setShell(`
-    <div class="login-screen">
-      <div class="login-hero">
-        <div class="brand-row">
-          <div class="brand-word">书巷</div>
-          <div class="seal"><span>藏</span><span>书</span></div>
-        </div>
-        <div class="login-tagline">本校学生的二手书流转</div>
-        <div class="login-slogan">让闲置的旧书，<br />在校园里<em>再次被翻开</em>。</div>
-      </div>
-      <div class="login-sheet">
-        <h1 class="sheet-title">学号登录</h1>
-        <p class="sheet-sub">这是学生端 H5 演示版，使用演示学号即可体验完整流程。</p>
-        <div class="login-error" id="login-error"></div>
-        <form id="login-form" novalidate>
-          <label class="field">
-            <span class="field-label">学号</span>
-            <input class="input" id="login-student-id" name="studentId" inputmode="numeric" autocomplete="username" maxlength="20" placeholder="请输入学号，如 20230001" />
-          </label>
-          <label class="field">
-            <span class="field-label">密码</span>
-            <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" />
-          </label>
-          <button class="btn btn-primary" id="login-submit" type="submit">进入书巷</button>
-        </form>
-        <div class="login-links">
-          <a href="#/register">还没有账号？注册</a>
-          <a href="#/forgot-password">忘记密码？</a>
-        </div>
-        <div class="demo-accounts">
-          <p class="demo-accounts-title">演示账号 · 点击填入</p>
-          <div class="demo-chip-row">
-            <button class="demo-chip" type="button" data-demo-student="20230001">林同学 · 20230001</button>
-            <button class="demo-chip" type="button" data-demo-student="20230002">陈同学 · 20230002</button>
+    <div class="orig-ui auth-screen">
+      ${wxNav('书巷', { dark: true })}
+      <div class="auth-page">
+        <div class="auth-hero">
+          <div class="auth-wordmark serif">书巷</div>
+          <div class="auth-hero-line">本校学生的二手书流转</div>
+          <div class="auth-hero-note">仅限本校在册学生</div>
+          <div class="bookplate" aria-hidden="true">
+            <div class="bookplate-frame">
+              <span class="bookplate-top">EX LIBRIS</span>
+              <div class="bookplate-mark serif">巷</div>
+              <span class="bookplate-bottom">SHUXIANG</span>
+            </div>
           </div>
-          <p class="demo-hint">两个演示账号密码相同：<strong>lylxstudent2026</strong><br />仅用于演示环境，正式使用前请修改密码。</p>
+        </div>
+        <div class="auth-body">
+          <div class="auth-title serif">欢迎回来</div>
+          <div class="auth-subtitle">使用学号和密码登录</div>
+          <div class="field">
+            <span class="field-label">学号</span>
+            <div class="input-wrap">
+              <input class="input-inner" id="login-student-id" inputmode="text" autocapitalize="characters" maxlength="32" placeholder="请输入学号" autocomplete="username" />
+            </div>
+            <div class="field-error" id="login-student-error" style="display:none"></div>
+          </div>
+          <div class="field">
+            <span class="field-label">密码</span>
+            <div class="input-wrap">
+              <input class="input-inner" id="login-password" type="password" maxlength="20" placeholder="请输入密码" autocomplete="current-password" />
+              <div class="input-accessory" id="login-toggle">显示</div>
+            </div>
+            <div class="field-error" id="login-password-error" style="display:none"></div>
+          </div>
+          <div class="feedback feedback-error" id="login-error" style="display:none"></div>
+          <button class="primary-button auth-submit" id="login-submit" type="button">登录</button>
+          <div class="auth-links">
+            <a class="btn-text" href="#/register">注册账号</a>
+            <a class="btn-text muted" href="#/forgot-password">忘记密码？</a>
+          </div>
         </div>
       </div>
     </div>
   `);
 
-  const form = document.getElementById('login-form');
-  const studentIdInput = document.getElementById('login-student-id');
+  const studentInput = document.getElementById('login-student-id');
   const passwordInput = document.getElementById('login-password');
+  const studentError = document.getElementById('login-student-error');
+  const passwordError = document.getElementById('login-password-error');
   const errorBox = document.getElementById('login-error');
   const button = document.getElementById('login-submit');
+  const toggle = document.getElementById('login-toggle');
   const showError = (message) => {
     errorBox.textContent = message;
-    errorBox.classList.add('show');
+    errorBox.style.display = message ? 'block' : 'none';
   };
-  document.querySelectorAll('[data-demo-student]').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      studentIdInput.value = chip.dataset.demoStudent;
-      passwordInput.value = 'lylxstudent2026';
-      errorBox.classList.remove('show');
-      button.focus();
-    });
+  toggle.addEventListener('click', () => {
+    const show = passwordInput.type === 'password';
+    passwordInput.type = show ? 'text' : 'password';
+    toggle.textContent = show ? '隐藏' : '显示';
   });
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const studentId = studentIdInput.value.trim();
+  const submit = async () => {
+    const studentId = studentInput.value.trim();
     const password = passwordInput.value;
-    if (!studentId || !password) {
-      showError('请输入学号和密码');
+    studentError.style.display = 'none';
+    passwordError.style.display = 'none';
+    showError('');
+    if (!studentId) {
+      studentError.textContent = '请输入学号';
+      studentError.style.display = 'block';
+      return;
+    }
+    if (!password) {
+      passwordError.textContent = '请输入密码';
+      passwordError.style.display = 'block';
       return;
     }
     button.disabled = true;
     button.textContent = '正在登录…';
-    errorBox.classList.remove('show');
     try {
       const result = await api('/auth/login', {
         method: 'POST',
@@ -347,198 +544,426 @@ function renderLogin(seq) {
       state.totalUnread = 0;
       saveToken(result.token);
       if (seq !== state.renderSeq) return;
-      navigate('/home');
+      navigate(result.nextStep === 'verification' ? '/verification' : '/home');
     } catch (error) {
       showError(error.message || '登录失败，请稍后重试');
       button.disabled = false;
-      button.textContent = '进入书巷';
+      button.textContent = '登录';
+    }
+  };
+  button.addEventListener('click', submit);
+  passwordInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      submit();
+    }
+  });
+  studentInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      passwordInput.focus();
     }
   });
 }
 
 /* ---------- Home ---------- */
 
-function categoryTabs(activeCategory) {
-  const all = [{ key: 'ALL', label: '全部' }, ...CATEGORIES];
-  return all
-    .map((item) => {
-      const href =
-        item.key === 'ALL' ? '#/home' : `#/home?category=${encodeURIComponent(item.key)}`;
-      return `<a class="category-tab ${activeCategory === item.key ? 'is-active' : ''}" href="${href}">${escapeHtml(item.label)}</a>`;
-    })
-    .join('');
+function originalStateCard({ symbol = '!', title, copy, buttonLabel, buttonId, soft = false }) {
+  return `<div class="state-card fade-in">
+    <div class="state-symbol ${soft ? 'soft' : ''}">${escapeHtml(symbol)}</div>
+    <div class="state-title">${escapeHtml(title)}</div>
+    <div class="state-copy">${escapeHtml(copy)}</div>
+    ${buttonLabel ? `<button class="primary-button state-button" type="button" id="${buttonId}">${escapeHtml(buttonLabel)}</button>` : ''}
+  </div>`;
 }
 
-function homeSkeleton() {
-  return `<div class="skeleton-grid" aria-label="正在加载书目">
-    ${Array.from({ length: 4 })
+function originalSkeletonList() {
+  return `<div class="skeleton-list">
+    ${Array.from({ length: 3 })
       .map(
-        () => `<div class="skeleton-card">
-          <div class="skeleton-cover shimmer"></div>
-          <div class="skeleton-line short shimmer"></div>
-          <div class="skeleton-line shimmer"></div>
-          <div class="skeleton-line tiny shimmer"></div>
+        () => `<div class="skeleton-row">
+          <div class="skeleton-cover skeleton-block"></div>
+          <div class="skeleton-lines">
+            <div class="skeleton-tags"><div class="skeleton-tag skeleton-block"></div><div class="skeleton-tag skeleton-block short"></div></div>
+            <div class="skeleton-line skeleton-block wide"></div>
+            <div class="skeleton-line skeleton-block narrow"></div>
+            <div class="skeleton-line skeleton-block medium"></div>
+            <div class="skeleton-line skeleton-block narrow"></div>
+          </div>
         </div>`,
       )
       .join('')}
   </div>`;
 }
 
-function bookCard(item) {
-  const cover = imageUrlFor(
-    item.coverImageKey ||
-      (Array.isArray(item.imageKeys) && item.imageKeys.length ? item.imageKeys[0] : ''),
-  );
-  const cat = item.category || '';
-  const catLabel = categoryLabel(cat);
-  const discount = discountText(item.priceCents, item.originalPriceCents);
-  const below = item.priceCents < item.originalPriceCents;
-  const sellerName = item.seller?.nickname || '同学';
-  return `<a class="book-card fade-in" href="#/detail/${encodeURIComponent(item.id)}">
-    <div class="book-cover" data-category="${escapeHtml(cat)}">
-      <div class="cover-fallback"><small>${escapeHtml(catLabel)}</small><strong>${escapeHtml(item.title)}</strong></div>
-      ${cover ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}" loading="lazy" />` : ''}
-      ${discount ? `<span class="discount-badge">${escapeHtml(discount)}</span>` : ''}
+function originalHomeCard(item) {
+  const view = originalCardView(item);
+  const cover = coverHtml({ title: view.title, category: view.category, imageSrc: view.coverImage, size: 'card' });
+  return `<a class="book-card" href="#/detail/${encodeURIComponent(view.id)}">
+    <div class="book-cover-wrap">
+      <div class="book-cover-inner">${cover}</div>
+      ${view.belowOriginal && view.discountText ? `<div class="book-cover-badge">${escapeHtml(view.discountText)}</div>` : ''}
     </div>
-    <div class="book-info">
-      <div class="chip-row">
-        <span class="chip chip-condition">${escapeHtml(conditionLabel(item.conditionLevel))}</span>
-        <span class="chip chip-category">${escapeHtml(catLabel)}</span>
+    <div class="book-body">
+      <div class="book-tags">
+        <div class="tag-chip tag-chip-condition"><img class="condition-icon" src="${escapeHtml(view.conditionIcon)}" alt="" /><span>${escapeHtml(view.conditionLabel)}</span></div>
+        <div class="tag-chip tag-chip-category">${escapeHtml(view.categoryLabel)}</div>
       </div>
-      <h3 class="book-title">${escapeHtml(item.title)}</h3>
+      <div class="book-title serif">${escapeHtml(view.title)}</div>
       <div class="price-row">
-        <span class="price-main">${formatPrice(item.priceCents)}</span>
-        ${below ? `<span class="price-original">${formatPrice(item.originalPriceCents)}</span>` : ''}
+        <span class="price-main">${view.priceText}</span>
+        ${view.originalStruck ? `<span class="price-original price-struck">原价 ${view.originalText}</span>` : !view.belowOriginal ? '<span class="price-plain">原价出让</span>' : ''}
       </div>
       <div class="seller-row">
-        <span class="avatar-initial">${escapeHtml(firstChar(sellerName))}</span>
-        <span>${escapeHtml(sellerName)}</span>
-        ${item.seller?.verified ? '<span class="verified">本校已认证</span>' : ''}
+        <img class="seller-avatar" src="${escapeHtml(view.sellerAvatar)}" alt="" />
+        <span class="seller-name">${escapeHtml(view.sellerName)}</span>
+        ${view.sellerVerified ? '<span class="seller-verified"><span class="verified-dot"></span><span>本校已认证</span></span>' : ''}
       </div>
     </div>
   </a>`;
 }
 
 function renderHome(seq, route) {
-  const rawCategory = route.query.get('category') || 'ALL';
-  const category = CATEGORIES.some((item) => item.key === rawCategory) ? rawCategory : 'ALL';
-  const keyword = (route.query.get('q') || '').trim();
-  const title = keyword
-    ? `搜索「${keyword}」`
-    : category === 'ALL'
-      ? '全部在售'
-      : `${categoryLabel(category)} · 在售`;
-  const hint = keyword
-    ? '在书名中查找想要的书'
-    : category === 'ALL'
-      ? '看看同学们正在流转的旧书'
-      : categoryHint(category);
-
+  const rawCategory = route.query.get('category') || 'TEXTBOOK';
+  const category = CATEGORIES.some((item) => item.key === rawCategory) ? rawCategory : 'TEXTBOOK';
+  const label = categoryLabel(category);
+  const hint = categoryHint(category);
+  const readOnly = state.me?.status === 'BANNED';
+  const tabs = CATEGORIES.map(
+    (item) =>
+      `<a class="category-tab ${item.key === category ? 'category-tab-active' : ''}" href="#/home?category=${encodeURIComponent(item.key)}"><span>${escapeHtml(item.label)}</span></a>`,
+  ).join('');
   setShell(
     `
-    <header class="masthead">
-      <div class="masthead-top">
-        <div>
-          <div class="masthead-brand">
-            <div class="masthead-word">书巷</div>
-            <div class="seal"><span>藏</span><span>书</span></div>
+    <div class="orig-ui">
+      ${wxNav('首页')}
+      <div class="home-page">
+        <div class="home-masthead">
+          <div class="home-brand">
+            <div class="home-brand-main">
+              <div class="home-wordmark-row">
+                <span class="home-wordmark">书巷</span>
+                <div class="home-seal"><span class="home-seal-char">藏</span><span class="home-seal-char">书</span></div>
+              </div>
+              <div class="home-tagline">本校学生的二手书流转</div>
+            </div>
+            <div class="home-book-fan">
+              <img class="home-fan-book fan-left" src="/assets/covers/real_gaoshu.jpg" alt="" />
+              <img class="home-fan-book fan-mid" src="/assets/covers/real_huozhe.jpg" alt="" />
+              <img class="home-fan-book fan-right" src="/assets/covers/real_gailv.jpg" alt="" />
+            </div>
           </div>
-          <div class="masthead-tagline">本校学生的二手书流转</div>
+          <a class="home-search" href="#/search">
+            <span class="icon-search home-search-icon"></span>
+            <span class="home-search-placeholder">搜索书名</span>
+            <span class="home-search-action">搜索</span>
+          </a>
+          <div class="trust-row">
+            <span class="trust-label">书巷约定</span>
+            <span class="trust-chip trust-chip-ink"><span class="trust-chip-dot"></span><span>学号认证</span></span>
+            <span class="trust-chip trust-chip-brass"><span class="trust-chip-dot"></span><span>平台书封</span></span>
+            <span class="trust-chip trust-chip-paper"><span class="trust-chip-dot"></span><span>校内面交</span></span>
+          </div>
         </div>
-        <div class="book-fan" aria-hidden="true">
-          <div class="fan-book fan-left">数</div>
-          <div class="fan-book fan-mid">文</div>
-          <div class="fan-book fan-right">英</div>
+        <div class="category-bar" role="tablist">${tabs}</div>
+        <div class="home-content">
+          <div class="list-heading">
+            <div class="list-heading-main"><div class="list-heading-bar"></div><span class="list-heading-label">${escapeHtml(label)} · 在售</span></div>
+            <span class="list-heading-count" id="home-count"></span>
+          </div>
+          <div class="list-caption"><div class="list-caption-mark"></div><span>${escapeHtml(hint)}</span></div>
+          ${readOnly ? '<div class="readonly-banner">账号当前为只读状态，可浏览书目与查看本人记录，暂不能发布、留言或预约。</div>' : ''}
+          <div id="home-list-area">${originalSkeletonList()}</div>
         </div>
       </div>
-      <form class="search-form" id="home-search-form" role="search">
-        <span class="search-icon">${ICONS.search}</span>
-        <input class="search-input" id="home-search-input" name="q" value="${escapeHtml(keyword)}" placeholder="搜索书名，如：高等数学" autocomplete="off" />
-        <button class="search-submit" type="submit">搜索</button>
-      </form>
-      <div class="trust-row">
-        <span class="trust-label">书巷约定</span>
-        <span class="trust-chip"><span class="trust-dot"></span>学号认证</span>
-        <span class="trust-chip"><span class="trust-dot"></span>卖家实拍</span>
-        <span class="trust-chip"><span class="trust-dot"></span>校内面交</span>
-      </div>
-    </header>
-    <nav class="category-bar" aria-label="书籍分类">${categoryTabs(category)}</nav>
-    <div class="home-body">
-      <div class="section-heading">
-        <h2 class="section-title">${escapeHtml(title)}</h2>
-        <span class="section-count" id="home-count"></span>
-      </div>
-      <p class="section-hint" id="home-hint">${escapeHtml(hint)}</p>
-      <div id="home-content">${homeSkeleton()}</div>
     </div>
   `,
     'home',
   );
 
-  const searchForm = document.getElementById('home-search-form');
-  searchForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const input = document.getElementById('home-search-input');
-    const query = input.value.trim();
-    navigate(query ? `/home?q=${encodeURIComponent(query)}` : '/home');
-  });
-
   (async () => {
     try {
-      const data = keyword
-        ? await api(`/search?q=${encodeURIComponent(keyword)}&limit=30`)
-        : await api(
-            `/listings?limit=30${category === 'ALL' ? '' : `&category=${encodeURIComponent(category)}`}`,
-          );
+      const data = await api(`/listings?limit=20&category=${encodeURIComponent(category)}`);
       if (seq !== state.renderSeq) return;
       const items = Array.isArray(data?.items) ? data.items : [];
       const countEl = document.getElementById('home-count');
-      if (countEl) countEl.textContent = `${items.length} 本在售`;
-      const content = document.getElementById('home-content');
-      if (!content) return;
-      if (items.length === 0) {
-        content.innerHTML = stateCard(
-          '书',
-          keyword ? '没有找到相关旧书' : '这里还没有在售的书',
-          keyword ? '换个关键词试试，或者去全部书目里逛逛。' : '可以把闲置的旧书发布到这里。',
-          keyword ? '查看全部书目' : '去发布',
-          keyword ? 'home-reset-search' : 'home-go-publish',
-        );
-        content.querySelector('button')?.addEventListener('click', () => {
-          navigate(keyword ? '/home' : '/publish');
-        });
+      if (countEl) countEl.textContent = data?.nextCursor ? '最新发布' : `共 ${items.length} 本`;
+      const area = document.getElementById('home-list-area');
+      if (!area) return;
+      if (!items.length) {
+        area.innerHTML = `${originalStateCard({
+          symbol: '书',
+          soft: true,
+          title: `${label}还没有在售的书`,
+          copy: '可以把闲置的旧书发布到这里',
+          buttonLabel: '去发布',
+          buttonId: 'home-go-publish',
+        })}`;
+        document.getElementById('home-go-publish')?.addEventListener('click', () => navigate('/publish'));
       } else {
-        content.innerHTML = `<div class="book-grid">${items.map(bookCard).join('')}</div>
-          <div class="home-cta">
-            <div><strong>书架上有闲置？</strong><p>发布到书巷，让它遇见下一位同学</p></div>
-            <a href="#/publish">去发布</a>
-          </div>`;
+        area.innerHTML = `<div class="listing-list">${items.map(originalHomeCard).join('')}
+          <a class="home-cta" href="#/publish">
+            <div class="home-cta-copy"><div class="home-cta-title">书架上有闲置？</div><div class="home-cta-sub">发布到书巷，让它遇见下一位同学</div></div>
+            <div class="home-cta-btn">去发布</div>
+          </a>
+          <div class="list-footer">没有更多了</div>
+        </div>`;
       }
     } catch (error) {
       if (seq !== state.renderSeq) return;
-      const content = document.getElementById('home-content');
-      if (!content) return;
-      content.innerHTML = stateCard(
-        '!',
-        '书目没有加载成功',
-        error.message || '请稍后重试',
-        '重新加载',
-        'home-retry',
-      );
-      content.querySelector('button')?.addEventListener('click', () => renderRoute());
+      const area = document.getElementById('home-list-area');
+      if (!area) return;
+      area.innerHTML = originalStateCard({
+        title: '书目没有加载成功',
+        copy: error.message || '请稍后重试',
+        buttonLabel: '重新加载',
+        buttonId: 'home-retry',
+      });
+      document.getElementById('home-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
+}
 
-  if (state.totalUnread === 0) {
-    apiEnvelope('/conversations?limit=1')
-      .then(({ meta }) => {
-        if (seq === state.renderSeq) {
-          state.totalUnread = Number(meta?.totalUnread) || 0;
-          updateMessagesBadge();
-        }
-      })
-      .catch(() => {});
+/* ---------- Search ---------- */
+
+const SEARCH_HISTORY_KEY = 'shuxiang.demo.searchHistory';
+
+function loadSearchHistory() {
+  try {
+    const raw = localStorage.getItem(SEARCH_HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string').slice(0, 10) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSearchHistory(list) {
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(list.slice(0, 10)));
+  } catch {
+    /* ignore */
+  }
+}
+
+function searchHighlight(title, keyword) {
+  const index = title.toLowerCase().indexOf(keyword.toLowerCase());
+  if (index < 0) return escapeHtml(title);
+  return `${escapeHtml(title.slice(0, index))}<span class="title-hit">${escapeHtml(title.slice(index, index + keyword.length))}</span>${escapeHtml(title.slice(index + keyword.length))}`;
+}
+
+function renderSearch(seq, route) {
+  const initialKeyword = (route.query.get('q') || '').trim();
+  let keyword = initialKeyword;
+  let normalizedKeyword = '';
+  let items = [];
+  let nextCursor = null;
+  let loading = false;
+  let loadingMore = false;
+  let searched = false;
+  let errorMessage = '';
+  let fieldError = '';
+  let history = loadSearchHistory();
+
+  setShell(`
+    <div class="orig-ui">
+      ${wxNav('搜索', '#/home')}
+      <div class="search-page">
+        <div class="search-top">
+          <div class="search-bar">
+            <span class="icon-search"></span>
+            <input class="search-input" id="search-keyword" value="${escapeHtml(keyword)}" placeholder="输入书名关键词" maxlength="60" autocomplete="off" />
+            <span class="icon-close" id="search-clear" style="${keyword ? '' : 'display:none'}"></span>
+            <span class="search-submit" id="search-submit">搜索</span>
+          </div>
+          <div class="search-field-error" id="search-field-error" style="${fieldError ? '' : 'display:none'}">${escapeHtml(fieldError)}</div>
+        </div>
+        <div class="search-content" id="search-content"></div>
+      </div>
+    </div>
+  `);
+
+  const input = document.getElementById('search-keyword');
+  const clearIcon = document.getElementById('search-clear');
+  const fieldErrorEl = document.getElementById('search-field-error');
+  const content = document.getElementById('search-content');
+
+  const renderHistory = () => {
+    if (!searched) {
+      const chips = history.length
+        ? `<div class="history-chips">${history.map((term) => `<button class="history-chip" type="button" data-term="${escapeHtml(term)}">${escapeHtml(term)}</button>`).join('')}</div>`
+        : `<div class="search-empty-initial">
+            <div class="empty-illustration"><div class="empty-shelf-line"></div><div class="empty-book b1"></div><div class="empty-book b2"></div><div class="empty-book b3"></div><div class="empty-shelf-line bottom"></div></div>
+            <div class="search-empty-text">输入书名关键词开始找书</div>
+          </div>`;
+      content.innerHTML = `<div class="history-head"><span class="history-title">最近搜索</span>${history.length ? '<span class="history-clear" id="search-history-clear">清空</span>' : ''}</div>${chips}`;
+      document.getElementById('search-history-clear')?.addEventListener('click', () => {
+        history = [];
+        saveSearchHistory(history);
+        renderHistory();
+      });
+      content.querySelectorAll('[data-term]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          keyword = chip.dataset.term;
+          input.value = keyword;
+          clearIcon.style.display = '';
+          performSearch(keyword);
+        });
+      });
+    }
+  };
+
+  const renderResults = () => {
+    if (loading) {
+      content.innerHTML = originalSkeletonList();
+      return;
+    }
+    if (errorMessage) {
+      content.innerHTML = originalStateCard({
+        title: '书目没有加载成功',
+        copy: errorMessage,
+        buttonLabel: '重新搜索',
+        buttonId: 'search-retry',
+      });
+      document.getElementById('search-retry')?.addEventListener('click', () => performSearch(normalizedKeyword, false));
+      return;
+    }
+    if (!items.length) {
+      content.innerHTML = `<div class="state-card empty-card fade-in">
+        <div class="state-symbol soft">书</div>
+        <div class="state-title">没有找到相关书籍</div>
+        <div class="state-copy">搜索只匹配书名，试试更短的关键词，如“高数”</div>
+        <button class="primary-button state-button" type="button" id="search-go-home">回首页按分类看看</button>
+        <div class="empty-secondary" id="search-focus">修改关键词</div>
+      </div>`;
+      document.getElementById('search-go-home')?.addEventListener('click', () => navigate('/home'));
+      document.getElementById('search-focus')?.addEventListener('click', () => input.focus());
+      return;
+    }
+    content.innerHTML = `
+      <div class="search-summary">“${escapeHtml(normalizedKeyword)}” · ${nextCursor ? `已显示 ${items.length} 本` : `${items.length} 本在售`}</div>
+      <div class="listing-list">
+        ${items
+          .map((item) => {
+            const view = originalCardView(item);
+            const cover = coverHtml({ title: view.title, category: view.category, imageSrc: view.coverImage, size: 'card' });
+            return `<a class="book-card" href="#/detail/${encodeURIComponent(view.id)}">
+              <div class="book-cover-wrap">${cover}</div>
+              <div class="book-body">
+                <div class="book-condition"><img class="condition-icon" src="${escapeHtml(view.conditionIcon)}" alt="" /><span>${escapeHtml(view.conditionLabel)}</span></div>
+                <div class="book-title serif">${searchHighlight(view.title, normalizedKeyword)}</div>
+                <div class="price-row">
+                  <span class="price-main">${view.priceText}</span>
+                  ${view.originalStruck ? `<span class="price-original price-struck">原价 ${view.originalText}</span>` : !view.belowOriginal ? '<span class="price-plain">原价出让</span>' : ''}
+                  ${view.belowOriginal && view.discountText ? `<span class="price-tag">${escapeHtml(view.discountText)}</span>` : ''}
+                </div>
+                <div class="seller-row">
+                  <img class="seller-avatar" src="${escapeHtml(view.sellerAvatar)}" alt="" />
+                  <span class="seller-name">${escapeHtml(view.sellerName)}</span>
+                  ${view.sellerVerified ? '<span class="seller-verified">本校已认证</span>' : ''}
+                </div>
+              </div>
+            </a>`;
+          })
+          .join('')}
+        ${nextCursor ? '<button class="secondary-button search-more" id="search-more" type="button">加载更多</button>' : '<div class="list-footer">没有更多了</div>'}
+      </div>
+    `;
+    document.getElementById('search-more')?.addEventListener('click', () => loadMore());
+  };
+
+  const searchRequest = async (query, cursor, append) => {
+    const path = `/search?q=${encodeURIComponent(query)}&limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const data = await api(path);
+    if (seq !== state.renderSeq) return;
+    const pageItems = Array.isArray(data?.items) ? data.items : [];
+    items = append ? [...items, ...pageItems] : pageItems;
+    nextCursor = data?.nextCursor || null;
+  };
+
+  const performSearch = async (raw, record = true) => {
+    const query = String(raw ?? '').trim();
+    fieldErrorEl.style.display = 'none';
+    if (!query) {
+      fieldError = '请输入书名关键词';
+      fieldErrorEl.textContent = fieldError;
+      fieldErrorEl.style.display = '';
+      return;
+    }
+    if (safeLength(query) > 60) {
+      fieldError = '关键词最多 60 个字符';
+      fieldErrorEl.textContent = fieldError;
+      fieldErrorEl.style.display = '';
+      return;
+    }
+    normalizedKeyword = query;
+    keyword = query;
+    input.value = query;
+    clearIcon.style.display = '';
+    searched = true;
+    loading = true;
+    loadingMore = false;
+    errorMessage = '';
+    items = [];
+    nextCursor = null;
+    renderResults();
+    if (record) {
+      history = [query, ...history.filter((item) => item !== query)].slice(0, 10);
+      saveSearchHistory(history);
+    }
+    try {
+      await searchRequest(query, null, false);
+      loading = false;
+      renderResults();
+    } catch (error) {
+      loading = false;
+      errorMessage = error.message || '请稍后重试';
+      renderResults();
+    }
+  };
+
+  const loadMore = async () => {
+    if (loadingMore || !nextCursor) return;
+    loadingMore = true;
+    try {
+      await searchRequest(normalizedKeyword, nextCursor, true);
+      loadingMore = false;
+      renderResults();
+    } catch (error) {
+      loadingMore = false;
+      toast(error.message || '加载失败，请重试');
+    }
+  };
+
+  input.addEventListener('input', () => {
+    keyword = input.value;
+    clearIcon.style.display = keyword ? '' : 'none';
+    if (!searched) {
+      // while typing before first search the history remains visible
+    }
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      performSearch(input.value);
+    }
+  });
+  clearIcon.addEventListener('click', () => {
+    keyword = '';
+    input.value = '';
+    clearIcon.style.display = 'none';
+    searched = false;
+    errorMessage = '';
+    fieldErrorEl.style.display = 'none';
+    renderHistory();
+    input.focus();
+  });
+  document.getElementById('search-submit').addEventListener('click', () => performSearch(input.value));
+
+  if (initialKeyword) {
+    performSearch(initialKeyword, false);
+  } else {
+    renderHistory();
   }
 }
 
@@ -549,281 +974,400 @@ function renderDetail(seq, id) {
     navigate('/home');
     return;
   }
-  setShell(`${navBar('书目详情', '#/home')}<div id="detail-content"><div class="spinner"></div></div>`);
+  setShell(`
+    <div class="orig-ui">
+      ${wxNav('书目详情', { backHref: '#/home' })}
+      <div class="detail-page" id="detail-content">
+        <div class="state-card detail-state">
+          <div class="loading-cover skeleton-block"></div>
+          <div class="state-caption">正在翻开这本书…</div>
+        </div>
+      </div>
+    </div>
+  `);
   (async () => {
     try {
       const item = await api(`/listings/${encodeURIComponent(id)}`);
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('detail-content');
       if (!box) return;
-      const rawImages =
-        Array.isArray(item.imageKeys) && item.imageKeys.length
-          ? item.imageKeys
-          : [item.coverImageKey];
+      const view = originalCardView(item);
+      const condition = originalCondition(item.conditionLevel);
+      const rawImages = Array.isArray(item.imageKeys) && item.imageKeys.length ? item.imageKeys : [item.coverImageKey];
       const images = rawImages.map(imageUrlFor).filter(Boolean);
-      const sellerName = item.seller?.nickname || '同学';
-      const discount = discountText(item.priceCents, item.originalPriceCents);
-      const below = item.priceCents < item.originalPriceCents;
-      const isMine = state.me?.id && item.seller?.id === state.me.id;
-      const statusChip =
-        item.status && item.status !== 'ON_SALE'
-          ? `<span class="chip chip-category">${escapeHtml(statusLabel(item.status))}</span>`
-          : '';
-      const slides = images.length
-        ? images
-            .map(
-              (src) =>
-                `<div class="gallery-slide"><div class="cover-fallback"><small>${escapeHtml(categoryLabel(item.category))}</small><strong>${escapeHtml(item.title)}</strong></div><img class="gallery-img" src="${escapeHtml(src)}" alt="${escapeHtml(item.title)}" /></div>`,
-            )
-            .join('')
-        : `<div class="gallery-slide"><div class="cover-fallback"><small>${escapeHtml(categoryLabel(item.category))}</small><strong>${escapeHtml(item.title)}</strong></div></div>`;
+      const isOwner = state.me?.id === item.seller?.id;
+      const readOnly = state.me?.status === 'BANNED';
+      const active = state.me?.status === 'ACTIVE';
+      const canEdit = isOwner && active && (item.status === 'ON_SALE' || item.status === 'DELISTED');
+      const canManage = isOwner && active;
+      const canBook = !isOwner && active && item.status === 'ON_SALE';
+      let bookingNotice = '';
+      if (readOnly) bookingNotice = '账号已被封禁，无法预约交易。';
+      else if (isOwner) bookingNotice = '这是你发布的书目，不能预约自己的书。';
+      else if (item.status === 'RESERVATION_PENDING') bookingNotice = '当前书目为预约中，已有待确认预约，暂不可再次预约。';
+      else if (item.status === 'RESERVED') bookingNotice = '当前书目为已预约（待交易），暂不可再次预约。';
+      else if (item.status !== 'ON_SALE') bookingNotice = `当前书目为「${view.statusLabel}」，暂不可预约。`;
+      const statusNotice = item.status === 'ON_SALE' ? '' : `当前书目状态：${view.statusLabel}`;
+      const gallery = images.length
+        ? `<div class="detail-gallery" id="detail-gallery">
+            ${images.map((src) => `<div class="detail-slide"><img class="detail-photo" src="${escapeHtml(src)}" alt="${escapeHtml(view.title)}" /></div>`).join('')}
+            ${images.length > 1 ? `<div class="gallery-dots">${images.map((_, index) => `<span class="gallery-dot ${index === 0 ? 'is-active' : ''}"></span>`).join('')}</div>` : ''}
+          </div>`
+        : coverHtml({ title: view.title, category: view.category, size: 'detail' });
       box.innerHTML = `
-        <div class="detail-gallery fade-in">
-          <div class="gallery-track">${slides}</div>
-          <div class="detail-gallery-note">${images.length > 1 ? `卖家实拍 · ${images.length} 张 · 左右滑动查看` : '卖家实拍 · 所见即所得'}</div>
+        ${statusNotice ? `<div class="status-banner">${escapeHtml(statusNotice)}</div>` : ''}
+        ${readOnly ? '<div class="status-banner banned-banner">账号当前为只读状态，可查看书目与本人记录，暂不能留言或预约。</div>' : ''}
+        <div class="detail-hero">
+          ${gallery}
+          <div class="cover-caption"><span>${images.length > 0 ? `卖家实拍 · ${images.length} 张` : '平台示意图 · 非实物照片'}</span></div>
         </div>
-        <div class="detail-body">
-          <div class="chip-row">
-            <span class="chip chip-category">${escapeHtml(categoryLabel(item.category))}</span>
-            <span class="chip chip-condition">${escapeHtml(conditionLabel(item.conditionLevel))}</span>
-            ${statusChip}
+        <div class="detail-section title-section">
+          <div class="detail-title serif">${escapeHtml(view.title)}</div>
+          <div class="meta-line">
+            <span class="tag">${escapeHtml(view.categoryLabel)}</span>
+            ${item.status !== 'ON_SALE' ? `<span class="tag">${escapeHtml(view.statusLabel)}</span>` : ''}
           </div>
-          <h1 class="detail-title">${escapeHtml(item.title)}</h1>
-          <div class="detail-price-row">
-            <span class="detail-price">${formatPrice(item.priceCents)}</span>
-            ${below ? `<span class="detail-original">原价 ${formatPrice(item.originalPriceCents)}</span>` : ''}
-            ${discount ? `<span class="detail-discount">${escapeHtml(discount)}</span>` : ''}
+          <div class="price-line">
+            <span class="detail-price">${view.priceText}</span>
+            ${view.originalStruck ? `<span class="detail-original price-struck">原价 ${view.originalText}</span>` : !view.belowOriginal ? '<span class="price-plain">原价出让</span>' : ''}
+            ${view.belowOriginal && view.discountText ? `<span class="detail-tag">${escapeHtml(view.discountText)}</span>` : ''}
           </div>
-          <div class="detail-card">
-            <h2 class="detail-card-title">书况说明</h2>
-            <p class="detail-note">${escapeHtml(item.conditionNote || '卖家没有填写书况说明。')}</p>
-          </div>
-          <div class="detail-card">
-            <h2 class="detail-card-title">卖家信息</h2>
-            <div class="seller-card">
-              <div class="seller-avatar">${escapeHtml(firstChar(sellerName))}</div>
-              <div class="seller-meta">
-                <strong>${escapeHtml(sellerName)}</strong>
-                <span>${item.seller?.verified ? '本校已认证' : '校内同学'} · 已完成 ${Number(item.seller?.completedDeals) || 0} 次交易</span>
-              </div>
-              ${item.seller?.verified ? '<span class="verified">已认证</span>' : ''}
+          <div class="price-note">原价为卖家填写，不代表平台核定市场价</div>
+        </div>
+        <div class="detail-section">
+          <div class="section-title">成色与书况</div>
+          <div class="condition-row">
+            <img class="detail-condition-icon" src="${escapeHtml(condition.icon)}" alt="" />
+            <div class="condition-main">
+              <div class="condition-name">${escapeHtml(condition.label)}</div>
+              <div class="condition-desc">${escapeHtml(condition.description)}</div>
             </div>
           </div>
-          <div class="safety-tip">
-            <span>提示</span>
-            <span>建议选择校内公共场所当面交易，验货后再付款；不要脱离平台私下转账。</span>
+          <div class="condition-note-block"><div class="condition-note">${escapeHtml(item.conditionNote || '')}</div></div>
+          <div class="brass-hint">成色为卖家自述，建议当面验书</div>
+          <div class="meta-line secondary-meta"><span>首次发布 ${escapeHtml(view.publishedAt)}</span></div>
+        </div>
+        <div class="detail-section seller-section">
+          <div class="seller-row">
+            <img class="detail-avatar" src="${escapeHtml(view.sellerAvatar)}" alt="" />
+            <div class="seller-info">
+              <div class="seller-nickname">${escapeHtml(view.sellerName)}</div>
+              <div class="seller-badges">
+                ${view.sellerVerified ? '<span class="verified-text">本校已认证</span>' : ''}
+                <span class="deal-count">已成交 ${view.completedDeals} 本</span>
+              </div>
+            </div>
+            ${!isOwner && !readOnly ? `<a class="report-link" href="#/report?type=LISTING&id=${encodeURIComponent(item.id)}">举报</a>` : ''}
           </div>
         </div>
-        <div class="detail-actions">
-          <a class="btn btn-ghost" href="#/home">继续逛逛</a>
+        <div class="safety-strip">在校内公共地点当面验书，确认无误再付款。平台不代收货款、不收取定金。</div>
+        ${bookingNotice ? `<div class="booking-availability-note">${escapeHtml(bookingNotice)}</div>` : ''}
+        <div class="action-spacer"></div>
+        <div class="detail-action-bar">
           ${
-            isMine
-              ? item.status === 'ON_SALE' || item.status === 'DELISTED'
-                ? `<a class="btn btn-primary" href="#/edit/${encodeURIComponent(item.id)}">编辑旧书</a><a class="btn btn-ghost" href="#/my-listings">管理发布</a>`
-                : `<a class="btn btn-primary" href="#/enforcement">处置与申诉</a><a class="btn btn-ghost" href="#/my-listings">管理发布</a>`
-              : item.status === 'ON_SALE'
-                ? `<a class="btn btn-primary" href="#/booking/${encodeURIComponent(item.id)}">预约自提</a><button class="btn btn-ghost" type="button" id="contact-seller">联系卖家</button>`
-                : '<button class="btn btn-primary" type="button" id="contact-seller">联系卖家</button>'
+            isOwner && canManage
+              ? `<button class="bar-btn bar-secondary ${!canEdit ? 'bar-grow' : ''}" type="button" id="detail-my-listings">我的发布</button>${canEdit ? '<button class="bar-btn bar-primary" type="button" id="detail-edit">管理书目</button>' : ''}`
+              : canBook
+                ? '<button class="bar-btn bar-secondary bar-secondary-wide" type="button" id="detail-message">留言咨询</button><button class="bar-btn bar-primary bar-primary-wide" type="button" id="detail-booking">预约交易</button>'
+                : readOnly
+                  ? '<div class="readonly-action">账号当前为只读状态，暂不能留言或预约</div>'
+                  : '<div class="readonly-action">当前状态不支持交易操作</div>'
           }
         </div>
-        ${
-          isMine
-            ? ''
-            : `<div class="detail-extra-links"><a href="#/report?type=LISTING&id=${encodeURIComponent(item.id)}">举报此书目</a></div>`
-        }
       `;
-      document.getElementById('contact-seller')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        button.textContent = '正在打开对话…';
+      const galleryEl = document.getElementById('detail-gallery');
+      if (galleryEl && images.length > 1) {
+        galleryEl.addEventListener('scroll', () => {
+          const index = Math.round(galleryEl.scrollLeft / Math.max(1, galleryEl.clientWidth));
+          galleryEl.querySelectorAll('.gallery-dot').forEach((dot, i) => dot.classList.toggle('is-active', i === index));
+        }, { passive: true });
+      }
+      document.getElementById('detail-my-listings')?.addEventListener('click', () => navigate('/my-listings'));
+      document.getElementById('detail-edit')?.addEventListener('click', () => navigate(`/edit/${encodeURIComponent(item.id)}`));
+      document.getElementById('detail-booking')?.addEventListener('click', () => navigate(`/booking/${encodeURIComponent(item.id)}`));
+      const messageButton = document.getElementById('detail-message');
+      messageButton?.addEventListener('click', async () => {
+        if (messageButton.disabled) return;
+        messageButton.disabled = true;
+        messageButton.textContent = '正在打开…';
         try {
-          const conversation = await api(
-            `/listings/${encodeURIComponent(item.id)}/conversations`,
-            { method: 'POST' },
-          );
+          const conversation = await api(`/listings/${encodeURIComponent(item.id)}/conversations`, { method: 'POST' });
           navigate(`/chat/${encodeURIComponent(conversation.id)}`);
         } catch (error) {
-          toast(error.message || '暂时无法联系卖家');
-          button.disabled = false;
-          button.textContent = '联系卖家';
+          toast(error.message || '暂时无法打开会话');
+          messageButton.disabled = false;
+          messageButton.textContent = '留言咨询';
         }
       });
     } catch (error) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('detail-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px">${stateCard('!', '书目详情加载失败', error.message || '请稍后重试', '返回首页', 'detail-back')}</div>`;
-      document.getElementById('detail-back')?.addEventListener('click', () => navigate('/home'));
+      box.innerHTML = `<div class="state-card detail-state">
+        <div class="state-symbol">!</div>
+        <div class="state-title">暂时看不到这本书</div>
+        <div class="state-copy">${escapeHtml(error.message || '请稍后重试')}</div>
+        <button class="primary-button state-button" type="button" id="detail-retry">重新加载</button>
+        <button class="secondary-button" type="button" id="detail-home">返回首页</button>
+      </div>`;
+      document.getElementById('detail-retry')?.addEventListener('click', () => renderRoute());
+      document.getElementById('detail-home')?.addEventListener('click', () => navigate('/home'));
     }
   })();
 }
 
-const STATUS_LABELS = {
-  ON_SALE: '在售',
-  RESERVATION_PENDING: '预约中',
-  RESERVED: '已预订',
-  SOLD: '已售出',
-  DELISTED: '已下架',
-  FORCE_DELISTED: '已强制下架',
-  REMOVED: '已移除',
-};
-
-function statusLabel(status) {
-  return STATUS_LABELS[status] || status || '';
-}
-
 /* ---------- Publish ---------- */
 
-function clearObjectUrls() {
-  for (const url of objectUrls) {
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      /* ignore */
-    }
+function clearObjectUrl(url) {
+  try {
+    URL.revokeObjectURL(url);
+  } catch {
+    /* ignore */
   }
-  objectUrls = new Set();
 }
 
 function renderPublish(seq) {
   clearObjectUrls();
-  state.publish = { images: [], idemKey: null };
-  const publishState = state.publish;
-  const categoryOptions = CATEGORIES.map(
-    (item) => `<option value="${escapeHtml(item.key)}">${escapeHtml(item.label)}</option>`,
+  const readOnly = state.me?.status === 'BANNED';
+  let selectedCategory = '';
+  let selectedCondition = '';
+  let photos = [];
+  let idemKey = null;
+  const categoryChips = CATEGORIES.map(
+    (item) => `<div class="select-chip" data-category="${escapeHtml(item.key)}" role="button" tabindex="0">${escapeHtml(item.label)}</div>`,
   ).join('');
-  const conditionOptions = CONDITIONS.map(
-    (item) => `<option value="${escapeHtml(item.key)}">${escapeHtml(item.label)}</option>`,
+  const conditionOptions = ORIGINAL_CONDITIONS.map(
+    (item) => `<div class="condition-option" data-level="${escapeHtml(item.key)}" role="button" tabindex="0">
+      <img class="option-icon" src="${escapeHtml(item.icon)}" alt="" />
+      <div class="option-body"><div class="option-label">${escapeHtml(item.label)}</div><div class="option-desc">${escapeHtml(item.description)}</div></div>
+      <div class="option-radio"></div>
+    </div>`,
   ).join('');
 
   setShell(
     `
-    ${navBar('发布旧书')}
-    <div class="page-body">
-      <p class="page-lead">把闲置的旧书拍照发布到书巷，让它遇见下一位同学。请尽量填写真实信息。</p>
-      <form id="publish-form" novalidate>
-        <div class="form-banner-error" id="pub-banner"></div>
-        <div class="form-card">
-          <label class="field">
-            <span class="field-label">书籍分类</span>
-            <select class="select" id="pub-category" name="category">${categoryOptions}</select>
-            <p class="field-error" data-error-for="category"></p>
-          </label>
-          <label class="field">
-            <span class="field-label">书名 <small>1–40 字</small></span>
-            <input class="input" id="pub-title" name="title" maxlength="40" placeholder="例如：高等数学（第七版）上册" autocomplete="off" />
-            <p class="field-error" data-error-for="title"></p>
-          </label>
-          <div class="two-col">
-            <label class="field">
-              <span class="field-label">原价（元）</span>
-              <input class="input" id="pub-original" name="originalPrice" inputmode="decimal" placeholder="例如 68.00" autocomplete="off" />
-              <p class="field-error" data-error-for="originalPriceCents"></p>
-            </label>
-            <label class="field">
-              <span class="field-label">售价（元）</span>
-              <input class="input" id="pub-price" name="price" inputmode="decimal" placeholder="例如 28.00" autocomplete="off" />
-              <p class="field-error" data-error-for="priceCents"></p>
-            </label>
+    <div class="orig-ui">
+      ${wxNav('发布书目 · 书巷')}
+      <div class="page-shell publish-shell">
+        <div class="publish-heading">发布一本旧书</div>
+        <div class="publish-subheading">信息写清楚，下一位同学才能更快找到它。</div>
+        ${readOnly ? '<div class="readonly-banner">账号已被封禁，当前不可发布书目；你仍可只读浏览首页与详情。</div>' : ''}
+        <div class="publish-card" id="field-category">
+          <div class="field-label"><span class="required">*</span> 书籍分类</div>
+          <div class="field-help">请选择最符合的一类；默认不替你选择，避免误分类。</div>
+          <div class="chip-grid" id="pub-category-chips">${categoryChips}</div>
+          <div class="field-error" data-pub-error="category" style="display:none"></div>
+        </div>
+        <div class="publish-card" id="field-title">
+          <div class="field-label"><span class="required">*</span> 书名</div>
+          <input class="text-input field-input" id="pub-title" maxlength="40" placeholder="例如：高等数学（第七版）上册" autocomplete="off" />
+          <div class="field-meta"><span class="field-help">建议包含版次、分册；最多 40 个字。</span><span id="pub-title-count">0 / 40</span></div>
+          <div class="field-error" data-pub-error="title" style="display:none"></div>
+        </div>
+        <div class="publish-card" id="field-imageKeys">
+          <div class="field-label"><span class="required">*</span> 书籍实拍图</div>
+          <div class="field-help">至少 1 张、最多 4 张，第一张作为封面；请拍摄书本实物（封面、书脊与瑕疵处），不要使用网图。</div>
+          <div class="photo-grid" id="pub-photos"></div>
+          <input id="pub-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+          <div class="field-error" data-pub-error="imageKeys" style="display:none"></div>
+        </div>
+        <div class="price-fields">
+          <div class="publish-card price-field" id="field-originalPrice">
+            <div class="field-label"><span class="required">*</span> 原价</div>
+            <div class="yuan-input"><span class="yuan-sign">¥</span><input class="text-input price-input" id="pub-original" inputmode="decimal" maxlength="7" placeholder="0.00" autocomplete="off" /></div>
+            <div class="field-help">0.01–9999.99，最多两位小数</div>
+            <div class="field-error" data-pub-error="originalPriceCents" style="display:none"></div>
           </div>
-          <label class="field">
-            <span class="field-label">书况</span>
-            <select class="select" id="pub-condition" name="conditionLevel">${conditionOptions}</select>
-            <p class="field-error" data-error-for="conditionLevel"></p>
-          </label>
-          <label class="field">
-            <span class="field-label">书况说明 <small id="pub-note-count">0 / 300</small></span>
-            <textarea class="textarea" id="pub-note" name="conditionNote" maxlength="300" placeholder="请至少写 10 个字，说明笔记、划线、磨损、缺页等情况"></textarea>
-            <p class="field-error" data-error-for="conditionNote"></p>
-          </label>
-          <div class="field">
-            <div class="upload-box">
-              <div class="upload-head">
-                <p>上传 1–4 张书籍实拍图<br />JPG / PNG / WebP，单张不超过 5MB</p>
-                <button class="upload-trigger" type="button" id="pub-pick">添加实拍图</button>
-                <input id="pub-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
-              </div>
-              <div class="pub-images" id="pub-images"></div>
-            </div>
-            <p class="field-error" data-error-for="imageKeys"></p>
+          <div class="publish-card price-field" id="field-price">
+            <div class="field-label"><span class="required">*</span> 二手价</div>
+            <div class="yuan-input"><span class="yuan-sign">¥</span><input class="text-input price-input" id="pub-price" inputmode="decimal" maxlength="7" placeholder="0.00" autocomplete="off" /></div>
+            <div class="field-help">必须小于或等于原价</div>
+            <div class="field-error" data-pub-error="priceCents" style="display:none"></div>
           </div>
         </div>
-        <button class="btn btn-primary" id="pub-submit" type="submit" style="margin-top: 16px">发布到书巷</button>
-        <p class="submit-note">发布后会立即出现在「在售」列表中，演示结束后可在运营后台下架。</p>
-      </form>
+        <div class="publish-card" id="field-conditionLevel">
+          <div class="field-label"><span class="required">*</span> 成色</div>
+          <div class="field-help">成色是卖家自述，请按定义如实选择，建议当面验书。</div>
+          <div class="condition-options" id="pub-condition-options">${conditionOptions}</div>
+          <div class="field-error" data-pub-error="conditionLevel" style="display:none"></div>
+        </div>
+        <div class="publish-card" id="field-conditionNote">
+          <div class="field-label"><span class="required">*</span> 书况说明</div>
+          <div class="field-help">请说明划线/笔记、缺页/脱页、污渍破损、附件等情况，不要只写“九成新”。</div>
+          <div class="low-condition-warning" id="pub-low-warning" style="display:none">你选择了“六成新及以下”，请在说明中具体写明瑕疵，例如缺页、脱页、污渍或大量书写。</div>
+          <textarea class="textarea-input note-input" id="pub-note" maxlength="300" placeholder="例如：无划线笔记，封面有轻微磨损，无缺页；不含光盘。"></textarea>
+          <div class="field-meta"><span class="field-help">去除首尾空白后需 10–300 字。</span><span id="pub-note-count">0 / 300</span></div>
+          <div class="field-error" data-pub-error="conditionNote" style="display:none"></div>
+        </div>
+        <div class="publish-rules">
+          <div class="rules-title">发布前请确认</div>
+          <div class="rules-line">· 至少上传 1 张本人实拍图，信息真实，不发布盗版、非法出版物、违禁内容或重复刷屏。</div>
+          <div class="rules-line">· 平台不提供担保、定金、支付或配送，请勿要求提前转账。</div>
+          <div class="rules-line">· 发布文本会经后端内容安全适配器检测；本地默认 fake 适配器仅用于联调。</div>
+        </div>
+        <div class="feedback feedback-error" id="pub-feedback" style="display:none"></div>
+        <button class="primary-button publish-submit" id="pub-submit" type="button" ${readOnly ? 'disabled' : ''}>发布书目</button>
+      </div>
     </div>
   `,
     'publish',
   );
 
-  const form = document.getElementById('publish-form');
-  const banner = document.getElementById('pub-banner');
-  const noteInput = document.getElementById('pub-note');
-  const noteCount = document.getElementById('pub-note-count');
-  const fileInput = document.getElementById('pub-files');
-  const pickButton = document.getElementById('pub-pick');
-  const imagesBox = document.getElementById('pub-images');
-  const submitButton = document.getElementById('pub-submit');
-  const fields = {
-    title: document.getElementById('pub-title'),
-    category: document.getElementById('pub-category'),
-    originalPriceCents: document.getElementById('pub-original'),
-    priceCents: document.getElementById('pub-price'),
-    conditionLevel: document.getElementById('pub-condition'),
-    conditionNote: noteInput,
-    imageKeys: pickButton,
+  const formIds = ['category', 'title', 'imageKeys', 'originalPriceCents', 'priceCents', 'conditionLevel', 'conditionNote'];
+  const fieldBoxIds = {
+    category: 'field-category',
+    title: 'field-title',
+    imageKeys: 'field-imageKeys',
+    originalPriceCents: 'field-originalPrice',
+    priceCents: 'field-price',
+    conditionLevel: 'field-conditionLevel',
+    conditionNote: 'field-conditionNote',
   };
+  const titleInput = document.getElementById('pub-title');
+  const originalInput = document.getElementById('pub-original');
+  const priceInput = document.getElementById('pub-price');
+  const noteInput = document.getElementById('pub-note');
+  const fileInput = document.getElementById('pub-files');
+  const photosBox = document.getElementById('pub-photos');
+  const feedbackEl = document.getElementById('pub-feedback');
+  const submitButton = document.getElementById('pub-submit');
+  const lowWarning = document.getElementById('pub-low-warning');
 
   const resetIdem = () => {
-    publishState.idemKey = null;
+    idemKey = null;
   };
-  form.addEventListener('input', resetIdem);
-  form.addEventListener('change', resetIdem);
-  noteInput.addEventListener('input', () => {
-    noteCount.textContent = `${noteInput.value.length} / 300`;
-  });
+  const clearErrors = () => {
+    formIds.forEach((key) => {
+      const errorEl = document.querySelector(`[data-pub-error="${key}"]`);
+      if (errorEl) {
+        errorEl.textContent = '';
+        errorEl.style.display = 'none';
+      }
+    });
+    feedbackEl.style.display = 'none';
+  };
+  const showErrors = (errors) => {
+    let first = null;
+    for (const [key, message] of Object.entries(errors)) {
+      const errorEl = document.querySelector(`[data-pub-error="${key}"]`);
+      if (errorEl) {
+        errorEl.textContent = message;
+        errorEl.style.display = 'block';
+        if (!first) first = fieldBoxIds[key];
+      }
+    }
+    if (first) document.getElementById(first)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
-  const renderImages = () => {
-    imagesBox.innerHTML = publishState.images
-      .map(
-        (image, index) => `<div class="pub-image">
-          <img src="${escapeHtml(image.previewUrl)}" alt="实拍图 ${index + 1}" />
-          ${image.uploading ? '<div class="pub-image-status">上传中…</div>' : ''}
-          <button class="pub-image-remove" type="button" data-remove-image="${index}" aria-label="删除图片">×</button>
-        </div>`,
-      )
-      .join('');
-    imagesBox.querySelectorAll('[data-remove-image]').forEach((button) => {
+  document.getElementById('pub-category-chips').querySelectorAll('[data-category]').forEach((chip) => {
+    const select = () => {
+      selectedCategory = chip.dataset.category;
+      resetIdem();
+      document.querySelectorAll('#pub-category-chips .select-chip').forEach((node) => node.classList.toggle('select-chip-active', node === chip));
+    };
+    chip.addEventListener('click', select);
+    chip.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        select();
+      }
+    });
+  });
+  document.getElementById('pub-condition-options').querySelectorAll('[data-level]').forEach((option) => {
+    const select = () => {
+      selectedCondition = option.dataset.level;
+      resetIdem();
+      document.querySelectorAll('#pub-condition-options .condition-option').forEach((node) => {
+        const active = node === option;
+        node.classList.toggle('condition-option-active', active);
+        node.querySelector('.option-radio').textContent = active ? '✓' : '';
+      });
+      lowWarning.style.display = selectedCondition === 'FAIR_60_OR_BELOW' ? 'block' : 'none';
+    };
+    option.addEventListener('click', select);
+    option.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        select();
+      }
+    });
+  });
+  titleInput.addEventListener('input', () => {
+    document.getElementById('pub-title-count').textContent = `${safeLength(titleInput.value)} / 40`;
+    resetIdem();
+  });
+  noteInput.addEventListener('input', () => {
+    document.getElementById('pub-note-count').textContent = `${safeLength(noteInput.value)} / 300`;
+    resetIdem();
+  });
+  [originalInput, priceInput].forEach((input) => input.addEventListener('input', resetIdem));
+
+  const uploadPhoto = async (photo) => {
+    photo.uploading = true;
+    photo.failed = false;
+    renderPhotos();
+    try {
+      const result = await uploadListingImage(photo.file);
+      if (!photos.includes(photo)) return;
+      photo.imageKey = result.imageKey;
+      photo.uploading = false;
+      photo.failed = false;
+      resetIdem();
+      renderPhotos();
+    } catch (error) {
+      if (!photos.includes(photo)) return;
+      photo.uploading = false;
+      photo.failed = true;
+      renderPhotos();
+      toast(error.message || '图片上传失败，请重试');
+    }
+  };
+  const renderPhotos = () => {
+    photosBox.innerHTML =
+      photos
+        .map((photo, index) => `<div class="photo-item">
+          <img class="photo-thumb" src="${escapeHtml(photo.previewUrl)}" alt="实拍图 ${index + 1}" />
+          ${index === 0 && !photo.uploading && !photo.failed ? '<div class="photo-cover-tag">封面</div>' : ''}
+          ${photo.uploading ? '<div class="photo-mask"><span class="photo-mask-text">上传中…</span></div>' : ''}
+          ${photo.failed ? `<div class="photo-mask photo-mask-failed" data-retry-photo="${index}"><span class="photo-mask-text">上传失败</span><span class="photo-mask-retry">点击重试</span></div>` : ''}
+          ${!photo.uploading ? `<div class="photo-remove" data-remove-photo="${index}">×</div>` : ''}
+        </div>`)
+        .join('') +
+      (photos.length < 4
+        ? `<div class="photo-add" id="pub-add-photo"><div class="photo-add-icon">+</div><div class="photo-add-text">添加实拍图</div><div class="photo-add-count">${photos.length} / 4</div></div>`
+        : '');
+    photosBox.querySelectorAll('[data-remove-photo]').forEach((button) => {
       button.addEventListener('click', () => {
-        const index = Number(button.dataset.removeImage);
-        const [removed] = publishState.images.splice(index, 1);
+        const index = Number(button.dataset.removePhoto);
+        const [removed] = photos.splice(index, 1);
         if (removed) {
-          try {
-            URL.revokeObjectURL(removed.previewUrl);
-          } catch {
-            /* ignore */
-          }
+          clearObjectUrl(removed.previewUrl);
           objectUrls.delete(removed.previewUrl);
         }
         resetIdem();
-        renderImages();
+        renderPhotos();
       });
     });
+    photosBox.querySelectorAll('[data-retry-photo]').forEach((mask) => {
+      mask.addEventListener('click', () => {
+        const photo = photos[Number(mask.dataset.retryPhoto)];
+        if (photo) uploadPhoto(photo);
+      });
+    });
+    document.getElementById('pub-add-photo')?.addEventListener('click', () => fileInput.click());
   };
+  renderPhotos();
 
-  pickButton.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
     const files = Array.from(fileInput.files || []);
     fileInput.value = '';
     if (!files.length) return;
-    const remaining = 4 - publishState.images.length;
+    const remaining = 4 - photos.length;
     if (remaining <= 0) {
       toast('最多上传 4 张实拍图');
       return;
     }
-    if (files.length > remaining) {
-      toast(`最多上传 4 张，本次已选择前 ${remaining} 张`);
-    }
+    if (files.length > remaining) toast(`最多上传 4 张，本次已选择前 ${remaining} 张`);
     for (const file of files.slice(0, remaining)) {
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
         toast('只支持 JPG / PNG / WebP 图片');
@@ -835,103 +1379,75 @@ function renderPublish(seq) {
       }
       const previewUrl = URL.createObjectURL(file);
       objectUrls.add(previewUrl);
-      const image = {
-        id: ++state.publishImageSeq,
-        previewUrl,
-        key: '',
-        uploading: true,
-      };
-      publishState.images.push(image);
+      const photo = { file, previewUrl, imageKey: '', uploading: false, failed: false };
+      photos.push(photo);
       resetIdem();
-      renderImages();
-      uploadListingImage(file)
-        .then((result) => {
-          if (!publishState.images.includes(image)) return;
-          image.key = result.imageKey;
-          image.uploading = false;
-          resetIdem();
-          renderImages();
-        })
-        .catch((error) => {
-          publishState.images = publishState.images.filter((item) => item !== image);
-          renderImages();
-          toast(error.message || '图片上传失败，请重试');
-        });
+      uploadPhoto(photo);
     }
   });
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    banner.classList.remove('show');
-    if (publishState.images.some((image) => image.uploading)) {
+  submitButton.addEventListener('click', async () => {
+    if (readOnly) return;
+    clearErrors();
+    if (photos.some((photo) => photo.uploading)) {
       toast('图片还在上传中，请稍候');
       return;
     }
-    const draft = {
-      category: fields.category.value,
-      title: fields.title.value,
-      originalPriceCents: parsePriceToCents(fields.originalPriceCents.value),
-      priceCents: parsePriceToCents(fields.priceCents.value),
-      conditionLevel: fields.conditionLevel.value,
-      conditionNote: fields.conditionNote.value,
-      imageKeys: publishState.images.map((image) => image.key).filter(Boolean),
-    };
-    const validation = validateListingInput(draft);
-    form.querySelectorAll('.field-error').forEach((el) => {
-      el.textContent = '';
-      el.classList.remove('show');
-    });
-    Object.values(fields).forEach((el) => el.classList.remove('has-error'));
-    if (!validation.ok) {
-      for (const [key, message] of Object.entries(validation.errors)) {
-        const errorEl = form.querySelector(`[data-error-for="${key}"]`);
-        if (errorEl) {
-          errorEl.textContent = message;
-          errorEl.classList.add('show');
-        }
-        fields[key]?.classList.add('has-error');
-      }
-      form.querySelector('.field-error.show')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (photos.some((photo) => photo.failed)) {
+      feedbackEl.textContent = '有图片上传失败，请点击图片重试或删除后重新发布';
+      feedbackEl.style.display = 'block';
       return;
     }
-    const idempotencyKey = publishState.idemKey || (publishState.idemKey = uuid());
+    const originalPriceCents = parsePriceToCents(originalInput.value);
+    const priceCents = parsePriceToCents(priceInput.value);
+    const validation = validateListingInput({
+      category: selectedCategory,
+      title: titleInput.value,
+      originalPriceCents,
+      priceCents,
+      conditionLevel: selectedCondition,
+      conditionNote: noteInput.value,
+      imageKeys: photos.map((photo) => photo.imageKey).filter(Boolean),
+    });
+    const errors = { ...validation.errors };
+    if (originalPriceCents && priceCents && priceCents > originalPriceCents) {
+      errors.priceCents = '二手价不能高于原价';
+    }
+    if (!validation.ok || Object.keys(errors).length) {
+      showErrors(errors);
+      return;
+    }
+    const key = idemKey || (idemKey = uuid());
     submitButton.disabled = true;
     submitButton.textContent = '发布中…';
     try {
       const listing = await api('/listings', {
         method: 'POST',
         body: validation.payload,
-        headers: { 'Idempotency-Key': idempotencyKey },
+        headers: { 'Idempotency-Key': key },
       });
       toast('发布成功，已上架到书巷');
       clearObjectUrls();
-      state.publish = null;
-      if (seq === state.renderSeq) {
-        navigate(`/detail/${encodeURIComponent(listing.id)}`);
-      }
+      if (seq === state.renderSeq) navigate(`/detail/${encodeURIComponent(listing.id)}`);
     } catch (error) {
-      banner.textContent = error.message || '发布失败，请重试';
-      banner.classList.add('show');
-      toast(error.message || '发布失败，请重试');
+      feedbackEl.textContent = error.message || '发布失败，请稍后重试';
+      feedbackEl.style.display = 'block';
       submitButton.disabled = false;
-      submitButton.textContent = '发布到书巷';
+      submitButton.textContent = '发布书目';
     }
   });
 }
 
 /* ---------- My listings / listing edit ---------- */
 
-function statusHintForMine(status) {
-  if (status === 'SOLD') return '已售出，不可编辑或重新上架';
-  if (status === 'RESERVATION_PENDING' || status === 'RESERVED') return '预约处理中，暂不可编辑或下架';
-  if (status === 'FORCE_DELISTED' || status === 'REMOVED') return '平台处置记录长期保留且只读';
-  return '当前状态不可操作';
+function mineStatusTone(status) {
+  if (status === 'ON_SALE') return 'sale';
+  if (status === 'DELISTED' || status === 'FORCE_DELISTED') return 'delisted';
+  return 'closed';
 }
 
 function renderMyListings(seq) {
-  setShell(
-    `${navBar('我的发布', '#/profile')}<div class="page-body" id="my-listings-content"><div class="spinner"></div></div>`,
-  );
+  setShell(`<div class="orig-ui">${wxNav('我的发布', { backHref: '#/profile' })}<div class="page-shell mine-shell" id="my-listings-content"><div class="mine-state"><div class="mine-state-title">正在整理你的书目…</div><div class="mine-state-copy">加载中，请稍候。</div></div></div></div>`);
   (async () => {
     try {
       const [me, mine] = await Promise.all([api('/me'), api('/me/listings?limit=50')]);
@@ -939,66 +1455,65 @@ function renderMyListings(seq) {
       state.me = me;
       const listings = Array.isArray(mine?.items) ? mine.items : [];
       const canWrite = me.status === 'ACTIVE';
+      const readOnly = !canWrite;
       const box = document.getElementById('my-listings-content');
       if (!box) return;
-      const cards = listings.length
-        ? listings
-            .map((item) => {
-              const status = item.status || '';
-              const editable = canWrite && (status === 'ON_SALE' || status === 'DELISTED');
-              const canDelist = canWrite && status === 'ON_SALE';
-              const canRelist = canWrite && status === 'DELISTED';
-              const closed = status === 'FORCE_DELISTED' || status === 'REMOVED';
-              const actions = [
-                editable
-                  ? `<button class="btn btn-sm btn-ghost" type="button" data-ml-action="edit" data-id="${escapeHtml(item.id)}">编辑</button>`
-                  : '',
-                canDelist
-                  ? `<button class="btn btn-sm btn-danger-ghost" type="button" data-ml-action="delist" data-id="${escapeHtml(item.id)}">下架</button>`
-                  : '',
-                canRelist
-                  ? `<button class="btn btn-sm btn-primary" type="button" data-ml-action="relist" data-id="${escapeHtml(item.id)}">重新上架</button>`
-                  : '',
-                closed ? '<a class="btn btn-sm btn-ghost" href="#/enforcement">查看处置与申诉</a>' : '',
-                !editable && !closed && !canDelist && !canRelist
-                  ? `<span class="muted">${escapeHtml(statusHintForMine(status))}</span>`
-                  : '',
-              ]
-                .filter(Boolean)
-                .join('');
-              return `<div class="mine-item">
-                <a class="my-listing" href="#/detail/${encodeURIComponent(item.id)}">
-                  ${miniCover(item)}
-                  <div class="my-listing-main">
-                    <p class="my-listing-title">${escapeHtml(item.title)}</p>
-                    <div class="my-listing-meta">
-                      <span class="my-listing-price">${formatPrice(item.priceCents)}</span>
-                      ${item.priceCents < item.originalPriceCents ? `<span style="color: var(--muted); text-decoration: line-through">${formatPrice(item.originalPriceCents)}</span>` : ''}
-                      <span class="status-chip ${status !== 'ON_SALE' ? 'off' : ''}">${escapeHtml(statusLabel(status))}</span>
-                    </div>
-                    <div class="field-hint" style="margin-top:4px">${escapeHtml(conditionLabel(item.conditionLevel))} · ${escapeHtml(categoryLabel(item.category))}</div>
-                  </div>
-                </a>
-                ${actions ? `<div class="mine-actions">${actions}</div>` : ''}
-              </div>`;
-            })
-            .join('')
-        : stateCard('书', '还没有发布过书目', '把闲置的教材或课外书发布出来，等一位需要的同学。', '去发布第一本书', 'ml-go-publish');
+      const cards = listings
+        .map((item) => {
+          const status = item.status || '';
+          const editable = canWrite && (status === 'ON_SALE' || status === 'DELISTED');
+          const canDelist = canWrite && status === 'ON_SALE';
+          const canRelist = canWrite && status === 'DELISTED';
+          const closed = status === 'FORCE_DELISTED' || status === 'REMOVED';
+          const tone = mineStatusTone(status);
+          const price = originalPriceView(item.priceCents, item.originalPriceCents);
+          const rawCover = item.coverImageKey || (Array.isArray(item.imageKeys) && item.imageKeys.length ? item.imageKeys[0] : '');
+          const cover = imageUrlFor(rawCover) || resolveBookCover(item.title, item.category);
+          const actions = [];
+          if (editable) actions.push(`<div class="row-action" data-ml-action="edit" data-id="${escapeHtml(item.id)}" role="button" tabindex="0">编辑</div>`);
+          if (canDelist) actions.push(`<div class="row-action row-action-warn" data-ml-action="delist" data-id="${escapeHtml(item.id)}" role="button" tabindex="0">下架</div>`);
+          if (canRelist) actions.push(`<div class="row-action row-action-primary" data-ml-action="relist" data-id="${escapeHtml(item.id)}" role="button" tabindex="0">重新上架</div>`);
+          let bottom = '';
+          if (actions.length) {
+            bottom = `<div class="mine-actions">${actions.join('')}</div>`;
+          } else if (closed) {
+            bottom = `<div class="mine-actions readonly-row"><span>平台处置记录长期保留且只读，不能编辑、重新上架或删除</span><a class="row-action row-action-primary" href="#/enforcement">查看处置与申诉</a></div>`;
+          } else {
+            let hint = '当前状态不可编辑或上下架';
+            if (status === 'SOLD') hint = '已售出，不可编辑或重新上架';
+            else if (status === 'RESERVATION_PENDING' || status === 'RESERVED') hint = '预约处理中，暂不可编辑或下架';
+            bottom = `<div class="mine-actions readonly-row"><span>${escapeHtml(hint)}</span></div>`;
+          }
+          return `<div class="mine-card" data-id="${escapeHtml(item.id)}">
+            <a class="mine-card-top" href="#/detail/${encodeURIComponent(item.id)}">
+              <img class="mine-cover" src="${escapeHtml(cover)}" alt="" />
+              <div class="mine-info">
+                <div class="mine-status-row"><span class="mine-status status-${tone}">${escapeHtml(originalStatus(status))}</span><span class="mine-condition">${escapeHtml(originalCondition(item.conditionLevel).label)}</span></div>
+                <div class="mine-title">${escapeHtml(item.title)}</div>
+                <div class="mine-price-row"><span class="mine-price">${price.priceText}</span><span class="mine-original ${price.originalStruck ? 'price-struck' : ''}">${price.originalText}</span></div>
+              </div>
+            </a>
+            ${bottom}
+          </div>`;
+        })
+        .join('');
       box.innerHTML = `
-        <div class="auth-hero">
-          <h1 class="auth-title">我的发布</h1>
-          <p class="auth-lead">管理你发布过的全部书目；当前状态以服务端为准。</p>
-        </div>
-        ${me.status === 'BANNED' ? '<div class="banned-banner">账号已被封禁，当前仅可只读查看书目与状态，不能编辑、下架或重新上架。</div>' : ''}
-        <div class="auth-msg" id="ml-msg"></div>
-        ${cards}
-        ${listings.length ? '<div class="field-hint center" style="margin-top:14px">已展示全部书目</div>' : ''}
+        <div class="mine-heading">我的发布</div>
+        <div class="mine-subheading">管理你发布过的全部书目；当前状态以服务端为准。</div>
+        ${readOnly ? '<div class="readonly-banner">账号已被封禁，当前仅可只读查看书目与状态，不能编辑、下架或重新上架。</div>' : ''}
+        <div class="feedback feedback-error" id="ml-feedback" style="display:none"></div>
+        ${
+          listings.length
+            ? `<div class="mine-list">${cards}</div><div class="list-footer">已展示全部书目</div>`
+            : `<div class="mine-state"><div class="mine-state-symbol soft">书</div><div class="mine-state-title">还没有发布过书目</div><div class="mine-state-copy">把闲置的教材或课外书发布出来，等一位需要的同学。</div><button class="primary-button" type="button" id="ml-go-publish">去发布第一本书</button></div>`
+        }
       `;
       document.getElementById('ml-go-publish')?.addEventListener('click', () => navigate('/publish'));
-      box.querySelectorAll('[data-ml-action]').forEach((button) => {
-        button.addEventListener('click', async () => {
-          const id = button.dataset.id;
-          const action = button.dataset.mlAction;
+      const feedbackEl = document.getElementById('ml-feedback');
+      box.querySelectorAll('[data-ml-action]').forEach((node) => {
+        const run = () => {
+          const id = node.dataset.id;
+          const action = node.dataset.mlAction;
           if (action === 'edit') {
             navigate(`/edit/${encodeURIComponent(id)}`);
             return;
@@ -1028,13 +1543,21 @@ function renderMyListings(seq) {
               },
             });
           }
+        };
+        node.addEventListener('click', run);
+        node.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            run();
+          }
         });
       });
+      if (feedbackEl) feedbackEl.style.display = 'none';
     } catch (error) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('my-listings-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px">${stateCard('!', '我的发布没有加载成功', error.message || '请稍后重试', '重新加载', 'ml-retry')}</div>`;
+      box.innerHTML = `<div class="mine-state"><div class="mine-state-symbol">!</div><div class="mine-state-title">我的发布没有加载成功</div><div class="mine-state-copy">${escapeHtml(error.message || '请稍后重试')}</div><button class="primary-button" type="button" id="ml-retry">重新加载</button></div>`;
       document.getElementById('ml-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
@@ -1045,157 +1568,230 @@ function renderListingEdit(seq, id) {
     navigate('/my-listings');
     return;
   }
-  setShell(
-    `${navBar('编辑旧书', `#/detail/${encodeURIComponent(id)}`)}<div class="page-body" id="listing-edit-content"><div class="spinner"></div></div>`,
-  );
+  setShell(`<div class="orig-ui">${wxNav('编辑书目', { backHref: `#/detail/${encodeURIComponent(id)}` })}<div class="page-shell publish-shell" id="listing-edit-content"><div class="publish-card edit-state">正在读取书目信息…</div></div></div>`);
   const localUrls = new Set();
   (async () => {
     try {
       const item = await api(`/listings/${encodeURIComponent(id)}`);
       if (seq !== state.renderSeq) return;
-      if (state.me?.id !== item.seller?.id) {
-        const box = document.getElementById('listing-edit-content');
-        if (box) box.innerHTML = `<div style="padding:24px">${stateCard('!', '只能编辑自己发布的旧书', '请返回我的发布列表选择自己的书目。', '返回我的发布', 'edit-back')}</div>`;
+      const box = document.getElementById('listing-edit-content');
+      if (!box) return;
+      const isOwner = state.me?.id === item.seller?.id;
+      const readOnly = state.me?.status === 'BANNED';
+      const editableStatus = item.status === 'ON_SALE' || item.status === 'DELISTED';
+      if (!isOwner) {
+        box.innerHTML = `<div class="publish-card edit-state"><div class="edit-state-title">无法编辑这本书</div><div class="edit-state-copy">只能编辑自己发布的旧书。</div><button class="primary-button" type="button" id="edit-back">返回上一页</button></div>`;
         document.getElementById('edit-back')?.addEventListener('click', () => navigate('/my-listings'));
         return;
       }
-      const editable = item.status === 'ON_SALE' || item.status === 'DELISTED';
-      const box = document.getElementById('listing-edit-content');
-      if (!box) return;
-      if (!editable) {
-        box.innerHTML = `<div style="padding:24px">${stateCard('!', '当前状态不可编辑', `书目当前状态为「${statusLabel(item.status)}」。`, '查看书目', 'edit-back')}</div>`;
+      if (!editableStatus || readOnly) {
+        box.innerHTML = `<div class="publish-card edit-state"><div class="edit-state-title">无法编辑这本书</div><div class="edit-state-copy">当前书目状态为「${escapeHtml(originalStatus(item.status))}」${readOnly ? '，账号当前为只读状态' : ''}，不可编辑。</div><button class="primary-button" type="button" id="edit-back">返回上一页</button></div>`;
         document.getElementById('edit-back')?.addEventListener('click', () => navigate(`/detail/${encodeURIComponent(id)}`));
         return;
       }
-      const images = [];
-      const rawKeys = Array.isArray(item.imageKeys) && item.imageKeys.length
-        ? item.imageKeys
-        : item.coverImageKey
-          ? [item.coverImageKey]
-          : [];
+      let selectedCategory = item.category || '';
+      let selectedCondition = item.conditionLevel || '';
+      const rawKeys = Array.isArray(item.imageKeys) && item.imageKeys.length ? item.imageKeys : item.coverImageKey ? [item.coverImageKey] : [];
+      const photos = [];
       for (const key of rawKeys) {
         const previewUrl = imageUrlFor(key);
-        if (previewUrl) images.push({ previewUrl, key, uploading: false, isNew: false });
+        if (previewUrl) photos.push({ file: null, previewUrl, imageKey: key, uploading: false, failed: false, existing: true });
       }
-      const categoryOptions = CATEGORIES.map(
-        (cat) => `<option value="${escapeHtml(cat.key)}" ${cat.key === item.category ? 'selected' : ''}>${escapeHtml(cat.label)}</option>`,
+      const categoryChips = CATEGORIES.map(
+        (cat) => `<div class="select-chip ${cat.key === selectedCategory ? 'select-chip-active' : ''}" data-edit-category="${escapeHtml(cat.key)}" role="button" tabindex="0">${escapeHtml(cat.label)}</div>`,
       ).join('');
-      const conditionOptions = CONDITIONS.map(
-        (cond) => `<option value="${escapeHtml(cond.key)}" ${cond.key === item.conditionLevel ? 'selected' : ''}>${escapeHtml(cond.label)}</option>`,
+      const conditionOptions = ORIGINAL_CONDITIONS.map(
+        (cond) => `<div class="condition-option ${cond.key === selectedCondition ? 'condition-option-active' : ''}" data-edit-level="${escapeHtml(cond.key)}" role="button" tabindex="0">
+          <img class="option-icon" src="${escapeHtml(cond.icon)}" alt="" />
+          <div class="option-body"><div class="option-label">${escapeHtml(cond.label)}</div><div class="option-desc">${escapeHtml(cond.description)}</div></div>
+          <div class="option-radio">${cond.key === selectedCondition ? '✓' : ''}</div>
+        </div>`,
       ).join('');
+      const statusNotice =
+        item.status === 'ON_SALE'
+          ? '当前状态：在售。保存后公开展示会立即更新。'
+          : '当前状态：已下架。保存后仍保持下架，不会自动上架。';
       box.innerHTML = `
-        <div class="auth-hero">
-          <h1 class="auth-title">编辑旧书</h1>
-          <p class="auth-lead">修改后会立即更新在售信息，实拍图第一张将作为封面。</p>
+        <div class="publish-heading">编辑书目</div>
+        <div class="publish-subheading">保存后公开展示会刷新，首次发布时间与书目编号保持不变。</div>
+        ${readOnly ? '<div class="readonly-banner">账号已被封禁，当前不可编辑书目；你仍可只读查看。</div>' : ''}
+        <div class="status-note">${escapeHtml(statusNotice)}</div>
+        <div class="publish-card" id="field-category">
+          <div class="field-label"><span class="required">*</span> 书籍分类</div>
+          <div class="chip-grid" id="ed-category-chips">${categoryChips}</div>
+          <div class="field-error" data-ed-error="category" style="display:none"></div>
         </div>
-        <div class="form-banner-error" id="ed-banner"></div>
-        <form id="edit-form" class="form-card" novalidate>
-          <label class="field">
-            <span class="field-label">书籍分类</span>
-            <select class="select" id="ed-category">${categoryOptions}</select>
-            <p class="field-error" data-ed-error="category"></p>
-          </label>
-          <label class="field">
-            <span class="field-label">书名 <small>1–40 字</small></span>
-            <input class="input" id="ed-title" maxlength="40" value="${escapeHtml(item.title)}" autocomplete="off" />
-            <p class="field-error" data-ed-error="title"></p>
-          </label>
-          <div class="two-col">
-            <label class="field">
-              <span class="field-label">原价（元）</span>
-              <input class="input" id="ed-original" inputmode="decimal" value="${(item.originalPriceCents / 100).toFixed(2)}" autocomplete="off" />
-              <p class="field-error" data-ed-error="originalPriceCents"></p>
-            </label>
-            <label class="field">
-              <span class="field-label">售价（元）</span>
-              <input class="input" id="ed-price" inputmode="decimal" value="${(item.priceCents / 100).toFixed(2)}" autocomplete="off" />
-              <p class="field-error" data-ed-error="priceCents"></p>
-            </label>
+        <div class="publish-card" id="field-title">
+          <div class="field-label"><span class="required">*</span> 书名</div>
+          <input class="text-input field-input" id="ed-title" maxlength="40" value="${escapeHtml(item.title)}" placeholder="请填写书名" autocomplete="off" />
+          <div class="field-meta"><span class="field-help">最多 40 个字，建议包含版次/分册。</span><span id="ed-title-count">${safeLength(item.title)} / 40</span></div>
+          <div class="field-error" data-ed-error="title" style="display:none"></div>
+        </div>
+        <div class="publish-card" id="field-imageKeys">
+          <div class="field-label"><span class="required">*</span> 书籍实拍图</div>
+          <div class="field-help">至少 1 张、最多 4 张，第一张作为封面；请拍摄书本实物（封面、书脊与瑕疵处），不要使用网图。</div>
+          <div class="photo-grid" id="ed-photos"></div>
+          <input id="ed-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+          <div class="field-error" data-ed-error="imageKeys" style="display:none"></div>
+        </div>
+        <div class="price-fields">
+          <div class="publish-card price-field" id="field-originalPrice">
+            <div class="field-label"><span class="required">*</span> 原价</div>
+            <div class="yuan-input"><span class="yuan-sign">¥</span><input class="text-input price-input" id="ed-original" inputmode="decimal" maxlength="7" value="${(item.originalPriceCents / 100).toFixed(2)}" placeholder="0.00" autocomplete="off" /></div>
+            <div class="field-help">0.01–9999.99，最多两位小数</div>
+            <div class="field-error" data-ed-error="originalPriceCents" style="display:none"></div>
           </div>
-          <label class="field">
-            <span class="field-label">书况</span>
-            <select class="select" id="ed-condition">${conditionOptions}</select>
-            <p class="field-error" data-ed-error="conditionLevel"></p>
-          </label>
-          <label class="field">
-            <span class="field-label">书况说明 <small id="ed-note-count">${safeLength(item.conditionNote || '')} / 300</small></span>
-            <textarea class="textarea" id="ed-note" maxlength="300">${escapeHtml(item.conditionNote || '')}</textarea>
-            <p class="field-error" data-ed-error="conditionNote"></p>
-          </label>
-          <div class="field">
-            <div class="upload-box">
-              <div class="upload-head">
-                <p>上传 1–4 张书籍实拍图<br />JPG / PNG / WebP，单张不超过 5MB</p>
-                <button class="upload-trigger" type="button" id="ed-pick">添加实拍图</button>
-                <input id="ed-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
-              </div>
-              <div class="pub-images" id="ed-images"></div>
-            </div>
-            <p class="field-error" data-ed-error="imageKeys"></p>
+          <div class="publish-card price-field" id="field-price">
+            <div class="field-label"><span class="required">*</span> 二手价</div>
+            <div class="yuan-input"><span class="yuan-sign">¥</span><input class="text-input price-input" id="ed-price" inputmode="decimal" maxlength="7" value="${(item.priceCents / 100).toFixed(2)}" placeholder="0.00" autocomplete="off" /></div>
+            <div class="field-help">必须小于或等于原价</div>
+            <div class="field-error" data-ed-error="priceCents" style="display:none"></div>
           </div>
-          <button class="btn btn-primary" id="ed-submit" type="submit" style="margin-top:16px">保存修改</button>
-        </form>
+        </div>
+        <div class="publish-card" id="field-conditionLevel">
+          <div class="field-label"><span class="required">*</span> 成色</div>
+          <div class="condition-options" id="ed-condition-options">${conditionOptions}</div>
+          <div class="field-error" data-ed-error="conditionLevel" style="display:none"></div>
+        </div>
+        <div class="publish-card" id="field-conditionNote">
+          <div class="field-label"><span class="required">*</span> 书况说明</div>
+          <div class="low-condition-warning" id="ed-low-warning" style="${selectedCondition === 'FAIR_60_OR_BELOW' ? '' : 'display:none'}">你选择了“六成新及以下”，请在说明中具体写明瑕疵。</div>
+          <textarea class="textarea-input note-input" id="ed-note" maxlength="300" placeholder="请具体说明笔记、缺页、磨损、附件等情况">${escapeHtml(item.conditionNote || '')}</textarea>
+          <div class="field-meta"><span class="field-help">去除首尾空白后需 10–300 字。</span><span id="ed-note-count">${safeLength(item.conditionNote || '')} / 300</span></div>
+          <div class="field-error" data-ed-error="conditionNote" style="display:none"></div>
+        </div>
+        <div class="feedback feedback-error" id="ed-feedback" style="display:none"></div>
+        <button class="primary-button publish-submit" id="ed-submit" type="button">保存修改</button>
+        <button class="secondary-button edit-cancel" id="ed-cancel" type="button">取消返回</button>
       `;
-      const form = document.getElementById('edit-form');
-      const banner = document.getElementById('ed-banner');
+      const contentIds = ['category', 'title', 'imageKeys', 'originalPriceCents', 'priceCents', 'conditionLevel', 'conditionNote'];
+      const titleInput = document.getElementById('ed-title');
+      const originalInput = document.getElementById('ed-original');
+      const priceInput = document.getElementById('ed-price');
       const noteInput = document.getElementById('ed-note');
-      const noteCount = document.getElementById('ed-note-count');
       const fileInput = document.getElementById('ed-files');
-      const pickButton = document.getElementById('ed-pick');
-      const imagesBox = document.getElementById('ed-images');
+      const photosBox = document.getElementById('ed-photos');
+      const feedbackEl = document.getElementById('ed-feedback');
       const submitButton = document.getElementById('ed-submit');
-      const fieldMap = {
-        category: document.getElementById('ed-category'),
-        title: document.getElementById('ed-title'),
-        originalPriceCents: document.getElementById('ed-original'),
-        priceCents: document.getElementById('ed-price'),
-        conditionLevel: document.getElementById('ed-condition'),
-        conditionNote: noteInput,
-        imageKeys: pickButton,
+      const lowWarning = document.getElementById('ed-low-warning');
+      const clearErrors = () => {
+        contentIds.forEach((key) => {
+          const el = document.querySelector(`[data-ed-error="${key}"]`);
+          if (el) {
+            el.textContent = '';
+            el.style.display = 'none';
+          }
+        });
+        feedbackEl.style.display = 'none';
       };
-      noteInput.addEventListener('input', () => {
-        noteCount.textContent = `${noteInput.value.length} / 300`;
+      const showErrors = (errors) => {
+        for (const [key, message] of Object.entries(errors)) {
+          const el = document.querySelector(`[data-ed-error="${key}"]`);
+          if (el) {
+            el.textContent = message;
+            el.style.display = 'block';
+          }
+        }
+      };
+      document.getElementById('ed-category-chips').querySelectorAll('[data-edit-category]').forEach((chip) => {
+        const select = () => {
+          selectedCategory = chip.dataset.editCategory;
+          document.querySelectorAll('#ed-category-chips .select-chip').forEach((n) => n.classList.toggle('select-chip-active', n === chip));
+        };
+        chip.addEventListener('click', select);
+        chip.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            select();
+          }
+        });
       });
-      const renderEditImages = () => {
-        imagesBox.innerHTML = images
-          .map(
-            (image, index) => `<div class="pub-image">
-              <img src="${escapeHtml(image.previewUrl)}" alt="实拍图 ${index + 1}" />
-              ${image.uploading ? '<div class="pub-image-status">上传中…</div>' : ''}
-              <button class="pub-image-remove" type="button" data-edit-remove="${index}" aria-label="删除图片">×</button>
-            </div>`,
-          )
-          .join('');
-        imagesBox.querySelectorAll('[data-edit-remove]').forEach((button) => {
+      document.getElementById('ed-condition-options').querySelectorAll('[data-edit-level]').forEach((option) => {
+        const select = () => {
+          selectedCondition = option.dataset.editLevel;
+          document.querySelectorAll('#ed-condition-options .condition-option').forEach((n) => {
+            const active = n === option;
+            n.classList.toggle('condition-option-active', active);
+            n.querySelector('.option-radio').textContent = active ? '✓' : '';
+          });
+          lowWarning.style.display = selectedCondition === 'FAIR_60_OR_BELOW' ? 'block' : 'none';
+        };
+        option.addEventListener('click', select);
+        option.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            select();
+          }
+        });
+      });
+      titleInput.addEventListener('input', () => {
+        document.getElementById('ed-title-count').textContent = `${safeLength(titleInput.value)} / 40`;
+      });
+      noteInput.addEventListener('input', () => {
+        document.getElementById('ed-note-count').textContent = `${safeLength(noteInput.value)} / 300`;
+      });
+      const uploadPhoto = async (photo) => {
+        photo.uploading = true;
+        photo.failed = false;
+        renderPhotos();
+        try {
+          const result = await uploadListingImage(photo.file);
+          if (!photos.includes(photo)) return;
+          photo.imageKey = result.imageKey;
+          photo.uploading = false;
+          renderPhotos();
+        } catch (error) {
+          if (!photos.includes(photo)) return;
+          photo.uploading = false;
+          photo.failed = true;
+          renderPhotos();
+          toast(error.message || '图片上传失败，请重试');
+        }
+      };
+      const renderPhotos = () => {
+        photosBox.innerHTML =
+          photos
+            .map((photo, index) => `<div class="photo-item">
+              <img class="photo-thumb" src="${escapeHtml(photo.previewUrl)}" alt="实拍图 ${index + 1}" />
+              ${index === 0 && !photo.uploading && !photo.failed ? '<div class="photo-cover-tag">封面</div>' : ''}
+              ${photo.uploading ? '<div class="photo-mask"><span class="photo-mask-text">上传中…</span></div>' : ''}
+              ${photo.failed ? `<div class="photo-mask photo-mask-failed" data-retry-photo="${index}"><span class="photo-mask-text">上传失败</span><span class="photo-mask-retry">点击重试</span></div>` : ''}
+              ${!photo.uploading ? `<div class="photo-remove" data-remove-photo="${index}">×</div>` : ''}
+            </div>`)
+            .join('') +
+          (photos.length < 4 && !submitButton.disabled
+            ? `<div class="photo-add" id="ed-add-photo"><div class="photo-add-icon">+</div><div class="photo-add-text">添加实拍图</div><div class="photo-add-count">${photos.length} / 4</div></div>`
+            : '');
+        photosBox.querySelectorAll('[data-remove-photo]').forEach((button) => {
           button.addEventListener('click', () => {
-            const index = Number(button.dataset.editRemove);
-            const [removed] = images.splice(index, 1);
-            if (removed?.isNew) {
-              try {
-                URL.revokeObjectURL(removed.previewUrl);
-              } catch {
-                /* ignore */
-              }
+            const index = Number(button.dataset.removePhoto);
+            const [removed] = photos.splice(index, 1);
+            if (removed && removed.file) {
+              clearObjectUrl(removed.previewUrl);
               localUrls.delete(removed.previewUrl);
             }
-            renderEditImages();
+            renderPhotos();
           });
         });
+        photosBox.querySelectorAll('[data-retry-photo]').forEach((mask) => {
+          mask.addEventListener('click', () => {
+            const photo = photos[Number(mask.dataset.retryPhoto)];
+            if (photo?.file) uploadPhoto(photo);
+          });
+        });
+        document.getElementById('ed-add-photo')?.addEventListener('click', () => fileInput.click());
       };
-      renderEditImages();
-      pickButton.addEventListener('click', () => fileInput.click());
+      renderPhotos();
       fileInput.addEventListener('change', () => {
         const files = Array.from(fileInput.files || []);
         fileInput.value = '';
         if (!files.length) return;
-        const remaining = 4 - images.length;
+        const remaining = 4 - photos.length;
         if (remaining <= 0) {
           toast('最多上传 4 张实拍图');
           return;
         }
-        if (files.length > remaining) {
-          toast(`最多上传 4 张，本次已选择前 ${remaining} 张`);
-        }
+        if (files.length > remaining) toast(`最多上传 4 张，本次已选择前 ${remaining} 张`);
         for (const file of files.slice(0, remaining)) {
           if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
             toast('只支持 JPG / PNG / WebP 图片');
@@ -1207,68 +1803,51 @@ function renderListingEdit(seq, id) {
           }
           const previewUrl = URL.createObjectURL(file);
           localUrls.add(previewUrl);
-          const image = { previewUrl, key: '', uploading: true, isNew: true };
-          images.push(image);
-          renderEditImages();
-          uploadListingImage(file)
-            .then((result) => {
-              if (!images.includes(image)) return;
-              image.key = result.imageKey;
-              image.uploading = false;
-              renderEditImages();
-            })
-            .catch((error) => {
-              const index = images.indexOf(image);
-              if (index >= 0) images.splice(index, 1);
-              renderEditImages();
-              toast(error.message || '图片上传失败，请重试');
-            });
+          const photo = { file, previewUrl, imageKey: '', uploading: false, failed: false };
+          photos.push(photo);
+          uploadPhoto(photo);
         }
       });
-      form.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        banner.classList.remove('show');
-        if (images.some((image) => image.uploading)) {
+      document.getElementById('ed-cancel')?.addEventListener('click', () => navigate(`/detail/${encodeURIComponent(id)}`));
+      submitButton.addEventListener('click', async () => {
+        clearErrors();
+        if (photos.some((photo) => photo.uploading)) {
           toast('图片还在上传中，请稍候');
           return;
         }
-        const draft = {
-          category: fieldMap.category.value,
-          title: fieldMap.title.value,
-          originalPriceCents: parsePriceToCents(fieldMap.originalPriceCents.value),
-          priceCents: parsePriceToCents(fieldMap.priceCents.value),
-          conditionLevel: fieldMap.conditionLevel.value,
-          conditionNote: fieldMap.conditionNote.value,
-          imageKeys: images.map((image) => image.key).filter(Boolean),
-        };
-        const validation = validateListingInput(draft);
-        form.querySelectorAll('[data-ed-error]').forEach((el) => {
-          el.textContent = '';
-          el.classList.remove('show');
+        if (photos.some((photo) => photo.failed)) {
+          feedbackEl.textContent = '有图片上传失败，请点击图片重试或删除后重新保存';
+          feedbackEl.style.display = 'block';
+          return;
+        }
+        const originalPriceCents = parsePriceToCents(originalInput.value);
+        const priceCents = parsePriceToCents(priceInput.value);
+        const validation = validateListingInput({
+          category: selectedCategory,
+          title: titleInput.value,
+          originalPriceCents,
+          priceCents,
+          conditionLevel: selectedCondition,
+          conditionNote: noteInput.value,
+          imageKeys: photos.map((photo) => photo.imageKey).filter(Boolean),
         });
-        Object.values(fieldMap).forEach((el) => el.classList.remove('has-error'));
-        if (!validation.ok) {
-          for (const [key, message] of Object.entries(validation.errors)) {
-            const errorEl = form.querySelector(`[data-ed-error="${key}"]`);
-            if (errorEl) {
-              errorEl.textContent = message;
-              errorEl.classList.add('show');
-            }
-            fieldMap[key]?.classList.add('has-error');
-          }
-          form.querySelector('.field-error.show')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const errors = { ...validation.errors };
+        if (originalPriceCents && priceCents && priceCents > originalPriceCents) errors.priceCents = '二手价不能高于原价';
+        if (!validation.ok || Object.keys(errors).length) {
+          showErrors(errors);
           return;
         }
         submitButton.disabled = true;
         submitButton.textContent = '保存中…';
         try {
           await api(`/listings/${encodeURIComponent(id)}`, { method: 'PUT', body: validation.payload });
-          for (const url of localUrls) URL.revokeObjectURL(url);
+          for (const url of localUrls) clearObjectUrl(url);
+          localUrls.clear();
           toast('修改已保存');
           if (seq === state.renderSeq) navigate(`/detail/${encodeURIComponent(id)}`);
         } catch (error) {
-          banner.textContent = error.message || '保存失败，请重试';
-          banner.classList.add('show');
+          feedbackEl.textContent = error.message || '保存失败，请重试';
+          feedbackEl.style.display = 'block';
           submitButton.disabled = false;
           submitButton.textContent = '保存修改';
         }
@@ -1277,7 +1856,8 @@ function renderListingEdit(seq, id) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('listing-edit-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px">${stateCard('!', '书目加载失败', error.message || '请稍后重试', '返回我的发布', 'edit-back')}</div>`;
+      box.innerHTML = `<div class="publish-card edit-state"><div class="edit-state-title">无法编辑这本书</div><div class="edit-state-copy">${escapeHtml(error.message || '加载失败，请稍后重试')}</div><button class="primary-button" type="button" id="edit-retry">重新加载</button><button class="secondary-button" type="button" id="edit-back">返回上一页</button></div>`;
+      document.getElementById('edit-retry')?.addEventListener('click', () => renderRoute());
       document.getElementById('edit-back')?.addEventListener('click', () => navigate('/my-listings'));
     }
   })();
@@ -1285,105 +1865,167 @@ function renderListingEdit(seq, id) {
 
 /* ---------- Messages & chat ---------- */
 
-function miniCover(item) {
-  const cover = imageUrlFor(item?.coverImageKey);
-  return `<div class="mini-cover">
-    <div class="mini-cover-fallback">${escapeHtml(firstChar(item?.title || '书'))}</div>
-    ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" />` : ''}
-  </div>`;
+function originalMessageTime(iso) {
+  if (!iso) return '';
+  const parts = shanghaiParts(iso);
+  if (!parts) return '';
+  return `${parts.monthDay} ${parts.time}`;
+}
+
+function originalConversationCardHtml(conv, role = '') {
+  const listing = conv.listing || {};
+  const counterpart = conv.counterpart || {};
+  const cover = imageUrlFor(listing.coverImageKey) || resolveBookCover(listing.title, listing.category);
+  const status = listing.status || '';
+  const statusTone = status === 'ON_SALE' ? 'status-on' : status === 'RESERVED' || status === 'RESERVATION_PENDING' ? 'status-wait' : 'status-off';
+  const hasUnread = Number(conv.unreadCount) > 0;
+  const unreadText = Number(conv.unreadCount) > 99 ? '99+' : String(conv.unreadCount || '');
+  return `<a class="conversation-card ${hasUnread ? 'conversation-unread' : ''}" href="#/chat/${encodeURIComponent(conv.id)}">
+    ${hasUnread ? '<div class="conversation-accent"></div>' : ''}
+    <div class="conversation-avatar-wrap">
+      <div class="conversation-avatar-ring"><img class="conversation-avatar" src="${escapeHtml(originalAvatarUrl(counterpart.avatarKey))}" alt="" /></div>
+      ${hasUnread ? `<div class="unread-dot">${escapeHtml(unreadText)}</div>` : ''}
+    </div>
+    <div class="conversation-main">
+      <div class="conversation-top">
+        <span class="conversation-name">${escapeHtml(counterpart.nickname || '同学')}</span>
+        <span class="conversation-time">${escapeHtml(originalMessageTime(conv.lastEntryAt || conv.createdAt))}</span>
+      </div>
+      <div class="conversation-preview ${hasUnread ? 'conversation-preview-unread' : ''}">${escapeHtml(conv.lastEntryPreview || '暂无消息')}</div>
+      <div class="conversation-listing">
+        <img class="conversation-cover" src="${escapeHtml(cover)}" alt="" />
+        <div class="conversation-listing-info">
+          <div class="conversation-book-title">${escapeHtml(listing.title || '关联书目')}</div>
+          <div class="conversation-book-meta">
+            <span class="conversation-price">${formatPrice(listing.priceCents ?? 0)}</span>
+            <span class="conversation-status status-chip ${statusTone}">${escapeHtml(originalStatus(status))}</span>
+          </div>
+        </div>
+        <div class="conversation-go"><span class="icon-arrow conversation-arrow"></span></div>
+      </div>
+    </div>
+  </a>`;
 }
 
 function renderMessages(seq) {
   setShell(
-    `${navBar('消息')}<div class="page-body" id="messages-content"><div class="spinner"></div></div>`,
+    `<div class="orig-ui">${wxNav('消息')}<div id="messages-root"><div class="messages-page"><div class="messages-board"><div class="board-top"><span class="board-eyebrow">收件箱</span><span class="board-status">正在整理…</span></div></div>${originalSkeletonList()}</div></div></div>`,
     'messages',
   );
   (async () => {
     try {
       const { data, meta } = await apiEnvelope('/conversations?limit=20');
       if (seq !== state.renderSeq) return;
+      const items = Array.isArray(data?.items) ? data.items : [];
       state.totalUnread = Number(meta?.totalUnread) || 0;
       updateMessagesBadge();
-      const items = Array.isArray(data?.items) ? data.items : [];
-      const box = document.getElementById('messages-content');
-      if (!box) return;
-      if (!items.length) {
-        box.innerHTML = stateCard('信', '还没有消息', '在书目详情页点击「联系卖家」就能开启对话。', '去逛逛', 'msg-go-home');
-        document.getElementById('msg-go-home')?.addEventListener('click', () => navigate('/home'));
-        return;
-      }
-      const totalText = state.totalUnread > 0 ? `${state.totalUnread} 条未读` : '全部已读';
-      box.innerHTML = `
-        <div class="section-heading">
-          <h2 class="section-title">我的会话</h2>
-          <span class="unread-chip" style="${state.totalUnread > 0 ? '' : 'background: rgba(28,74,62,.08); color: var(--muted)'}">${escapeHtml(totalText)}</span>
-        </div>
-        <div class="conversation-list">
-          ${items
-            .map((conv) => {
-              const preview = conv.lastEntryPreview || '暂无消息';
-              const counterpart = conv.counterpart?.nickname || '同学';
-              return `<a class="conversation-card fade-in" href="#/chat/${encodeURIComponent(conv.id)}">
-                ${miniCover(conv.listing)}
-                <div class="conversation-main">
-                  <div class="conversation-top"><span class="conversation-name">${escapeHtml(counterpart)}</span><span class="conversation-time">${escapeHtml(formatTime(conv.lastEntryAt || conv.createdAt))}</span></div>
-                  <div class="conversation-listing">${escapeHtml(conv.listing?.title || '关联书目')}</div>
-                  <p class="conversation-preview">${escapeHtml(preview)}</p>
-                </div>
-                ${conv.unreadCount > 0 ? `<span class="unread-dot">${conv.unreadCount > 99 ? '99+' : conv.unreadCount}</span>` : ''}
-              </a>`;
-            })
-            .join('')}
-        </div>
-        <p class="readonly-note">演示版消息为只读展示，不支持发送新消息。</p>
-      `;
+      let activeFilter = 'ALL';
+      const root = document.getElementById('messages-root');
+      if (!root) return;
+      const paint = () => {
+        const unreadConversationCount = items.filter((item) => Number(item.unreadCount) > 0).length;
+        const filters = [
+          { key: 'ALL', label: '全部', count: String(items.length) },
+          { key: 'UNREAD', label: '未读', count: String(unreadConversationCount) },
+        ];
+        const visibleItems = activeFilter === 'UNREAD' ? items.filter((item) => Number(item.unreadCount) > 0) : items;
+        const readOnly = state.me?.status === 'BANNED';
+        const boardStatus = state.totalUnread > 0 ? '有新留言待查看' : '留言都已看过';
+        root.innerHTML = `
+          <div class="messages-page">
+            <div class="messages-board">
+              <div class="board-motif"><div class="board-ring board-ring-outer"></div><div class="board-ring board-ring-inner"></div></div>
+              <div class="board-top"><span class="board-eyebrow">收件箱</span><span class="board-status">${boardStatus}</span></div>
+              <div class="board-metrics">
+                <div class="board-metric"><span class="board-label">未读留言</span><div class="board-number-row"><span class="board-number">${state.totalUnread}</span><span class="board-unit">条</span></div></div>
+                <div class="board-divider"></div>
+                <div class="board-metric"><span class="board-label">进行中会话</span><div class="board-number-row"><span class="board-number">${items.length}</span><span class="board-unit">个</span></div></div>
+              </div>
+              <div class="board-tagline">围绕每本旧书的留言，都在这里继续。</div>
+            </div>
+            ${readOnly ? '<div class="readonly-banner">账号已被封禁，当前仅可只读查看会话与历史消息，不能发送新消息。</div>' : ''}
+            ${
+              !items.length
+                ? `<div class="state-card empty-card fade-in">
+                    <div class="state-symbol soft">信</div>
+                    <div class="state-title">还没有留言</div>
+                    <div class="state-copy">去首页看看书吧。遇到想了解的书，可以在详情页给卖家留言。</div>
+                    <button class="primary-button state-button" type="button" id="messages-go-home">去首页看看书</button>
+                  </div>`
+                : `<div class="filter-row">
+                    ${filters.map((f) => `<div class="filter-pill ${activeFilter === f.key ? 'filter-pill-active' : ''}" data-filter="${f.key}" role="button" tabindex="0"><span class="filter-pill-label">${f.label}</span><span class="filter-pill-count">${f.count}</span></div>`).join('')}
+                    <span class="filter-hint">${activeFilter === 'UNREAD' ? '只看有未读的会话' : '按最近留言排序'}</span>
+                  </div>
+                  ${
+                    visibleItems.length
+                      ? `<div class="conversation-list">${visibleItems.map((conv) => originalConversationCardHtml(conv)).join('')}</div>
+                         <div class="list-footer">已展示全部会话</div>
+                         <div class="messages-tip"><div class="tip-mark">笺</div><div class="tip-body"><div class="tip-title">留言小贴士</div><div class="tip-copy">在书籍详情页给卖家留言，约定时间与地点；生成的预约卡片也会出现在会话里。</div></div></div>`
+                      : `<div class="filter-empty"><div class="filter-empty-mark">阅</div><div class="filter-empty-title">没有未读留言</div><div class="filter-empty-copy">所有会话都已看过，新的留言会第一时间出现在这里。</div><div class="filter-empty-action" data-filter="ALL" role="button" tabindex="0">查看全部会话</div></div>`
+                  }`
+            }
+          </div>
+        `;
+        root.querySelectorAll('[data-filter]').forEach((node) => {
+          const apply = () => {
+            activeFilter = node.dataset.filter;
+            paint();
+          };
+          node.addEventListener('click', apply);
+          node.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              apply();
+            }
+          });
+        });
+        document.getElementById('messages-go-home')?.addEventListener('click', () => navigate('/home'));
+      };
+      paint();
     } catch (error) {
       if (seq !== state.renderSeq) return;
-      const box = document.getElementById('messages-content');
-      if (!box) return;
-      box.innerHTML = stateCard('!', '消息加载失败', error.message || '请稍后重试', '重新加载', 'msg-retry');
-      document.getElementById('msg-retry')?.addEventListener('click', () => renderRoute());
+      const root = document.getElementById('messages-root');
+      if (!root) return;
+      root.innerHTML = `<div class="messages-page">${originalStateCard({
+        title: '消息列表没有加载成功',
+        copy: error.message || '请稍后重试',
+        buttonLabel: '重新加载',
+        buttonId: 'messages-retry',
+      })}</div>`;
+      document.getElementById('messages-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
 }
 
-const RESERVATION_STATUS_LABELS = {
-  PENDING_CONFIRMATION: '待确认',
-  CONFIRMED: '待交易',
-  COMPLETED: '已完成',
-  REJECTED: '已拒绝',
-  CANCELLED: '已取消',
-  EXPIRED: '已失效',
-};
-
-const CANCELLED_BY_LABELS = { BUYER: '买家', SELLER: '卖家', PLATFORM: '平台' };
-
-function reservationStatusLabel(status) {
-  return RESERVATION_STATUS_LABELS[status] || status || '';
-}
-
-function chatEntryHtml(entry, myId, counterpartName) {
+function chatEntryHtml(entry, myId, counterpartName, counterpartAvatar, myAvatar, listing) {
   if (entry.kind === 'RESERVATION_CARD') {
     const card = entry.cardSnapshot || {};
-    return `<div class="reservation-chat-card" data-entry-id="${escapeHtml(entry.id)}">
-      <div class="reservation-chat-head"><span>预约卡片 · 只读</span><span>${escapeHtml(reservationStatusLabel(card.status))}</span></div>
-      <strong>线下验书预约</strong>
-      <p>时段：${escapeHtml(formatDateTime(card.slotStart))} – ${escapeHtml(formatDateTime(card.slotEnd))}</p>
-      <p>地点：${escapeHtml(card.locationName || '以预约为准')}</p>
-      ${card.note ? `<p>备注：${escapeHtml(card.note)}</p>` : ''}
-      <div class="message-time">${escapeHtml(formatTime(entry.createdAt))}</div>
+    const start = shanghaiParts(card.slotStart);
+    const end = shanghaiParts(card.slotEnd);
+    const hasCard = card && typeof card === 'object' && (card.slotStart || card.locationName || card.status);
+    return `<div class="reservation-entry" data-entry-id="${escapeHtml(entry.id)}">
+      ${hasCard ? `<div class="reservation-card">
+        <div class="reservation-card-head"><span class="reservation-card-kicker">预约卡片 · 只读</span><span class="reservation-card-status">${escapeHtml(reservationStatusLabel(card.status))}</span></div>
+        <div class="reservation-card-title">线下验书预约</div>
+        <div class="reservation-line"><span class="reservation-label">开始时间</span><span>${escapeHtml(start ? `${start.date} ${start.time}` : '—')}</span></div>
+        <div class="reservation-line"><span class="reservation-label">结束时间</span><span>${escapeHtml(end ? `${end.date} ${end.time}` : '—')}</span></div>
+        <div class="reservation-line"><span class="reservation-label">地点</span><span>${escapeHtml(card.locationName || '以预约为准')}</span></div>
+        <div class="reservation-line"><span class="reservation-label">备注</span><span>${escapeHtml(card.note || '未填写')}</span></div>
+        <div class="reservation-footnote">本卡片为提交时快照，当前状态以顶部书目状态与我的预约为准，不可编辑或删除。</div>
+      </div>` : '<div class="reservation-fallback">系统预约卡片（只读）</div>'}
+      <div class="system-entry-time">${escapeHtml(originalMessageTime(entry.createdAt))}</div>
     </div>`;
   }
   const mine = entry.actorUserId === myId;
-  const text = entry.body || '（空消息）';
-  const actorName = mine ? state.me?.nickname : counterpartName;
-  return `<div class="message-row ${mine ? 'is-mine' : ''}" data-entry-id="${escapeHtml(entry.id)}">
-    <div class="message-avatar">${escapeHtml(firstChar(actorName))}</div>
-    <div>
-      <div class="message-bubble">${escapeHtml(text)}</div>
-      <div class="message-time">${escapeHtml(formatTime(entry.createdAt))}</div>
-      ${!mine && entry.kind === 'TEXT' ? `<div class="message-report"><a href="#/report?type=MESSAGE&id=${encodeURIComponent(entry.id)}">举报此消息</a></div>` : ''}
+  const avatar = mine ? myAvatar : counterpartAvatar;
+  return `<div class="message-row ${mine ? 'message-row-mine' : 'message-row-other'}" data-entry-id="${escapeHtml(entry.id)}">
+    ${mine ? '' : `<img class="message-avatar message-avatar-other" src="${escapeHtml(avatar)}" alt="" />`}
+    <div class="message-content">
+      <div class="message-bubble"><div class="message-body">${escapeHtml(entry.body || '')}</div></div>
+      <div class="message-time">${escapeHtml(originalMessageTime(entry.createdAt))}</div>
+      ${entry.kind === 'TEXT' && !mine && state.me?.status !== 'BANNED' ? `<a class="message-report" href="#/report?type=MESSAGE&id=${encodeURIComponent(entry.id)}">举报此消息</a>` : ''}
     </div>
+    ${mine ? `<img class="message-avatar message-avatar-mine" src="${escapeHtml(avatar)}" alt="" />` : ''}
   </div>`;
 }
 
@@ -1392,17 +2034,17 @@ function renderChat(seq, conversationId) {
     navigate('/messages');
     return;
   }
-  setShell(`${navBar('对话', '#/messages')}<div id="chat-content"><div class="spinner"></div></div>`);
+  app.innerHTML = `<div class="screen chat-screen-host"><div class="orig-ui chat-ui">${wxNav('留言咨询 · 书巷', { backHref: '#/messages' })}<div class="chat-shell" id="chat-shell"><div class="chat-scroll"><div class="chat-scroll-content"><div class="chat-loading"><span>正在加载历史消息…</span></div></div></div></div></div></div>`;
   (async () => {
     try {
-      const { data, meta } = await apiEnvelope(
-        `/conversations/${encodeURIComponent(conversationId)}/entries?limit=100`,
-      );
+      const { data, meta } = await apiEnvelope(`/conversations/${encodeURIComponent(conversationId)}/entries?limit=100`);
       if (seq !== state.renderSeq) return;
       const conversation = meta?.conversation || {};
       const entries = Array.isArray(data?.items) ? data.items.slice() : [];
-      const counterpart = conversation.counterpart?.nickname || '同学';
-      const counterpartId = conversation.counterpart?.id || '';
+      const counterpart = conversation.counterpart || { nickname: '同学', avatarKey: 'avatar_default' };
+      const counterpartName = counterpart.nickname || '同学';
+      const counterpartAvatar = originalAvatarUrl(counterpart.avatarKey);
+      const myAvatar = originalAvatarUrl(state.me?.avatarKey);
       const listing = conversation.listing || {};
       const myId = state.me?.id;
       const readOnly = state.me?.status === 'BANNED';
@@ -1410,10 +2052,13 @@ function renderChat(seq, conversationId) {
       let pollTimer = null;
       let sending = false;
       let pendingSend = null;
+      const listingCover = imageUrlFor(listing.coverImageKey) || resolveBookCover(listing.title, listing.category);
+      const shell = document.getElementById('chat-shell');
+      if (!shell) return;
       const rowsHtml = () =>
         entries.length
-          ? entries.map((entry) => chatEntryHtml(entry, myId, counterpart)).join('')
-          : '<div class="state-card" style="margin-top:12px">还没有消息记录，发一条文字消息打个招呼吧。</div>';
+          ? `<div class="chat-messages">${entries.map((entry) => chatEntryHtml(entry, myId, counterpartName, counterpartAvatar, myAvatar, listing)).join('')}</div>`
+          : `<div class="chat-empty"><div class="chat-empty-icon">信</div><div class="chat-empty-title">还没有消息</div><div class="chat-empty-copy">发一条文字消息，和同学打个招呼吧。</div></div>`;
       const markRead = (entryId) => {
         if (!entryId) return;
         api(`/conversations/${encodeURIComponent(conversationId)}/read`, {
@@ -1430,36 +2075,46 @@ function renderChat(seq, conversationId) {
           })
           .catch(() => {});
       };
-      setShell(`${navBar('对话', '#/messages')}
-        <div class="chat-wrap" id="chat-content">
-          <div class="chat-context">
-            ${miniCover(listing)}
-            <div style="flex:1;min-width:0">
-              <strong>与 ${escapeHtml(counterpart)} 的对话</strong>
-              <span>关于《${escapeHtml(listing.title || '关联书目')}》 · <a href="#/detail/${encodeURIComponent(listing.id || '')}" style="color: var(--ink); text-decoration: underline;">查看书目</a></span>
+      shell.innerHTML = `
+        <div class="chat-top">
+          <a class="chat-listing-card chat-listing-link" href="#/detail/${encodeURIComponent(listing.id || '')}">
+            <img class="chat-listing-cover" src="${escapeHtml(listingCover)}" alt="" />
+            <div class="chat-listing-main">
+              <div class="chat-peer-line">
+                <img class="chat-peer-avatar" src="${escapeHtml(counterpartAvatar)}" alt="" />
+                <span class="chat-peer-name">${escapeHtml(counterpartName)}</span>
+                <span class="chat-listing-hint">查看书目 ›</span>
+              </div>
+              <div class="chat-listing-title">${escapeHtml(listing.title || '关联书目')}</div>
+              <div class="chat-listing-meta">
+                <span class="chat-listing-price">${formatPrice(listing.priceCents ?? 0)}</span>
+                <span class="chat-listing-status status-${escapeHtml(listing.status || '')}">${escapeHtml(originalStatus(listing.status))}</span>
+              </div>
             </div>
-          </div>
-          <div class="chat-meta-row">
-            <span>${readOnly ? '账号当前为只读状态，不能发送消息' : '仅文字消息 · 最多 500 字'}</span>
-            ${!readOnly && counterpartId ? `<a href="#/report?type=USER&id=${encodeURIComponent(counterpartId)}">举报对方</a>` : ''}
-          </div>
-          <div id="chat-messages" class="chat-messages">${rowsHtml()}</div>
+          </a>
+          ${!readOnly && counterpart.id ? `<div class="chat-report-row"><a class="chat-report-link" href="#/report?type=USER&id=${encodeURIComponent(counterpart.id)}">举报对方</a><span class="chat-report-hint">举报仅提交给授权运营，不通知对方，原文仅你与运营可见</span></div>` : ''}
         </div>
-        ${
-          readOnly
-            ? '<div class="chat-readonly" style="margin:12px 16px 24px">账号已被限制发言，仅可查看历史消息。</div>'
-            : `<form class="chat-composer" id="chat-composer">
-                <div class="chat-composer-row">
-                  <textarea class="chat-input" id="chat-input" rows="1" maxlength="500" placeholder="输入文字消息，最多 500 字…"></textarea>
-                  <button class="btn btn-primary chat-send" id="chat-send" type="submit">发送</button>
-                </div>
-                <div class="chat-composer-meta"><span>仅文字消息 · 超时重试沿用同一发送标识</span><span id="chat-count">0 / 500</span></div>
-              </form>`
-        }
-      `);
-      const scroller = app.querySelector('.screen');
+        <div class="chat-scroll" id="chat-scroll">
+          <div class="chat-scroll-content" id="chat-messages-box">${rowsHtml()}</div>
+        </div>
+        <div class="composer-shell">
+          <div class="feedback feedback-error" id="chat-feedback" style="display:none"></div>
+          ${readOnly ? '<div class="send-blocked-notice">账号已被封禁，当前仅可查看历史消息，不能发送新消息。</div>' : ''}
+          <div class="composer-row">
+            <textarea class="composer-input" id="chat-input" rows="1" maxlength="500" placeholder="${readOnly ? '当前不可发送消息' : '输入文字消息，最多 500 字…'}" ${readOnly ? 'disabled' : ''}></textarea>
+            <button class="composer-send" id="chat-send" type="button" ${readOnly ? 'disabled' : ''}>发送</button>
+          </div>
+          <div class="composer-meta"><span>${readOnly ? '账号当前为只读状态' : '仅文字消息；超时重试不重复发送'}</span><span id="chat-count">0 / 500</span></div>
+        </div>
+      `;
+      const scroller = document.getElementById('chat-scroll');
       const scrollBottom = () => {
         if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      };
+      const paintMessages = () => {
+        const box = document.getElementById('chat-messages-box');
+        if (box) box.innerHTML = rowsHtml();
+        scrollBottom();
       };
       scrollBottom();
       if (lastEntryId && Number(conversation.unreadCount) > 0) markRead(lastEntryId);
@@ -1484,48 +2139,45 @@ function renderChat(seq, conversationId) {
             }
             if (pollMeta?.conversation) Object.assign(conversation, pollMeta.conversation);
             if (added) {
-              const rowsBox = document.getElementById('chat-messages');
-              if (rowsBox) rowsBox.innerHTML = rowsHtml();
-              scrollBottom();
+              paintMessages();
               markRead(lastEntryId);
             }
           }
         } catch {
-          /* 轮询失败时保持现有消息，下一轮再试 */
+          /* 轮询失败保留现有消息，下一轮重试 */
         }
-        if (seq === state.renderSeq) {
-          pollTimer = window.setTimeout(poll, 4000);
-        }
+        if (seq === state.renderSeq) pollTimer = window.setTimeout(poll, 4000);
+        else if (pollTimer) window.clearTimeout(pollTimer);
       };
       pollTimer = window.setTimeout(poll, 4000);
-      window.setTimeout(() => {
-        if (seq !== state.renderSeq && pollTimer) window.clearTimeout(pollTimer);
-      }, 100);
 
       if (!readOnly) {
-        const form = document.getElementById('chat-composer');
         const input = document.getElementById('chat-input');
         const sendButton = document.getElementById('chat-send');
         const countEl = document.getElementById('chat-count');
+        const feedbackEl = document.getElementById('chat-feedback');
         input.addEventListener('input', () => {
           countEl.textContent = `${safeLength(input.value)} / 500`;
+          feedbackEl.style.display = 'none';
         });
         input.addEventListener('keydown', (event) => {
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
-            form.requestSubmit();
+            sendButton.click();
           }
         });
-        form.addEventListener('submit', async (event) => {
-          event.preventDefault();
+        sendButton.addEventListener('click', async () => {
           if (sending) return;
+          feedbackEl.style.display = 'none';
           const body = input.value.trim();
           if (!body) {
-            toast('请输入消息内容');
+            feedbackEl.textContent = '请输入消息内容';
+            feedbackEl.style.display = 'block';
             return;
           }
           if (safeLength(body) > 500) {
-            toast('消息最多 500 个字符');
+            feedbackEl.textContent = '消息最多 500 个字符';
+            feedbackEl.style.display = 'block';
             return;
           }
           if (pendingSend && pendingSend.body !== body) pendingSend = null;
@@ -1534,22 +2186,19 @@ function renderChat(seq, conversationId) {
           sendButton.disabled = true;
           sendButton.textContent = '发送中…';
           try {
-            const entry = await api(
-              `/conversations/${encodeURIComponent(conversationId)}/messages`,
-              { method: 'POST', body: { body: pendingSend.body, clientMessageId: pendingSend.clientMessageId } },
-            );
-            if (!entries.some((item) => String(item.id) === String(entry.id))) {
-              entries.push(entry);
-            }
+            const entry = await api(`/conversations/${encodeURIComponent(conversationId)}/messages`, {
+              method: 'POST',
+              body: { body: pendingSend.body, clientMessageId: pendingSend.clientMessageId },
+            });
+            if (!entries.some((item) => String(item.id) === String(entry.id))) entries.push(entry);
             lastEntryId = entry.id;
             pendingSend = null;
             input.value = '';
             countEl.textContent = '0 / 500';
-            const rowsBox = document.getElementById('chat-messages');
-            if (rowsBox) rowsBox.innerHTML = rowsHtml();
-            scrollBottom();
+            paintMessages();
           } catch (error) {
-            toast(error.message || '发送失败，请重试');
+            feedbackEl.textContent = error.message || '发送失败，请稍后重试';
+            feedbackEl.style.display = 'block';
           } finally {
             sending = false;
             sendButton.disabled = false;
@@ -1559,13 +2208,20 @@ function renderChat(seq, conversationId) {
       }
     } catch (error) {
       if (seq !== state.renderSeq) return;
-      const box = document.getElementById('chat-content');
-      if (!box) return;
-      box.innerHTML = `<div style="padding:24px">${stateCard('!', '对话加载失败', error.message || '请稍后重试', '返回消息', 'chat-back')}</div>`;
-      document.getElementById('chat-back')?.addEventListener('click', () => navigate('/messages'));
+      const shell = document.getElementById('chat-shell');
+      if (!shell) return;
+      shell.innerHTML = `<div class="chat-error-state">
+        <div class="chat-error-symbol">!</div>
+        <div class="chat-error-title">暂时看不到这段留言</div>
+        <div class="chat-error-copy">${escapeHtml(error.message || '请稍后重试')}</div>
+        <button class="primary-button" type="button" id="chat-retry">重新加载</button>
+      </div>`;
+      document.getElementById('chat-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
 }
+
+/* ---------- Reports ---------- */
 
 const REPORT_REASONS = [
   { value: 'FALSE_INFO', label: '虚假信息' },
@@ -1589,9 +2245,9 @@ function reasonLabel(value) {
 
 function renderReport(seq, route) {
   const targetType = route.query.get('type') || '';
-  const targetId = route.query.get('id') || '';
-  const validTarget = ['LISTING', 'USER', 'MESSAGE'].includes(targetType) && targetId.trim();
-  setShell(`${navBar('提交举报', '#/home')}<div class="page-body" id="report-content"><div class="spinner"></div></div>`);
+  const targetId = (route.query.get('id') || '').trim();
+  const validTarget = ['LISTING', 'USER', 'MESSAGE'].includes(targetType) && Boolean(targetId);
+  setShell(`<div class="orig-ui">${wxNav('提交举报', { backHref: '#/home' })}<div class="page-shell report-shell" id="report-content"><div class="state-card"><div class="state-title">正在准备举报表单…</div></div></div></div>`);
   (async () => {
     try {
       const me = await api('/me');
@@ -1600,73 +2256,87 @@ function renderReport(seq, route) {
       const box = document.getElementById('report-content');
       if (!box) return;
       if (!validTarget) {
-        box.innerHTML = `<div style="padding:24px">${stateCard('!', '举报目标缺失', '请从书目详情、聊天对方资料或消息位置进入举报。', '返回首页', 'report-home')}</div>`;
-        document.getElementById('report-home')?.addEventListener('click', () => navigate('/home'));
+        box.innerHTML = `<div class="report-title">提交举报</div><div class="report-subtitle">举报目标缺失或类型无效，无法提交举报。</div><div class="report-card"><div class="report-note">请从书目详情、聊天对方资料或消息位置进入举报。</div></div><button class="primary-button" type="button" id="report-go-home">返回首页</button>`;
+        document.getElementById('report-go-home')?.addEventListener('click', () => navigate('/home'));
         return;
       }
       const readOnly = me.status === 'BANNED';
       let reasonCode = '';
       let idemKey = null;
+      let submitted = false;
+      const targetLabel = `${REPORT_TARGET_LABELS[targetType] || targetType}`;
       box.innerHTML = `
-        <div class="auth-hero">
-          <h1 class="auth-title">提交举报</h1>
-          <p class="auth-lead">仅用于校内违规线索反馈，举报原文仅本人与授权运营可见，不通知被举报方。</p>
+        <div class="report-title">提交举报</div>
+        <div class="report-subtitle">仅用于校内违规线索反馈，举报原文仅本人与授权运营可见，不通知被举报方。</div>
+        <div class="report-card">
+          <div class="report-label">举报目标</div>
+          <div class="report-target">${escapeHtml(targetLabel)} · ${escapeHtml(targetId)}</div>
+          <div class="report-note">支持书目、用户、会话消息三类目标；不存在的目标会被服务端拒绝，不会生成举报。</div>
+          <div class="report-note">举报文本按纯文本保存展示，链接不会自动打开；请勿提交与举报无关的敏感信息。</div>
         </div>
-        <div class="panel-card">
-          <span class="field-label">举报目标</span>
-          <p style="margin:6px 0 0;font-size:14px;font-weight:700">${escapeHtml(REPORT_TARGET_LABELS[targetType])} · ${escapeHtml(targetId)}</p>
-          <p class="field-hint" style="margin-top:8px">支持书目、用户、会话消息三类目标；不存在的目标会被服务端拒绝。举报文本按纯文本保存，请勿填写手机号等敏感信息。</p>
-        </div>
-        ${readOnly ? '<div class="banned-banner">账号已被封禁，不能提交新举报；仍可查看本人举报进度与处置申诉。</div>' : ''}
-        <div class="auth-msg" id="report-msg"></div>
-        <div id="report-form-wrap">
-          <div class="auth-card">
-            <h2 class="auth-card-title">举报原因（单选）</h2>
-            <div class="reason-grid" id="report-reasons">
-              ${REPORT_REASONS.map((reason) => `<button class="reason-chip" type="button" data-reason="${reason.value}">${escapeHtml(reason.label)}</button>`).join('')}
-            </div>
-            <label class="field" style="margin-top:14px">
-              <span class="field-label">补充说明 <small id="report-count">0/500</small></span>
-              <textarea class="textarea" id="report-detail" maxlength="500" placeholder="可填写时间、情形等具体说明（0–500 字），不要填写手机号等敏感信息"></textarea>
-            </label>
-            <button class="btn btn-primary" type="button" id="report-submit">提交举报</button>
+        ${readOnly ? '<div class="report-banner report-banner-error">账号已被封禁，不能提交新举报；仍可查看本人举报进度与处置申诉。</div>' : ''}
+        <div class="report-banner" id="report-feedback" style="display:none"></div>
+        <div class="report-card" id="report-form-card" style="${readOnly ? 'display:none' : ''}">
+          <div class="report-label">举报原因（单选）</div>
+          <div class="reason-grid" id="report-reason-grid">${REPORT_REASONS.map((reason) => `<div class="reason-chip" data-reason="${escapeHtml(reason.value)}" role="button" tabindex="0">${escapeHtml(reason.label)}</div>`).join('')}</div>
+          <div class="report-label report-detail-label">补充说明 <span class="report-count" id="report-count">0/500</span></div>
+          <textarea class="report-detail" id="report-detail" maxlength="500" placeholder="可填写时间、情形等具体说明（0–500 字），不要填写手机号等敏感信息"></textarea>
+          <div class="report-field-error" id="report-field-error" style="display:none"></div>
+          <div class="report-buttons">
+            <button class="primary-button" id="report-submit" type="button">提交举报</button>
+            <a class="secondary-button" href="#/my-reports">查看我的举报进度</a>
           </div>
-          <a class="btn btn-ghost" href="#/my-reports" style="width:100%;margin-top:12px">查看我的举报进度</a>
         </div>
+        <div class="report-card" id="report-after-card" style="${readOnly ? '' : 'display:none'}">
+          <div class="report-buttons"><a class="secondary-button" href="#/my-reports">查看我的举报进度</a><a class="secondary-button" href="#/home">返回首页</a></div>
+        </div>
+        <div class="report-footnote">同一用户对同一目标只允许一条未决举报；重复提交不会生成第二笔，受理与扫描不代表最终处罚结论。</div>
       `;
-      const msg = document.getElementById('report-msg');
-      const showMsg = (text, success = false) => {
-        msg.textContent = text;
-        msg.classList.toggle('is-success', success);
-        msg.classList.add('show');
-      };
-      if (readOnly) {
-        document.getElementById('report-form-wrap')?.remove();
-        return;
-      }
+      const feedbackEl = document.getElementById('report-feedback');
+      const fieldErrorEl = document.getElementById('report-field-error');
       const detailInput = document.getElementById('report-detail');
       const countEl = document.getElementById('report-count');
       const submitButton = document.getElementById('report-submit');
+      const showFeedback = (message, kind = 'error') => {
+        feedbackEl.textContent = message;
+        feedbackEl.className = `report-banner report-banner-${kind}`;
+        feedbackEl.style.display = message ? 'block' : 'none';
+      };
+      const showFieldError = (message) => {
+        fieldErrorEl.textContent = message;
+        fieldErrorEl.style.display = message ? 'block' : 'none';
+      };
+      if (readOnly) return;
       detailInput.addEventListener('input', () => {
         countEl.textContent = `${safeLength(detailInput.value)}/500`;
         idemKey = null;
+        showFieldError('');
       });
       box.querySelectorAll('[data-reason]').forEach((chip) => {
-        chip.addEventListener('click', () => {
+        const choose = () => {
           reasonCode = chip.dataset.reason;
           idemKey = null;
-          box.querySelectorAll('[data-reason]').forEach((node) => node.classList.toggle('is-active', node === chip));
+          showFieldError('');
+          box.querySelectorAll('[data-reason]').forEach((node) => node.classList.toggle('reason-chip-active', node === chip));
+        };
+        chip.addEventListener('click', choose);
+        chip.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            choose();
+          }
         });
       });
       submitButton.addEventListener('click', async () => {
-        msg.classList.remove('show', 'is-success');
+        showFeedback('');
+        showFieldError('');
         if (!reasonCode) {
-          showMsg('请选择举报原因');
+          showFieldError('请选择举报原因');
           return;
         }
         const detail = detailInput.value.trim();
         if (safeLength(detail) > 500) {
-          showMsg('举报说明最多 500 个字符');
+          showFieldError('举报说明最多 500 个字符');
           return;
         }
         if (!idemKey) idemKey = uuid();
@@ -1675,18 +2345,16 @@ function renderReport(seq, route) {
         try {
           const report = await api('/reports', {
             method: 'POST',
-            body: { targetType, targetId: targetId.trim(), reasonCode, detail },
+            body: { targetType, targetId, reasonCode, detail },
             headers: { 'Idempotency-Key': idemKey },
           });
-          showMsg(`举报已受理，受理编号：${report.id || '已生成'}`, true);
+          submitted = true;
+          showFeedback(`举报已受理，受理编号：${report.id || '已生成'}。最终结果以运营处理为准。`, 'success');
           toast('举报已提交，感谢你的反馈');
-          document.getElementById('report-form-wrap')?.remove();
-          box.insertAdjacentHTML(
-            'beforeend',
-            `<div class="btn-row" style="display:flex;gap:10px;margin-top:16px"><a class="btn btn-primary" href="#/my-reports" style="flex:1">查看我的举报</a><a class="btn btn-ghost" href="#/home" style="flex:1">返回首页</a></div>`,
-          );
+          document.getElementById('report-form-card').style.display = 'none';
+          document.getElementById('report-after-card').style.display = '';
         } catch (error) {
-          showMsg(error.message || '举报提交失败，请稍后重试');
+          showFeedback(error.message || '举报提交失败，请稍后重试', 'error');
           submitButton.disabled = false;
           submitButton.textContent = '提交举报';
         }
@@ -1695,14 +2363,20 @@ function renderReport(seq, route) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('report-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px">${stateCard('!', '举报页面加载失败', error.message || '请稍后重试', '返回首页', 'report-home')}</div>`;
-      document.getElementById('report-home')?.addEventListener('click', () => navigate('/home'));
+      box.innerHTML = `<div class="state-card"><div class="state-symbol">!</div><div class="state-title">举报页面加载失败</div><div class="state-copy">${escapeHtml(error.message || '请稍后重试')}</div><button class="primary-button state-button" type="button" id="report-retry">重新加载</button></div>`;
+      document.getElementById('report-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
 }
 
+function scanHint(status) {
+  if (status === 'FLAGGED') return '仅提示运营优先复核，不代表违规结论或处罚';
+  if (status === 'PASSED') return '异步内容扫描已通过';
+  return '已受理，等待异步内容扫描（不影响业务状态）';
+}
+
 function renderMyReports(seq) {
-  setShell(`${navBar('我的举报', '#/profile')}<div class="page-body" id="my-reports-content"><div class="spinner"></div></div>`);
+  setShell(`<div class="orig-ui">${wxNav('我的举报', { backHref: '#/profile' })}<div class="page-shell reports-shell" id="my-reports-content"><div class="reports-state"><div class="reports-state-title">正在加载举报进度…</div></div></div></div>`);
   (async () => {
     try {
       const { data, meta } = await apiEnvelope('/me/reports?limit=50');
@@ -1711,52 +2385,60 @@ function renderMyReports(seq) {
       const total = Number(meta?.total) || items.length;
       const box = document.getElementById('my-reports-content');
       if (!box) return;
+      const readOnly = state.me?.status === 'BANNED';
       box.innerHTML = `
-        <div class="auth-hero">
-          <h1 class="auth-title">我的举报</h1>
-          <p class="auth-lead">只展示你本人提交的举报受理与处理状态，不展示其他用户或举报原文证据。</p>
+        <div class="reports-head">
+          <div><div class="reports-title">我的举报</div><div class="reports-subtitle">只展示你本人提交的举报受理与处理状态，不展示其他用户或举报原文证据。</div></div>
+          ${total > 0 ? `<div class="reports-total">共 ${total} 条</div>` : ''}
         </div>
-        ${items.length ? `<div class="section-heading"><span class="muted" style="font-size:12px">共 ${total} 条举报记录</span></div>` : ''}
-        <div class="record-list">
-          ${
-            items.length
-              ? items
-                  .map((report) => {
-                    const statusTone =
-                      report.status === 'RESOLVED'
-                        ? 'tag-green'
-                        : report.status === 'DISMISSED'
-                          ? 'tag-gray'
-                          : 'tag-gold';
-                    return `<div class="record-card fade-in">
-                      <div class="record-head"><span class="tag ${statusTone}">${escapeHtml(REPORT_STATUS_LABELS[report.status] || report.status)}</span><span class="muted" style="font-size:11px">${escapeHtml(SCAN_STATUS_LABELS[report.scanStatus] || report.scanStatus)}</span></div>
-                      <p class="record-target">${escapeHtml(REPORT_TARGET_LABELS[report.targetType] || report.targetType)} · ${escapeHtml(report.targetId)}</p>
-                      <p class="record-line">举报原因：${escapeHtml(reasonLabel(report.reasonCode))}</p>
-                      <p class="record-line">补充说明：${escapeHtml((report.detail || '').trim() || '未填写补充说明')}</p>
-                      <p class="record-line">处理结论：${escapeHtml((report.resolutionNote || '').trim() || '尚未填写处理结论')}</p>
-                      <p class="record-meta">受理编号：${escapeHtml(report.id)}</p>
-                      <p class="record-meta">提交时间：${escapeHtml(formatDateTime(report.createdAt))} · 处理时间：${escapeHtml(report.handledAt ? formatDateTime(report.handledAt) : '尚未处理')}</p>
-                    </div>`;
-                  })
-                  .join('')
-              : stateCard('报', '还没有提交过举报', '在书目详情、聊天对方资料或相关消息位置可以提交举报。', '去首页看看书', 'mr-home')
-          }
-        </div>
+        ${readOnly ? '<div class="readonly-banner">账号已被封禁，仅可只读查看本人举报进度；不能提交新举报，仍可查看本人处置记录并申诉。</div>' : ''}
+        ${
+          items.length
+            ? `<div class="report-list">${items
+                .map(
+                  (report) => `<div class="report-item">
+                    <div class="report-item-top"><span class="report-status report-status-${escapeHtml(report.status)}">${escapeHtml(REPORT_STATUS_LABELS[report.status] || report.status)}</span><span class="report-scan">${escapeHtml(SCAN_STATUS_LABELS[report.scanStatus] || report.scanStatus)}</span></div>
+                    <div class="report-item-target">${escapeHtml(REPORT_TARGET_LABELS[report.targetType] || report.targetType)} · ${escapeHtml(report.targetId)}</div>
+                    <div class="report-item-reason">举报原因：${escapeHtml(reasonLabel(report.reasonCode))}</div>
+                    <div class="report-item-detail-label">补充说明（纯文本）</div>
+                    <div class="report-item-detail">${escapeHtml((report.detail || '').trim() || '未填写补充说明')}</div>
+                    <div class="report-item-hint">${escapeHtml(scanHint(report.scanStatus))}。最终结果以运营处理为准，不自动处罚。</div>
+                    <div class="report-item-meta">受理编号：${escapeHtml(report.id)}</div>
+                    <div class="report-item-meta">提交时间：${escapeHtml(formatDateTime(report.createdAt))} · 处理时间：${escapeHtml(report.handledAt ? formatDateTime(report.handledAt) : '尚未处理')}</div>
+                    <div class="report-item-resolution"><span class="resolution-label">处理结论</span>${escapeHtml((report.resolutionNote || '').trim() || '尚未填写处理结论')}</div>
+                  </div>`,
+                )
+                .join('')}</div><div class="list-footer">已展示全部举报记录</div>`
+            : `<div class="reports-state"><div class="reports-state-title">还没有提交过举报</div><div class="reports-state-copy">在书目详情、聊天对方资料或相关消息位置可以提交举报。</div><button class="primary-button" type="button" id="reports-go-home">去首页看看书</button></div>`
+        }
       `;
-      document.getElementById('mr-home')?.addEventListener('click', () => navigate('/home'));
+      document.getElementById('reports-go-home')?.addEventListener('click', () => navigate('/home'));
     } catch (error) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('my-reports-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px">${stateCard('!', '举报进度加载失败', error.message || '请稍后重试', '重新加载', 'mr-retry')}</div>`;
-      document.getElementById('mr-retry')?.addEventListener('click', () => renderRoute());
+      box.innerHTML = `<div class="reports-state"><div class="reports-state-title">举报进度没有加载成功</div><div class="reports-state-copy">${escapeHtml(error.message || '请稍后重试')}</div><button class="primary-button" type="button" id="reports-retry">重新加载</button></div>`;
+      document.getElementById('reports-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
 }
 
 /* ---------- Booking & reservations ---------- */
 
+const RESERVATION_STATUS_LABELS = {
+  PENDING_CONFIRMATION: '待确认',
+  CONFIRMED: '待交易',
+  COMPLETED: '已完成',
+  REJECTED: '已拒绝',
+  CANCELLED: '已取消',
+  EXPIRED: '已失效',
+};
+const CANCELLED_BY_LABELS = { BUYER: '买家', SELLER: '卖家', PLATFORM: '平台' };
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function reservationStatusLabel(status) {
+  return RESERVATION_STATUS_LABELS[status] || status || '';
+}
 
 function shanghaiParts(iso) {
   const ms = Date.parse(iso);
@@ -1796,14 +2478,66 @@ function groupBookingSlots(slots) {
   return groups;
 }
 
+async function runReservationAction(id, action, reason = '') {
+  const bodyMap = { reject: reason ? { reason } : undefined, cancel: reason ? { reason } : undefined };
+  await api(`/reservations/${encodeURIComponent(id)}/${action}`, {
+    method: 'POST',
+    ...(bodyMap[action] ? { body: bodyMap[action] } : {}),
+  });
+  const messages = {
+    accept: '已接受预约，当前为待交易，请按约定时间地点当面交易。',
+    reject: '已拒绝预约，书目已恢复在售。',
+    cancel: '预约已取消，书目状态以服务端记录为准。',
+    complete: '已确认完成交易，书目已标记为已售出。',
+  };
+  toast(messages[action] || '操作成功');
+  renderRoute();
+}
+
+function promptReservationAction(id, action, status) {
+  if (action === 'accept') {
+    openActionModal({
+      title: '接受预约',
+      message: '接受后预约进入待交易，书目将标记为已预约。请按约定时间地点当面交易，确认接受吗？',
+      confirmText: '接受',
+      onConfirm: () => runReservationAction(id, action),
+    });
+  } else if (action === 'complete') {
+    openActionModal({
+      title: '确认完成交易',
+      message: '确认后预约标记为已完成、书目变为已售出，成交数增加且不可再取消或恢复。确认完成吗？',
+      confirmText: '确认完成',
+      onConfirm: () => runReservationAction(id, action),
+    });
+  } else if (action === 'reject') {
+    openActionModal({
+      title: '拒绝预约',
+      message: '拒绝后本次申请结束，书目恢复在售。可填写拒绝原因（0–100 字）。',
+      placeholder: '可选原因，最多 100 个字符',
+      showInput: true,
+      inputMax: 100,
+      confirmText: '拒绝',
+      onConfirm: (reason) => runReservationAction(id, action, reason),
+    });
+  } else if (action === 'cancel') {
+    openActionModal({
+      title: status === 'PENDING_CONFIRMATION' ? '取消申请' : '取消预约',
+      message: '取消后预约结束，书目按服务端状态恢复在售。可填写取消原因（0–100 字）。',
+      placeholder: '可选原因，最多 100 个字符',
+      showInput: true,
+      inputMax: 100,
+      confirmText: '确认取消',
+      onConfirm: (reason) => runReservationAction(id, action, reason),
+    });
+  }
+}
+
 function renderBooking(seq, listingId) {
   if (!listingId) {
     navigate('/home');
     return;
   }
-  setShell(
-    `${navBar('预约交易', `#/detail/${encodeURIComponent(listingId)}`)}<div class="page-body" id="booking-content"><div class="spinner"></div></div>`,
-  );
+  setShell(`<div class="orig-ui">${wxNav('预约交易', { backHref: `#/detail/${encodeURIComponent(listingId)}` })}<div class="page-shell booking-shell" id="booking-content"><div class="booking-state"><div class="booking-state-title">正在获取可约时段与地点…</div><div class="booking-state-copy">只使用服务端当前生成的可约时段。</div></div></div></div>`);
   (async () => {
     try {
       const [listing, config, locationsRes] = await Promise.all([
@@ -1814,21 +2548,25 @@ function renderBooking(seq, listingId) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('booking-content');
       if (!box) return;
-      const isMine = state.me?.id === listing.seller?.id;
-      if (listing.status !== 'ON_SALE' || isMine) {
-        const copy = isMine
-          ? '不能预约自己发布的旧书。'
-          : `当前书目状态为「${statusLabel(listing.status)}」，暂不可预约。`;
-        box.innerHTML = `<div style="padding:16px 0">${stateCard('约', '当前不可预约', copy, '返回书目详情', 'booking-back')}</div>`;
+      const view = originalCardView(listing);
+      const readOnly = state.me?.status === 'BANNED';
+      const isOwner = state.me?.id === listing.seller?.id;
+      let unavailableNotice = '';
+      if (readOnly) unavailableNotice = '账号已被封禁，无法提交预约';
+      else if (isOwner) unavailableNotice = '不能预约自己发布的书目';
+      else if (listing.status !== 'ON_SALE') unavailableNotice = `当前书目为「${view.statusLabel}」，暂不可预约`;
+      const listingAvailable = unavailableNotice === '';
+      const locations = (Array.isArray(locationsRes?.items) ? locationsRes.items : []).filter((loc) => loc.enabled === true);
+      const groups = groupBookingSlots(config?.slots || []);
+      if (unavailableNotice) {
+        box.innerHTML = `<div class="booking-state"><div class="booking-state-symbol">!</div><div class="booking-state-title">当前暂不可预约</div><div class="booking-state-copy">${escapeHtml(unavailableNotice)}</div><button class="primary-button" type="button" id="booking-back">返回详情</button></div>`;
         document.getElementById('booking-back')?.addEventListener('click', () => navigate(`/detail/${encodeURIComponent(listingId)}`));
         return;
       }
-      const locations = (Array.isArray(locationsRes?.items) ? locationsRes.items : []).filter((loc) => loc.enabled === true);
-      const groups = groupBookingSlots(config?.slots || []);
       if (!groups.length || !locations.length) {
-        const copy = !groups.length ? '可能是今日可约时间已结束或运营调整，请稍后刷新。' : '运营尚未配置启用地点，请稍后刷新。';
-        box.innerHTML = `<div style="padding:16px 0">${stateCard('空', '当前暂无可预约资源', copy, '刷新可约时段', 'booking-refresh-empty')}</div>`;
-        document.getElementById('booking-refresh-empty')?.addEventListener('click', () => renderRoute());
+        box.innerHTML = `<div class="booking-card listing-summary"><div class="summary-title">${escapeHtml(listing.title)}</div><div class="summary-meta"><span class="summary-price">${view.priceText}</span><span class="summary-status">${escapeHtml(view.statusLabel)}</span></div></div>
+          <div class="booking-state"><div class="booking-state-symbol soft">空</div><div class="booking-state-title">${!groups.length ? '当前暂无可约时段' : '当前暂无可预约地点'}</div><div class="booking-state-copy">${!groups.length ? '可能是今日可约时间已结束或运营调整。可稍后刷新，不会为你自行生成时段。' : '运营尚未配置启用地点，请稍后刷新。'}</div><button class="secondary-button" type="button" id="booking-refresh">刷新可约时段</button></div>`;
+        document.getElementById('booking-refresh')?.addEventListener('click', () => renderRoute());
         return;
       }
       let selectedDate = groups[0].dateKey;
@@ -1836,88 +2574,101 @@ function renderBooking(seq, listingId) {
       let selectedLocationId = locations[0].id;
       let idemKey = null;
       box.innerHTML = `
-        <div class="panel-card">
-          <div class="booking-book">
-            ${miniCover(listing)}
-            <div>
-              <div class="booking-book-title">${escapeHtml(listing.title)}</div>
-              <div class="booking-book-meta">${formatPrice(listing.priceCents)} · ${escapeHtml(statusLabel(listing.status))}</div>
-            </div>
-          </div>
+        <div class="booking-card listing-summary">
+          <div class="summary-title">${escapeHtml(listing.title)}</div>
+          <div class="summary-meta"><span class="summary-price">${view.priceText}</span><span class="summary-status">${escapeHtml(view.statusLabel)}</span></div>
+          ${!listingAvailable ? `<div class="unavailable-note">${escapeHtml(unavailableNotice)}</div>` : ''}
         </div>
-        <div class="panel-card">
-          <h2 class="auth-card-title">可约规则</h2>
-          <p class="auth-lead" style="margin:0">可预约日期共 ${Number(config.bookingDays) || groups.length} 天，每时段 ${Number(config.slotMinutes) || '—'} 分钟（${escapeHtml(config.dayStart || '')}–${escapeHtml(config.dayEnd || '')}，${escapeHtml(config.timezone || 'Asia/Shanghai')}）。时段为服务端只读候选，不是锁位，最终以提交时服务端校验为准。</p>
+        <div class="booking-card rules-card">
+          <div class="rules-title">可约规则</div>
+          <div class="rules-copy">可预约未来 ${Number(config.bookingDays) || groups.length} 天内的时段，每个时段 ${Number(config.slotMinutes) || '—'} 分钟，每天 ${escapeHtml(config.dayStart || '')}–${escapeHtml(config.dayEnd || '')}（${escapeHtml(config.timezone || 'Asia/Shanghai')}）。</div>
+          <div class="rules-copy">时段为服务端只读候选，不是锁位；最终以提交时服务端校验为准。</div>
         </div>
-        <div class="auth-msg" id="booking-msg"></div>
-        <div class="panel-card">
-          <div class="field-head"><span class="field-label">预约时段</span><span class="field-hint">必选 · 仅提交服务端 slotStart</span></div>
-          <div class="date-chips" id="booking-dates">
-            ${groups.map((group) => `<button class="date-chip ${group.dateKey === selectedDate ? 'is-active' : ''}" type="button" data-date="${escapeHtml(group.dateKey)}"><strong>${escapeHtml(group.dateLabel)}</strong><span>${escapeHtml(group.weekdayLabel)}</span></button>`).join('')}
-          </div>
+        <div class="booking-banner booking-banner-error" id="booking-feedback" style="display:none"></div>
+        <div class="booking-card">
+          <div class="field-head"><div class="field-label">预约时段</div><div class="field-required">必选 · 仅提交服务端 slotStart</div></div>
+          <div class="date-scroll"><div class="date-row" id="booking-dates">${groups.map((group) => `<div class="date-chip ${group.dateKey === selectedDate ? 'date-chip-active' : ''}" data-date="${escapeHtml(group.dateKey)}" role="button" tabindex="0"><div class="date-chip-day">${escapeHtml(group.dateLabel)}</div><div class="date-chip-week">${escapeHtml(group.weekdayLabel)}</div></div>`).join('')}</div></div>
           <div class="slot-grid" id="booking-slots"></div>
-          <p class="selected-summary" id="booking-slot-summary"></p>
+          <div class="selected-summary" id="booking-slot-summary"></div>
+          <div class="field-error" id="booking-slot-error" style="display:none"></div>
         </div>
-        <div class="panel-card">
-          <div class="field-head"><span class="field-label">交易地点</span><span class="field-hint">必选 · 仅展示启用地点</span></div>
-          <div class="location-list" id="booking-locations">
-            ${locations.map((loc) => `<button class="location-chip ${loc.id === selectedLocationId ? 'is-active' : ''}" type="button" data-location="${escapeHtml(loc.id)}">${escapeHtml(loc.name)}</button>`).join('')}
-          </div>
-          <p class="selected-summary" id="booking-location-summary">已选地点：${escapeHtml(locations[0].name)}</p>
+        <div class="booking-card">
+          <div class="field-head"><div class="field-label">交易地点</div><div class="field-required">必选 · 仅展示启用地点</div></div>
+          <div class="location-list" id="booking-locations">${locations.map((loc) => `<div class="location-chip ${loc.id === selectedLocationId ? 'location-chip-active' : ''}" data-location="${escapeHtml(loc.id)}" role="button" tabindex="0">${escapeHtml(loc.name)}</div>`).join('')}</div>
+          <div class="selected-summary" id="booking-location-summary">已选地点：${escapeHtml(locations[0].name)}</div>
         </div>
-        <div class="panel-card">
-          <div class="field-head"><span class="field-label">备注</span><span class="field-hint">可选 · 0–100 字 · <span id="booking-note-count">0</span>/100</span></div>
-          <textarea class="textarea" id="booking-note" maxlength="100" placeholder="例如：请带上上册（请勿填写手机号等敏感信息）"></textarea>
+        <div class="booking-card">
+          <div class="field-head"><div class="field-label">备注</div><div class="field-required">可选 · 0–100 字 · <span id="booking-note-count">0</span>/100</div></div>
+          <textarea class="note-input" id="booking-note" maxlength="100" placeholder="例如：请带上上册（请勿填写手机号等敏感信息）"></textarea>
+          <div class="field-error" id="booking-note-error" style="display:none"></div>
         </div>
-        <p class="field-hint" style="margin:4px 2px 14px">请在校内公共地点当面验书；确认书况无误后再付款。平台不收取任何费用，请勿提前转账或支付定金。</p>
-        <button class="btn btn-primary" id="booking-submit" type="button">提交预约</button>
+        <div class="safety-note booking-safety">请在校内公共地点当面验书；确认书况无误后再付款。平台不收取任何费用，请勿提前转账或支付定金。</div>
+        <button class="primary-button booking-submit" id="booking-submit" type="button">提交预约</button>
+        <div class="booking-footnote">提交后会生成待卖家确认的预约、真实预约卡片与唯一会话；请勿重复点击。</div>
       `;
-      const msg = document.getElementById('booking-msg');
-      const showMsg = (text, success = false) => {
-        msg.textContent = text;
-        msg.classList.toggle('is-success', success);
-        msg.classList.add('show');
+      const feedbackEl = document.getElementById('booking-feedback');
+      const slotError = document.getElementById('booking-slot-error');
+      const showFeedback = (message, kind = 'error') => {
+        feedbackEl.textContent = message;
+        feedbackEl.className = `booking-banner booking-banner-${kind}`;
+        feedbackEl.style.display = message ? 'block' : 'none';
       };
-      const slotSummary = document.getElementById('booking-slot-summary');
       const renderSlots = () => {
-        const group = groups.find((item) => item.dateKey === selectedDate) || groups[0];
+        const group = groups.find((g) => g.dateKey === selectedDate) || groups[0];
         const slotsBox = document.getElementById('booking-slots');
         slotsBox.innerHTML = group
-          ? group.slots
-              .map(
-                (slot) =>
-                  `<button class="slot-chip ${slot.start === selectedSlotStart ? 'is-active' : ''}" type="button" data-slot="${escapeHtml(slot.start)}">${escapeHtml(slot.rangeText)}</button>`,
-              )
-              .join('')
+          ? group.slots.map((slot) => `<div class="slot-chip ${slot.start === selectedSlotStart ? 'slot-chip-active' : ''}" data-slot="${escapeHtml(slot.start)}" role="button" tabindex="0">${escapeHtml(slot.rangeText)}</div>`).join('')
           : '<div class="empty-inline">当前没有可展示的时段</div>';
-        slotsBox.querySelectorAll('[data-slot]').forEach((button) => {
-          button.addEventListener('click', () => {
-            selectedSlotStart = button.dataset.slot;
+        slotsBox.querySelectorAll('[data-slot]').forEach((node) => {
+          const choose = () => {
+            selectedSlotStart = node.dataset.slot;
             idemKey = null;
+            slotError.style.display = 'none';
             renderSlots();
+          };
+          node.addEventListener('click', choose);
+          node.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              choose();
+            }
           });
         });
         const chosen = group?.slots.find((slot) => slot.start === selectedSlotStart);
-        slotSummary.textContent = chosen ? `已选时段：${group.dateKey} ${chosen.rangeText}` : '';
+        document.getElementById('booking-slot-summary').textContent = chosen ? `已选时段：${group.dateKey} ${chosen.rangeText}` : '';
       };
       renderSlots();
-      box.querySelectorAll('[data-date]').forEach((button) => {
-        button.addEventListener('click', () => {
-          if (selectedDate === button.dataset.date) return;
-          selectedDate = button.dataset.date;
+      box.querySelectorAll('[data-date]').forEach((node) => {
+        const choose = () => {
+          if (selectedDate === node.dataset.date) return;
+          selectedDate = node.dataset.date;
           selectedSlotStart = '';
           idemKey = null;
-          box.querySelectorAll('[data-date]').forEach((node) => node.classList.toggle('is-active', node === button));
+          box.querySelectorAll('[data-date]').forEach((n) => n.classList.toggle('date-chip-active', n === node));
           renderSlots();
+        };
+        node.addEventListener('click', choose);
+        node.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            choose();
+          }
         });
       });
-      box.querySelectorAll('[data-location]').forEach((button) => {
-        button.addEventListener('click', () => {
-          selectedLocationId = button.dataset.location;
+      box.querySelectorAll('[data-location]').forEach((node) => {
+        const choose = () => {
+          selectedLocationId = node.dataset.location;
           idemKey = null;
-          box.querySelectorAll('[data-location]').forEach((node) => node.classList.toggle('is-active', node === button));
+          box.querySelectorAll('[data-location]').forEach((n) => n.classList.toggle('location-chip-active', n === node));
           const loc = locations.find((item) => item.id === selectedLocationId);
           document.getElementById('booking-location-summary').textContent = `已选地点：${loc?.name || ''}`;
+        };
+        node.addEventListener('click', choose);
+        node.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            choose();
+          }
         });
       });
       const noteInput = document.getElementById('booking-note');
@@ -1927,18 +2678,20 @@ function renderBooking(seq, listingId) {
       });
       const submitButton = document.getElementById('booking-submit');
       submitButton.addEventListener('click', async () => {
-        msg.classList.remove('show', 'is-success');
+        showFeedback('');
+        slotError.style.display = 'none';
         if (!selectedSlotStart) {
-          showMsg('请选择预约时段');
+          slotError.textContent = '请选择预约时段';
+          slotError.style.display = 'block';
           return;
         }
         if (!selectedLocationId) {
-          showMsg('请选择交易地点');
+          showFeedback('请选择交易地点');
           return;
         }
         const note = noteInput.value.trim();
         if (safeLength(note) > 100) {
-          showMsg('备注最多 100 个字符');
+          showFeedback('备注最多 100 个字符');
           return;
         }
         if (!idemKey) idemKey = uuid();
@@ -1948,18 +2701,12 @@ function renderBooking(seq, listingId) {
           const result = await api(`/listings/${encodeURIComponent(listingId)}/reservations`, {
             method: 'POST',
             headers: { 'Idempotency-Key': idemKey },
-            body: {
-              slotStart: selectedSlotStart,
-              locationId: selectedLocationId,
-              ...(note ? { note } : {}),
-            },
+            body: { slotStart: selectedSlotStart, locationId: selectedLocationId, ...(note ? { note } : {}) },
           });
           toast('预约已提交，等待卖家确认');
-          if (seq === state.renderSeq) {
-            navigate(`/reservation/${encodeURIComponent(result.reservation?.id || result.reservationId || '')}`);
-          }
+          if (seq === state.renderSeq) navigate(`/reservation/${encodeURIComponent(result.reservation?.id || result.reservationId || '')}`);
         } catch (error) {
-          showMsg(error.message || '预约提交失败，请稍后重试');
+          showFeedback(error.message || '预约提交失败，请稍后重试');
           submitButton.disabled = false;
           submitButton.textContent = '提交预约';
         }
@@ -1968,17 +2715,37 @@ function renderBooking(seq, listingId) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('booking-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px 0">${stateCard('!', '预约信息加载失败', error.message || '请稍后重试', '重新加载', 'booking-retry')}</div>`;
+      box.innerHTML = `<div class="booking-state"><div class="booking-state-symbol">!</div><div class="booking-state-title">预约信息没有加载成功</div><div class="booking-state-copy">${escapeHtml(error.message || '请稍后重试')}</div><button class="primary-button" type="button" id="booking-retry">重新加载</button></div>`;
       document.getElementById('booking-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
 }
 
+function reservationActionsHtml(item, role = '') {
+  const actions = item.actions || {};
+  const status = item.status || '';
+  const buttons = [];
+  if (actions.canAccept) buttons.push(`<div class="mini-button mini-button-primary" data-res-action="accept" data-res-id="${escapeHtml(item.id)}" role="button" tabindex="0">接受预约</div>`);
+  if (actions.canReject) buttons.push(`<div class="mini-button mini-button-danger" data-res-action="reject" data-res-id="${escapeHtml(item.id)}" role="button" tabindex="0">拒绝</div>`);
+  if (actions.canComplete) buttons.push(`<div class="mini-button mini-button-primary" data-res-action="complete" data-res-id="${escapeHtml(item.id)}" role="button" tabindex="0">确认完成</div>`);
+  if (actions.canCancel) buttons.push(`<div class="mini-button mini-button-danger" data-res-action="cancel" data-res-id="${escapeHtml(item.id)}" role="button" tabindex="0">${status === 'PENDING_CONFIRMATION' ? '取消申请' : '取消预约'}</div>`);
+  if (item.canEnterConversation && item.conversationId) buttons.push(`<a class="mini-button mini-button-plain" href="#/chat/${encodeURIComponent(item.conversationId)}">进入会话</a>`);
+  return buttons.join('');
+}
+
+function reservationStatusHint(item, role) {
+  const status = item.status || '';
+  if (status === 'PENDING_CONFIRMATION') return role === 'seller' ? '待你处理：接受或拒绝买家的预约申请。' : '等待卖家确认，确认截止前卖家可接受或拒绝。';
+  if (status === 'CONFIRMED') return '已接受预约，请按约定时间地点当面交易，完成后由卖家确认完成。';
+  if (status === 'COMPLETED') return '交易已完成。';
+  if (status === 'REJECTED') return '卖家已拒绝预约，书目已恢复在售。';
+  if (status === 'CANCELLED') return '预约已取消，状态以服务端记录为准。';
+  return '预约已失效。';
+}
+
 function renderReservations(seq, route) {
   const role = route.query.get('role') === 'seller' ? 'seller' : 'buyer';
-  setShell(
-    `${navBar('我的预约', '#/profile')}<div class="page-body" id="reservations-content"><div class="spinner"></div></div>`,
-  );
+  setShell(`<div class="orig-ui">${wxNav('预约', { backHref: '#/profile' })}<div class="page-shell reservations-shell" id="reservations-content"><div class="reservations-state"><div class="reservations-state-symbol soft">约</div><div class="reservations-state-title">正在整理预约记录…</div><div class="reservations-state-copy">加载中，请稍候。</div></div></div></div>`);
   (async () => {
     try {
       const { data, meta } = await apiEnvelope(`/me/reservations?role=${role}&limit=50`);
@@ -1987,69 +2754,78 @@ function renderReservations(seq, route) {
       const pendingCount = Number(meta?.pendingCount) || 0;
       const box = document.getElementById('reservations-content');
       if (!box) return;
+      const cards = items
+        .map((item) => {
+          const roleLabel = role === 'buyer' ? '卖家' : '买家';
+          const rawCover = item.listing?.coverImageKey;
+          const cover = imageUrlFor(rawCover) || resolveBookCover(item.listing?.title, item.listing?.category);
+          const isPending = item.status === 'PENDING_CONFIRMATION';
+          const reasonText = item.cancelReason || item.rejectReason || '';
+          const reasonLabelText = item.cancelReason ? '取消原因' : '拒绝原因';
+          return `<div class="reservation-card ${isPending ? 'reservation-card-pending' : ''}" data-res-card="${escapeHtml(item.id)}">
+            <div class="reservation-top">
+              <div class="status-group"><span class="reservation-status status-${escapeHtml(item.status || '')}">${escapeHtml(reservationStatusLabel(item.status))}</span>${isPending && role === 'seller' ? '<span class="pending-chip">待你处理</span>' : ''}${item.isOverdue ? '<span class="overdue-chip">已逾期</span>' : ''}</div>
+              <a class="reservation-arrow" href="#/reservation/${encodeURIComponent(item.id)}">查看详情 ›</a>
+            </div>
+            ${item.isOverdue ? '<div class="overdue-alert">该预约已超过卖家确认截止时间，仍可继续处理或取消。</div>' : ''}
+            <div class="reservation-listing">
+              <img class="reservation-cover" src="${escapeHtml(cover)}" alt="" />
+              <div class="reservation-listing-main">
+                <div class="reservation-book-title">${escapeHtml(item.listing?.title || '关联书目')}</div>
+                <div class="reservation-book-meta"><span class="reservation-price">${formatPrice(item.listing?.priceCents ?? 0)}</span><span class="reservation-book-status">${escapeHtml(originalStatus(item.listing?.status || ''))}</span></div>
+              </div>
+              <a class="link-button" href="#/detail/${encodeURIComponent(item.listingId || item.listing?.id || '')}">书目</a>
+            </div>
+            <div class="counterpart-row"><img class="counterpart-avatar" src="${escapeHtml(originalAvatarUrl(item.counterpart?.avatarKey))}" alt="" /><span class="counterpart-label">${roleLabel}</span><span class="counterpart-name">${escapeHtml(item.counterpart?.nickname || '同学')}</span></div>
+            <div class="reservation-info-grid">
+              <div class="info-line"><span class="info-label">预约时段</span><span class="info-value info-strong">${escapeHtml(formatSlotRange(item.slotStart, item.slotEnd))}</span></div>
+              <div class="info-line"><span class="info-label">交易地点</span><span class="info-value">${escapeHtml(item.locationNameSnapshot || '')}</span></div>
+              <div class="info-line"><span class="info-label">备注</span><span class="info-value">${escapeHtml(item.note?.trim() || '未填写')}</span></div>
+              ${isPending ? `<div class="info-line"><span class="info-label">确认截止</span><span class="info-value">${escapeHtml(formatDateTime(item.confirmationDeadline))}</span></div>` : ''}
+              ${reasonText ? `<div class="info-line"><span class="info-label">${reasonLabelText}</span><span class="info-value info-reason">${escapeHtml(reasonText)}</span></div>` : ''}
+              <div class="info-line"><span class="info-label">状态更新</span><span class="info-value">${escapeHtml(formatDateTime(item.updatedAt))}</span></div>
+            </div>
+            <div class="status-hint">${escapeHtml(reservationStatusHint(item, role))}</div>
+            ${reservationActionsHtml(item, role) ? `<div class="reservation-actions">${reservationActionsHtml(item, role)}</div>` : ''}
+          </div>`;
+        })
+        .join('');
       box.innerHTML = `
-        <div class="auth-hero">
-          <h1 class="auth-title">我的预约</h1>
-          <p class="auth-lead">以服务端状态为准 · 线下当面验书交易</p>
-        </div>
+        <div class="reservations-head"><div class="reservations-title">我的预约</div><div class="reservations-subtitle">以服务端状态为准 · 线下当面验书交易</div></div>
         <div class="role-tabs">
-          <a class="role-tab ${role === 'buyer' ? 'is-active' : ''}" href="#/reservations?role=buyer">我发起的</a>
-          <a class="role-tab ${role === 'seller' ? 'is-active' : ''}" href="#/reservations?role=seller">我收到的${pendingCount > 0 ? ` <span class="role-count">${pendingCount}</span>` : ''}</a>
+          <a class="role-tab ${role === 'buyer' ? 'role-tab-active' : ''}" href="#/reservations?role=buyer">我发起的</a>
+          <a class="role-tab ${role === 'seller' ? 'role-tab-active' : ''}" href="#/reservations?role=seller"><span>我收到的</span>${pendingCount > 0 ? `<span class="role-count">${pendingCount}</span>` : ''}</a>
         </div>
-        ${role === 'seller' && items.length ? `<p class="field-hint" style="margin:10px 2px 0">${pendingCount > 0 ? `待处理 ${pendingCount} 条 · 待确认申请已置顶，请及时接受或拒绝。` : '当前没有待处理的预约申请。'}</p>` : ''}
+        ${role === 'seller' ? `<div class="pending-summary">${pendingCount > 0 ? `待处理 ${pendingCount} 条 · 待确认申请已置顶，请及时接受或拒绝。` : '当前没有待处理的预约申请。'}</div>` : ''}
+        ${state.me?.status === 'BANNED' ? '<div class="readonly-banner">账号已被封禁，仅可只读查看预约记录，不能接受、拒绝、取消或完成预约。</div>' : ''}
         ${
           items.length
-            ? `<div class="reservation-list">${items
-                .map((item) => {
-                  const status = item.status || '';
-                  const tone =
-                    status === 'PENDING_CONFIRMATION'
-                      ? 'tag-gold'
-                      : status === 'CONFIRMED'
-                        ? 'tag-green'
-                        : status === 'COMPLETED'
-                          ? 'tag-green'
-                          : 'tag-gray';
-                  return `<a class="res-item ${item.isOverdue ? 'is-overdue' : ''}" href="#/reservation/${encodeURIComponent(item.id)}">
-                    <div class="res-item-head">
-                      <span class="tag ${tone}">${escapeHtml(reservationStatusLabel(status))}</span>
-                      ${status === 'PENDING_CONFIRMATION' && role === 'seller' ? '<span class="tag tag-red">待你处理</span>' : ''}
-                      ${item.isOverdue ? '<span class="tag tag-red">已逾期</span>' : ''}
-                      <span class="res-item-arrow">查看详情 ›</span>
-                    </div>
-                    <div class="booking-book">
-                      ${miniCover(item.listing)}
-                      <div style="min-width:0;flex:1">
-                        <div class="booking-book-title">${escapeHtml(item.listing?.title || '关联书目')}</div>
-                        <div class="booking-book-meta">${formatPrice(item.listing?.priceCents ?? 0)} · ${escapeHtml(statusLabel(item.listing?.status || ''))}</div>
-                        <div class="booking-book-meta" style="margin-top:5px">${role === 'buyer' ? '卖家' : '买家'}：${escapeHtml(item.counterpart?.nickname || '同学')}</div>
-                      </div>
-                    </div>
-                    <div class="res-info-grid">
-                      <span>预约时段</span><strong>${escapeHtml(formatSlotRange(item.slotStart, item.slotEnd))}</strong>
-                      <span>交易地点</span><span>${escapeHtml(item.locationNameSnapshot || '')}</span>
-                      <span>备注</span><span>${escapeHtml(item.note?.trim() || '未填写')}</span>
-                      ${item.status === 'PENDING_CONFIRMATION' ? `<span>确认截止</span><span>${escapeHtml(formatDateTime(item.confirmationDeadline))}</span>` : ''}
-                    </div>
-                  </a>`;
-                })
-                .join('')}</div>`
-            : stateCard(
-                '约',
-                role === 'buyer' ? '还没有发起预约' : '还没有收到预约申请',
-                role === 'buyer' ? '在在售书目详情点击“预约自提”，选择可约时段和校内地点即可发起。' : '当买家预约你的在售书目时，待确认申请会显示在这里。',
-                '去逛逛',
-                'res-go-home',
-              )
+            ? `<div class="reservation-list">${cards}</div><div class="list-footer">已展示全部预约记录</div>`
+            : `<div class="reservations-state"><div class="reservations-state-symbol soft">约</div><div class="reservations-state-title">${role === 'buyer' ? '还没有发起预约' : '还没有收到预约申请'}</div><div class="reservations-state-copy">${role === 'buyer' ? '在在售书目详情点击“预约交易”，选择服务端可约时段和校内地点即可发起。' : '当买家预约你的在售书目时，待确认申请会置顶显示在这里。'}</div></div>`
         }
       `;
-      document.getElementById('res-go-home')?.addEventListener('click', () => navigate('/home'));
+      box.querySelectorAll('[data-res-action]').forEach((node) => {
+        const run = () => {
+          const id = node.dataset.resId;
+          const action = node.dataset.resAction;
+          const card = node.closest('[data-res-card]');
+          const status = card?.querySelector('.reservation-status')?.textContent || '';
+          promptReservationAction(id, action, status === '待确认' ? 'PENDING_CONFIRMATION' : status === '待交易' ? 'CONFIRMED' : status);
+        };
+        node.addEventListener('click', run);
+        node.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            run();
+          }
+        });
+      });
     } catch (error) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('reservations-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px 0">${stateCard('!', '预约记录加载失败', error.message || '请稍后重试', '重新加载', 'res-retry')}</div>`;
-      document.getElementById('res-retry')?.addEventListener('click', () => renderRoute());
+      box.innerHTML = `<div class="reservations-state"><div class="reservations-state-symbol">!</div><div class="reservations-state-title">预约记录没有加载成功</div><div class="reservations-state-copy">${escapeHtml(error.message || '请稍后重试')}</div><button class="primary-button" type="button" id="reservations-retry">重新加载</button></div>`;
+      document.getElementById('reservations-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
 }
@@ -2059,7 +2835,7 @@ function renderReservationDetail(seq, id) {
     navigate('/reservations');
     return;
   }
-  setShell(`${navBar('预约详情', '#/reservations')}<div class="page-body" id="reservation-content"><div class="spinner"></div></div>`);
+  setShell(`<div class="orig-ui">${wxNav('预约详情', { backHref: '#/reservations' })}<div class="page-shell rd-shell" id="reservation-content"><div class="rd-state"><div class="rd-state-title">正在加载预约详情…</div></div></div></div>`);
   (async () => {
     try {
       const item = await api(`/reservations/${encodeURIComponent(id)}`);
@@ -2067,105 +2843,67 @@ function renderReservationDetail(seq, id) {
       const box = document.getElementById('reservation-content');
       if (!box) return;
       const status = item.status || '';
+      const isPending = status === 'PENDING_CONFIRMATION';
       const actions = item.actions || {};
-      const reasonText =
-        item.cancelReason || item.rejectReason || '';
+      const rawCover = item.listing?.coverImageKey;
+      const cover = imageUrlFor(rawCover) || resolveBookCover(item.listing?.title, item.listing?.category);
+      const reasonText = item.cancelReason || item.rejectReason || '';
       const reasonLabelText = item.cancelReason ? '取消原因' : item.rejectReason ? '拒绝原因' : '';
-      const historyRows = [
-        item.respondedAt ? `<span>卖家处理</span><span>${escapeHtml(formatDateTime(item.respondedAt))}</span>` : '',
-        reasonText ? `<span>${reasonLabelText}</span><span>${escapeHtml(reasonText)}</span>` : '',
-        item.completedAt ? `<span>完成时间</span><span>${escapeHtml(formatDateTime(item.completedAt))}</span>` : '',
-        item.cancelledAt ? `<span>取消方 / 时间</span><span>${escapeHtml(CANCELLED_BY_LABELS[item.cancelledBy] || item.cancelledBy || '')} · ${escapeHtml(formatDateTime(item.cancelledAt))}</span>` : '',
-      ].filter(Boolean);
-      const actionHtml = [];
-      if (actions.canAccept) actionHtml.push('<button class="btn btn-primary" type="button" data-res-action="accept">接受预约</button>');
-      if (actions.canReject) actionHtml.push('<button class="btn btn-danger-ghost" type="button" data-res-action="reject">拒绝预约</button>');
-      if (actions.canComplete) actionHtml.push('<button class="btn btn-primary" type="button" data-res-action="complete">确认完成交易</button>');
-      if (actions.canCancel) actionHtml.push(`<button class="btn btn-danger-ghost" type="button" data-res-action="cancel">${status === 'PENDING_CONFIRMATION' ? '取消申请' : '取消预约'}</button>`);
-      if (item.canEnterConversation && item.conversationId) actionHtml.push(`<a class="btn btn-ghost" href="#/chat/${encodeURIComponent(item.conversationId)}">进入会话</a>`);
+      const hasAction = actions.canAccept || actions.canReject || actions.canCancel || actions.canComplete || item.canEnterConversation;
+      const actionButtons = [];
+      if (actions.canAccept && state.me?.status !== 'BANNED') actionButtons.push('<div class="rd-action rd-action-primary" data-rd-action="accept" role="button" tabindex="0">接受预约</div>');
+      if (actions.canReject && state.me?.status !== 'BANNED') actionButtons.push('<div class="rd-action rd-action-danger" data-rd-action="reject" role="button" tabindex="0">拒绝预约</div>');
+      if (actions.canComplete && state.me?.status !== 'BANNED') actionButtons.push('<div class="rd-action rd-action-primary" data-rd-action="complete" role="button" tabindex="0">确认完成交易</div>');
+      if (actions.canCancel && state.me?.status !== 'BANNED') actionButtons.push(`<div class="rd-action rd-action-danger" data-rd-action="cancel" role="button" tabindex="0">${isPending ? '取消申请' : '取消预约'}</div>`);
+      if (item.canEnterConversation && item.conversationId) actionButtons.push(`<a class="rd-action rd-action-plain" href="#/chat/${encodeURIComponent(item.conversationId)}">进入会话</a>`);
       box.innerHTML = `
-        <div class="panel-card">
-          <div class="res-item-head"><span class="tag ${status === 'PENDING_CONFIRMATION' ? 'tag-gold' : status === 'CONFIRMED' || status === 'COMPLETED' ? 'tag-green' : 'tag-gray'}">${escapeHtml(reservationStatusLabel(status))}</span>${status === 'PENDING_CONFIRMATION' ? '<span class="tag tag-red">待卖家处理</span>' : ''}${item.isOverdue ? '<span class="tag tag-red">已逾期</span>' : ''}</div>
-          <p class="auth-lead" style="margin-top:10px">${status === 'PENDING_CONFIRMATION' ? '等待卖家确认，卖家接受后进入待交易。' : status === 'CONFIRMED' ? '已接受预约，请按约定时间地点当面交易。' : status === 'COMPLETED' ? '交易已完成。' : status === 'REJECTED' ? '卖家已拒绝本次预约。' : status === 'CANCELLED' ? '预约已取消。' : '该预约已失效。'}</p>
-          ${item.isOverdue ? '<p class="field-hint" style="margin-top:8px">待交易预约不会自动回售或失效，只有卖家确认完成或买卖任一方取消才改变状态。</p>' : ''}
+        <div class="rd-head"><div class="rd-title">预约详情</div><a class="rd-link" href="#/reservations">全部预约 ›</a></div>
+        ${state.me?.status === 'BANNED' ? '<div class="rd-banner rd-banner-error">账号已被封禁，仅可查看预约记录，不能执行预约操作。</div>' : ''}
+        ${item.isOverdue ? '<div class="rd-banner rd-banner-overdue">该预约已超过卖家确认截止时间，待交易预约不会自动回售或失效。</div>' : ''}
+        <div class="rd-card rd-status-card">
+          <div class="rd-status-row"><span class="rd-status status-${escapeHtml(status)}">${escapeHtml(reservationStatusLabel(status))}</span>${isPending ? '<span class="rd-pending">待卖家处理</span>' : ''}</div>
+          <div class="rd-hint">${escapeHtml(reservationStatusHint(item, ''))}</div>
+          ${item.isOverdue ? '<div class="rd-tip">待交易预约不会自动回售或失效，只有卖家确认完成或买卖任一方取消才改变状态。</div>' : ''}
         </div>
-        <div class="auth-msg" id="res-msg"></div>
-        <div class="panel-card">
-          <a class="booking-book" href="#/detail/${encodeURIComponent(item.listing?.id || '')}">
-            ${miniCover(item.listing)}
-            <div style="min-width:0;flex:1"><div class="booking-book-title">${escapeHtml(item.listing?.title || '关联书目')}</div><div class="booking-book-meta">${formatPrice(item.listing?.priceCents ?? 0)} · ${escapeHtml(statusLabel(item.listing?.status || ''))}</div></div>
-            <span class="field-hint">查看书目 ›</span>
-          </a>
-          <p class="field-hint" style="margin-top:10px">对方：${escapeHtml(item.counterpart?.nickname || '同学')}</p>
+        <div class="rd-card">
+          <div class="rd-listing">
+            <img class="rd-cover" src="${escapeHtml(cover)}" alt="" />
+            <div class="rd-listing-main"><div class="rd-book-title">${escapeHtml(item.listing?.title || '关联书目')}</div><div class="rd-book-meta"><span class="rd-price">${formatPrice(item.listing?.priceCents ?? 0)}</span><span class="rd-book-status">${escapeHtml(originalStatus(item.listing?.status || ''))}</span></div></div>
+            <a class="rd-link" href="#/detail/${encodeURIComponent(item.listing?.id || item.listingId || '')}">查看书目</a>
+          </div>
+          <div class="rd-counterpart"><img class="rd-avatar" src="${escapeHtml(originalAvatarUrl(item.counterpart?.avatarKey))}" alt="" /><span>对方：${escapeHtml(item.counterpart?.nickname || '同学')}</span></div>
         </div>
-        <div class="panel-card res-info-grid">
-          <span>预约时段</span><strong>${escapeHtml(formatSlotRange(item.slotStart, item.slotEnd))}</strong>
-          <span>交易地点</span><span>${escapeHtml(item.locationNameSnapshot || '')}</span>
-          <span>备注</span><span>${escapeHtml(item.note?.trim() || '未填写')}</span>
-          <span>提交时间</span><span>${escapeHtml(formatDateTime(item.createdAt))}</span>
-          ${status === 'PENDING_CONFIRMATION' ? `<span>确认截止</span><span>${escapeHtml(formatDateTime(item.confirmationDeadline))}</span>` : ''}
-          <span>状态更新</span><span>${escapeHtml(formatDateTime(item.updatedAt))}</span>
+        <div class="rd-card">
+          <div class="rd-row"><span class="rd-label">预约时段</span><span class="rd-value rd-strong">${escapeHtml(formatSlotRange(item.slotStart, item.slotEnd))}</span></div>
+          <div class="rd-row"><span class="rd-label">交易地点</span><span class="rd-value">${escapeHtml(item.locationNameSnapshot || '')}</span></div>
+          <div class="rd-row"><span class="rd-label">备注</span><span class="rd-value">${escapeHtml(item.note?.trim() || '未填写')}</span></div>
+          <div class="rd-row"><span class="rd-label">提交时间</span><span class="rd-value">${escapeHtml(formatDateTime(item.createdAt))}</span></div>
+          ${isPending ? `<div class="rd-row"><span class="rd-label">确认截止</span><span class="rd-value">${escapeHtml(formatDateTime(item.confirmationDeadline))}</span></div>` : ''}
+          <div class="rd-row"><span class="rd-label">状态更新</span><span class="rd-value">${escapeHtml(formatDateTime(item.updatedAt))}</span></div>
         </div>
-        ${historyRows.length ? `<div class="panel-card res-info-grid"><h2 class="auth-card-title" style="grid-column:1/-1;margin:0">处理记录</h2>${historyRows.join('')}</div>` : ''}
-        <div class="panel-card">
-          <h2 class="auth-card-title">可执行操作</h2>
-          ${actionHtml.length ? `<div class="detail-actions" style="padding:0;flex-wrap:wrap">${actionHtml.join('')}</div>` : '<p class="field-hint">当前服务端未授予可执行操作，仅可回看记录。</p>'}
+        ${
+          reasonText || status === 'COMPLETED' || status === 'CANCELLED'
+            ? `<div class="rd-card"><div class="rd-section-title">处理记录</div>
+                ${item.respondedAt ? `<div class="rd-row"><span class="rd-label">卖家处理</span><span class="rd-value">${escapeHtml(formatDateTime(item.respondedAt))}</span></div>` : ''}
+                ${reasonText ? `<div class="rd-row"><span class="rd-label">${reasonLabelText}</span><span class="rd-value rd-reason">${escapeHtml(reasonText)}</span></div>` : ''}
+                ${item.completedAt ? `<div class="rd-row"><span class="rd-label">完成时间</span><span class="rd-value">${escapeHtml(formatDateTime(item.completedAt))}</span></div>` : ''}
+                ${item.cancelledAt ? `<div class="rd-row"><span class="rd-label">取消方 / 时间</span><span class="rd-value">${escapeHtml(CANCELLED_BY_LABELS[item.cancelledBy] || item.cancelledBy || '')} · ${escapeHtml(formatDateTime(item.cancelledAt))}</span></div>` : ''}
+              </div>`
+            : ''
+        }
+        <div class="rd-card rd-actions-card">
+          <div class="rd-section-title">可执行操作</div>
+          ${actionButtons.length ? `<div class="rd-actions">${actionButtons.join('')}</div>` : '<div class="rd-no-action">当前服务端未授予可执行操作，仅可回看记录。</div>'}
         </div>
-        <p class="field-hint" style="margin:6px 2px 0">请在校内公共地点当面验书；确认书况无误后再付款。平台不收取任何费用，请勿提前转账或支付定金。</p>
+        <div class="rd-safety">请在校内公共地点当面验书；确认书况无误后再付款。平台不收取任何费用，请勿提前转账或支付定金。</div>
       `;
-      const runAction = async (action, reason = '') => {
-        const pathMap = { accept: 'accept', reject: 'reject', cancel: 'cancel', complete: 'complete' };
-        const bodyMap = { reject: reason ? { reason } : undefined, cancel: reason ? { reason } : undefined };
-        await api(`/reservations/${encodeURIComponent(id)}/${pathMap[action]}`, {
-          method: 'POST',
-          ...(bodyMap[action] ? { body: bodyMap[action] } : {}),
-        });
-        const successMap = {
-          accept: '已接受预约，当前为待交易',
-          reject: '已拒绝预约，书目已恢复在售',
-          cancel: '预约已取消',
-          complete: '已确认完成交易',
-        };
-        toast(successMap[action] || '操作成功');
-        renderRoute();
-      };
-      box.querySelectorAll('[data-res-action]').forEach((button) => {
-        button.addEventListener('click', () => {
-          const action = button.dataset.resAction;
-          if (action === 'accept') {
-            openActionModal({
-              title: '接受预约？',
-              message: '接受后预约进入待交易，书目将标记为已预约。请按约定时间地点当面交易，确认接受吗？',
-              confirmText: '接受',
-              onConfirm: () => runAction('accept'),
-            });
-          } else if (action === 'complete') {
-            openActionModal({
-              title: '确认完成交易？',
-              message: '确认后预约标记为已完成、书目变为已售出，成交数增加且不可再取消或恢复。',
-              confirmText: '确认完成',
-              onConfirm: () => runAction('complete'),
-            });
-          } else if (action === 'reject') {
-            openActionModal({
-              title: '拒绝预约',
-              message: '拒绝后本次申请结束，书目恢复在售。可填写拒绝原因（0–100 字）。',
-              placeholder: '拒绝原因（可选，最多 100 个字符）',
-              showInput: true,
-              inputMax: 100,
-              confirmText: '拒绝',
-              onConfirm: (reason) => runAction('reject', reason),
-            });
-          } else if (action === 'cancel') {
-            openActionModal({
-              title: status === 'PENDING_CONFIRMATION' ? '取消申请' : '取消预约',
-              message: '取消后预约结束，书目按服务端状态恢复在售。可填写取消原因（0–100 字）。',
-              placeholder: '取消原因（可选，最多 100 个字符）',
-              showInput: true,
-              inputMax: 100,
-              confirmText: status === 'PENDING_CONFIRMATION' ? '确认取消' : '确认取消',
-              onConfirm: (reason) => runAction('cancel', reason),
-            });
+      box.querySelectorAll('[data-rd-action]').forEach((node) => {
+        const run = () => promptReservationAction(id, node.dataset.rdAction, status);
+        node.addEventListener('click', run);
+        node.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            run();
           }
         });
       });
@@ -2173,8 +2911,9 @@ function renderReservationDetail(seq, id) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('reservation-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px 0">${stateCard('!', '预约详情加载失败', error.message || '请稍后重试', '返回我的预约', 'resd-back')}</div>`;
-      document.getElementById('resd-back')?.addEventListener('click', () => navigate('/reservations'));
+      box.innerHTML = `<div class="rd-head"><div class="rd-title">预约详情</div><a class="rd-link" href="#/reservations">全部预约 ›</a></div><div class="rd-state"><div class="rd-state-symbol">!</div><div class="rd-state-title">预约详情没有加载成功</div><div class="rd-state-copy">${escapeHtml(error.message || '请稍后重试')}</div><button class="primary-button" type="button" id="rd-retry">重新加载</button><button class="secondary-button" type="button" id="rd-back">返回我的预约</button></div>`;
+      document.getElementById('rd-retry')?.addEventListener('click', () => renderRoute());
+      document.getElementById('rd-back')?.addEventListener('click', () => navigate('/reservations'));
     }
   })();
 }
@@ -2182,24 +2921,42 @@ function renderReservationDetail(seq, id) {
 /* ---------- Enforcement & appeals ---------- */
 
 function appealIsPending(appeal) {
-  return appeal && (appeal.status === 'SUBMITTED' || appeal.status === 'UNDER_REVIEW');
+  return Boolean(appeal && (appeal.status === 'SUBMITTED' || appeal.status === 'UNDER_REVIEW'));
 }
 
 function enforcementCanAppeal(item) {
   return item.status === 'ACTIVE' && !appealIsPending(item.latestAppeal);
 }
 
-function renderAppealCard(appeal) {
-  if (!appeal) return '<p class="field-hint">尚未提交申诉。</p>';
-  return `<div class="appeal-box">
-    <div class="record-head"><span class="tag ${appeal.status === 'ACCEPTED' ? 'tag-green' : appeal.status === 'REJECTED' ? 'tag-red' : 'tag-gold'}">${escapeHtml(APPEAL_STATUS_LABELS[appeal.status] || appeal.status)}</span><span class="muted" style="font-size:11px">${escapeHtml(SCAN_STATUS_LABELS[appeal.scanStatus] || appeal.scanStatus)}</span></div>
-    <p class="record-line">受理编号：${escapeHtml(appeal.id)}</p>
-    <p class="record-line">提交时间：${escapeHtml(formatDateTime(appeal.createdAt))}</p>
-    <p class="record-line">申诉说明：${escapeHtml(appeal.statement)}</p>
-    ${Array.isArray(appeal.evidenceRefs) && appeal.evidenceRefs.length ? `<p class="record-line">文本证据引用：${appeal.evidenceRefs.map((ref) => escapeHtml(ref)).join('；')}</p>` : ''}
-    <p class="record-line">复核状态 / 说明：${escapeHtml(appeal.decidedAt ? formatDateTime(appeal.decidedAt) : '尚未复核')} · ${escapeHtml((appeal.decisionNote || '').trim() || '尚未复核')}</p>
-    ${appeal.resultingStatus ? `<p class="record-line">恢复结果：${escapeHtml(RESTORATION_LABELS[appeal.resultingStatus] || appeal.resultingStatus)}</p>` : ''}
-  </div>`;
+function originalAppealFields(appeal) {
+  const statusLabelText = APPEAL_STATUS_LABELS[appeal.status] || appeal.status;
+  const scanLabel = SCAN_STATUS_LABELS[appeal.scanStatus] || appeal.scanStatus;
+  const scanHintText = scanHint(appeal.scanStatus);
+  return {
+    statusLabel: statusLabelText,
+    scanLabel,
+    scanHint: scanHintText,
+    decisionNote: (appeal.decisionNote || '').trim() || '尚未复核',
+    resultingStatusLabel: appeal.resultingStatus ? RESTORATION_LABELS[appeal.resultingStatus] || appeal.resultingStatus : '—',
+    createdText: formatDateTime(appeal.createdAt),
+    decidedText: appeal.decidedAt ? formatDateTime(appeal.decidedAt) : '尚未复核',
+  };
+}
+
+function originalAppealCardHtml(appeal) {
+  if (!appeal) return '<div class="enforce-empty-soft">尚未提交申诉。</div>';
+  const a = originalAppealFields(appeal);
+  const refs = Array.isArray(appeal.evidenceRefs) ? appeal.evidenceRefs : [];
+  return `
+    <div class="enforce-kv"><span class="enforce-k">申诉状态</span><span class="enforce-appeal-status">${escapeHtml(a.statusLabel)}</span></div>
+    <div class="enforce-kv"><span class="enforce-k">受理编号</span><span class="enforce-break">${escapeHtml(appeal.id)}</span></div>
+    <div class="enforce-kv"><span class="enforce-k">提交时间</span><span>${escapeHtml(a.createdText)}</span></div>
+    <div class="enforce-kv"><span class="enforce-k">内容扫描标记</span><span>${escapeHtml(a.scanLabel)}（${escapeHtml(a.scanHint)}）</span></div>
+    <div class="enforce-kv"><span class="enforce-k">申诉说明</span><span class="enforce-v">${escapeHtml(appeal.statement)}</span></div>
+    ${refs.length ? `<div class="enforce-kv"><span class="enforce-k">申诉文本引用</span><div class="enforce-evidence">${refs.map((ref) => `<div>${escapeHtml(ref)}</div>`).join('')}</div></div>` : ''}
+    <div class="enforce-kv"><span class="enforce-k">复核状态 / 说明</span><span class="enforce-v">${escapeHtml(a.decidedText)} · ${escapeHtml(a.decisionNote)}</span></div>
+    ${appeal.resultingStatus ? `<div class="enforce-kv"><span class="enforce-k">恢复结果</span><span>${escapeHtml(a.resultingStatusLabel)}</span></div>` : ''}
+  `;
 }
 
 function renderEnforcement(seq, route) {
@@ -2208,7 +2965,7 @@ function renderEnforcement(seq, route) {
     renderEnforcementDetail(seq, id);
     return;
   }
-  setShell(`${navBar('处置记录与申诉', '#/profile')}<div class="page-body" id="enforcement-content"><div class="spinner"></div></div>`);
+  setShell(`<div class="orig-ui">${wxNav('处置记录与申诉', { backHref: '#/profile' })}<div class="page-shell enforce-shell" id="enforcement-content"><div class="enforce-state"><div class="enforce-state-title">正在加载处置记录…</div></div></div></div>`);
   (async () => {
     try {
       const data = await api('/me/enforcement-cases?limit=50');
@@ -2216,111 +2973,115 @@ function renderEnforcement(seq, route) {
       const items = Array.isArray(data?.items) ? data.items : [];
       const box = document.getElementById('enforcement-content');
       if (!box) return;
+      const banned = state.me?.status === 'BANNED';
       box.innerHTML = `
-        <div class="auth-hero">
-          <h1 class="auth-title">处置记录与申诉</h1>
-          <p class="auth-lead">处置记录只读展示；申诉期间处置继续生效，不恢复展示，结果只以运营人工复核为准。</p>
+        <div class="enforce-head">
+          <div><div class="enforce-title">处置记录与申诉</div><div class="enforce-subtitle">处置记录只读展示；申诉期间处置继续生效，不恢复展示，结果只以运营人工复核为准。</div></div>
         </div>
+        ${banned ? '<div class="enforce-banner enforce-banner-warn">账号已被封禁：仍可只读查看本人处置记录并提交本人申诉；是否解封由运营人工决定，申诉不自动解封或恢复书目。</div>' : ''}
         ${
           items.length
-            ? `<div class="record-list">${items
+            ? `<div class="enforce-list">${items
                 .map((item) => {
                   const appeal = item.latestAppeal;
-                  return `<a class="record-card fade-in" href="#/enforcement/${encodeURIComponent(item.id)}">
-                    <div class="record-head"><span class="tag ${item.caseType === 'PERMANENT_REMOVE' ? 'tag-red' : 'tag-gold'}">${escapeHtml(CASE_TYPE_LABELS[item.caseType] || item.caseType)}</span><span class="tag ${item.status === 'ACTIVE' ? 'tag-gray' : 'tag-green'}">${escapeHtml(CASE_STATUS_LABELS[item.status] || item.status)}</span></div>
-                    <p class="record-title">${escapeHtml(item.listing?.title || '关联书目')}</p>
-                    <p class="record-meta">${escapeHtml(formatDateTime(item.createdAt))} · 处置原因：${escapeHtml(reasonLabel(item.reasonCode))}</p>
-                    <p class="record-line">${escapeHtml(item.reasonDetail || '')}</p>
-                    <p class="record-meta">${appeal ? `最新申诉：${escapeHtml(APPEAL_STATUS_LABELS[appeal.status] || appeal.status)}` : '尚未申诉'} <span style="float:right;color:var(--ink);font-weight:600">查看记录与申诉 ›</span></p>
+                  return `<a class="enforce-list-item" href="#/enforcement/${encodeURIComponent(item.id)}">
+                    <div class="enforce-card-top"><span class="enforce-case-type">${escapeHtml(CASE_TYPE_LABELS[item.caseType] || item.caseType)}</span><span class="enforce-case-status">${escapeHtml(CASE_STATUS_LABELS[item.status] || item.status)}</span></div>
+                    <div class="enforce-book-title">${escapeHtml(item.listing?.title || '关联书目')}</div>
+                    <div class="enforce-book-meta">${escapeHtml(formatDateTime(item.createdAt))} · 处置原因：${escapeHtml(reasonLabel(item.reasonCode))}</div>
+                    <div class="enforce-reason-preview">${escapeHtml(item.reasonDetail || '')}</div>
+                    <div class="enforce-list-foot"><span>${appeal ? `最新申诉：${escapeHtml(APPEAL_STATUS_LABELS[appeal.status] || appeal.status)}` : '尚未申诉'}</span><span class="enforce-more">查看记录与申诉 ›</span></div>
                   </a>`;
                 })
-                .join('')}</div>`
-            : stateCard('处', '暂无处置记录', '若书目被强制下架或永久移除，记录会长期保留在此并可提交申诉。', '返回我的', 'enf-back')
+                .join('')}</div><div class="list-footer">已展示全部处置记录</div>`
+            : `<div class="enforce-state"><div class="enforce-state-title">暂无处置记录</div><div class="enforce-state-copy">若书目被强制下架或永久移除，记录会长期保留在此并可提交申诉。</div></div>`
         }
       `;
-      document.getElementById('enf-back')?.addEventListener('click', () => navigate('/profile'));
     } catch (error) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('enforcement-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px 0">${stateCard('!', '处置记录加载失败', error.message || '请稍后重试', '重新加载', 'enf-retry')}</div>`;
-      document.getElementById('enf-retry')?.addEventListener('click', () => renderRoute());
+      box.innerHTML = `<div class="enforce-state"><div class="enforce-state-title">处置记录没有加载成功</div><div class="enforce-state-copy">${escapeHtml(error.message || '请稍后重试')}</div><button class="primary-button" type="button" id="enforce-retry">重新加载</button></div>`;
+      document.getElementById('enforce-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
 }
 
 function renderEnforcementDetail(seq, id) {
-  setShell(`${navBar('处置与申诉详情', '#/enforcement')}<div class="page-body" id="enforcement-detail-content"><div class="spinner"></div></div>`);
+  setShell(`<div class="orig-ui">${wxNav('处置记录与申诉', { backHref: '#/enforcement' })}<div class="page-shell enforce-shell" id="enforcement-detail-content"><div class="enforce-state"><div class="enforce-state-title">正在加载处置记录…</div></div></div></div>`);
   (async () => {
     try {
       const item = await api(`/me/enforcement-cases/${encodeURIComponent(id)}`);
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('enforcement-detail-content');
       if (!box) return;
+      const banned = state.me?.status === 'BANNED';
       const canAppeal = enforcementCanAppeal(item);
       const blocked = !canAppeal
         ? item.status !== 'ACTIVE'
           ? '处置已撤销，无需再次申诉'
           : '已有未决申诉，请等待运营人工复核，不会重复创建'
         : '';
+      const refs = Array.isArray(item.evidenceRefs) ? item.evidenceRefs : [];
       box.innerHTML = `
-        <div class="auth-hero">
-          <h1 class="auth-title">处置与申诉详情</h1>
-          <p class="auth-lead">处置记录只读展示；申诉期间处置继续生效，不恢复展示。</p>
+        <div class="enforce-head"><div><div class="enforce-title">处置与申诉详情</div><div class="enforce-subtitle">处置记录只读展示；申诉期间处置继续生效，不恢复展示，结果只以运营人工复核为准。</div></div></div>
+        ${banned ? '<div class="enforce-banner enforce-banner-warn">账号已被封禁：仍可只读查看本人处置记录并提交本人申诉；是否解封由运营人工决定，申诉不自动解封或恢复书目。</div>' : ''}
+        <div class="enforce-banner enforce-banner-error" id="enforce-feedback" style="display:none"></div>
+        <div class="enforce-card">
+          <div class="enforce-card-top"><span class="enforce-case-type">${escapeHtml(CASE_TYPE_LABELS[item.caseType] || item.caseType)}</span><span class="enforce-case-status">${escapeHtml(CASE_STATUS_LABELS[item.status] || item.status)}</span></div>
+          <div class="enforce-book-title">${escapeHtml(item.listing?.title || '关联书目')}</div>
+          <div class="enforce-book-meta">${formatPrice(item.listing?.priceCents ?? 0)} · 书目当前状态：${escapeHtml(originalStatus(item.listing?.status || 'REMOVED'))}</div>
+          <div class="enforce-kv"><span class="enforce-k">处置原因类别</span><span>${escapeHtml(reasonLabel(item.reasonCode))}</span></div>
+          <div class="enforce-kv"><span class="enforce-k">具体原因</span><span class="enforce-v">${escapeHtml(item.reasonDetail || '')}</span></div>
+          <div class="enforce-kv"><span class="enforce-k">规则依据</span><span class="enforce-v">${escapeHtml(item.ruleBasis || '')}</span></div>
+          <div class="enforce-kv"><span class="enforce-k">处置时间</span><span>${escapeHtml(formatDateTime(item.createdAt))}</span></div>
+          ${refs.length ? `<div class="enforce-kv"><span class="enforce-k">证据文本引用</span><div class="enforce-evidence">${refs.map((ref) => `<div>${escapeHtml(ref)}</div>`).join('')}</div></div>` : ''}
+          ${item.status === 'REVOKED' ? `<div class="enforce-kv"><span class="enforce-k">撤销时间 / 恢复结果</span><span>${escapeHtml(formatDateTime(item.revokedAt))} · ${escapeHtml(RESTORATION_LABELS[item.restorationStatus] || '—')}</span></div>` : ''}
+          <div class="enforce-note">证据仅支持只读文本引用，不上传附件；链接与标记按纯文本显示，不自动打开。卖家不能自行编辑、重新上架或删除被处置书目。</div>
         </div>
-        <div class="auth-msg" id="enf-msg"></div>
-        <div class="panel-card">
-          <div class="record-head"><span class="tag ${item.caseType === 'PERMANENT_REMOVE' ? 'tag-red' : 'tag-gold'}">${escapeHtml(CASE_TYPE_LABELS[item.caseType] || item.caseType)}</span><span class="tag ${item.status === 'ACTIVE' ? 'tag-gray' : 'tag-green'}">${escapeHtml(CASE_STATUS_LABELS[item.status] || item.status)}</span></div>
-          <p class="record-title">${escapeHtml(item.listing?.title || '关联书目')}</p>
-          <p class="record-meta">${formatPrice(item.listing?.priceCents ?? 0)} · 书目当前状态：${escapeHtml(statusLabel(item.listing?.status || 'REMOVED'))}</p>
-          <div class="res-info-grid" style="margin-top:12px">
-            <span>处置原因类别</span><span>${escapeHtml(reasonLabel(item.reasonCode))}</span>
-            <span>具体原因</span><span>${escapeHtml(item.reasonDetail || '')}</span>
-            <span>规则依据</span><span>${escapeHtml(item.ruleBasis || '')}</span>
-            <span>处置时间</span><span>${escapeHtml(formatDateTime(item.createdAt))}</span>
-            ${Array.isArray(item.evidenceRefs) && item.evidenceRefs.length ? `<span>证据文本引用</span><span>${item.evidenceRefs.map((ref) => escapeHtml(ref)).join('；')}</span>` : ''}
-            ${item.revokedAt ? `<span>撤销时间 / 恢复结果</span><span>${escapeHtml(formatDateTime(item.revokedAt))} · ${escapeHtml(RESTORATION_LABELS[item.restorationStatus] || '—')}</span>` : ''}
-          </div>
-          <p class="field-hint" style="margin-top:10px">证据仅支持只读文本引用，不上传附件；卖家不能自行编辑、重新上架或删除被处置书目。</p>
-        </div>
-        <div class="panel-card">
-          <h2 class="auth-card-title">最新申诉</h2>
-          ${renderAppealCard(item.latestAppeal)}
-        </div>
-        <div class="panel-card">
-          <h2 class="auth-card-title">提交申诉</h2>
+        <div class="enforce-card"><div class="enforce-section">最新申诉</div>${originalAppealCardHtml(item.latestAppeal)}</div>
+        <div class="enforce-card">
+          <div class="enforce-section">提交申诉</div>
           ${
             canAppeal
-              ? `<p class="field-hint" style="margin:0 0 10px">说明需为 1–2000 字；证据为可选文本引用，每行一条、最多 10 条、每条最多 500 字。同一处置单存在未决申诉时不能重复提交。</p>
-                 <label class="field"><span class="field-label">申诉说明 <small id="appeal-count">0/2000</small></span><textarea class="textarea" id="appeal-statement" maxlength="2000" placeholder="请具体说明申诉理由与事实（纯文本）"></textarea></label>
-                 <label class="field"><span class="field-label">文本证据引用（可选）</span><textarea class="textarea" id="appeal-evidence" maxlength="5000" placeholder="例如：聊天记录截图编号或书目版本信息；每行一条，不上传附件"></textarea></label>
-                 <button class="btn btn-primary" id="appeal-submit" type="button">提交申诉（处置继续生效）</button>`
-              : `<p class="field-hint" style="margin:0">${escapeHtml(blocked || '当前不可提交申诉')}</p>`
+              ? `<div class="enforce-note">说明需为 1–2000 字，提交即先受理；内容安全异步扫描不阻塞受理，FLAGGED 只提示运营优先复核、不自动处罚或恢复。同一处置单存在未决申诉时不能重复提交。</div>
+                 <div class="enforce-label">申诉说明 <span class="enforce-count" id="appeal-count">0/2000</span></div>
+                 <textarea class="enforce-textarea" id="appeal-statement" maxlength="2000" placeholder="请具体说明申诉理由与事实（纯文本）"></textarea>
+                 <div class="enforce-field-error" id="appeal-statement-error" style="display:none"></div>
+                 <div class="enforce-label">文本证据引用（可选，每行一条，最多 10 条，每条最多 500 字）</div>
+                 <textarea class="enforce-textarea enforce-textarea-small" id="appeal-evidence" maxlength="5000" placeholder="例如：聊天记录截图编号或书目版本信息；不上传附件"></textarea>
+                 <div class="enforce-field-error" id="appeal-evidence-error" style="display:none"></div>
+                 <div class="enforce-note">仅支持文本引用，不上传附件，不自动打开链接。</div>
+                 <button class="primary-button enforce-submit" id="appeal-submit" type="button">提交申诉（处置继续生效）</button>`
+              : `<div class="enforce-empty-soft">${escapeHtml(blocked || '当前不可提交申诉')}</div>`
           }
         </div>
       `;
       if (!canAppeal) return;
-      const msg = document.getElementById('enf-msg');
       const statementInput = document.getElementById('appeal-statement');
       const evidenceInput = document.getElementById('appeal-evidence');
       const countEl = document.getElementById('appeal-count');
+      const feedbackEl = document.getElementById('enforce-feedback');
+      const statementError = document.getElementById('appeal-statement-error');
+      const evidenceError = document.getElementById('appeal-evidence-error');
       const submitButton = document.getElementById('appeal-submit');
       statementInput.addEventListener('input', () => {
         countEl.textContent = `${safeLength(statementInput.value)}/2000`;
       });
       submitButton.addEventListener('click', async () => {
-        msg.classList.remove('show', 'is-success');
+        feedbackEl.style.display = 'none';
+        statementError.style.display = 'none';
+        evidenceError.style.display = 'none';
         const statement = statementInput.value.trim();
         const len = safeLength(statement);
         if (len < 1 || len > 2000) {
-          msg.textContent = '申诉说明需为 1–2000 个字符';
-          msg.classList.add('show');
+          statementError.textContent = '申诉说明需为 1–2000 个字符';
+          statementError.style.display = 'block';
           return;
         }
-        const refs = evidenceInput.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-        if (refs.length > 10 || refs.some((item) => safeLength(item) > 500)) {
-          msg.textContent = '文本证据引用最多 10 条，每条最多 500 字';
-          msg.classList.add('show');
+        const refsInput = evidenceInput.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+        if (refsInput.length > 10 || refsInput.some((item) => safeLength(item) > 500)) {
+          evidenceError.textContent = '文本引用最多 10 条，每条最多 500 字';
+          evidenceError.style.display = 'block';
           return;
         }
         submitButton.disabled = true;
@@ -2328,13 +3089,14 @@ function renderEnforcementDetail(seq, id) {
         try {
           await api(`/enforcement-cases/${encodeURIComponent(id)}/appeals`, {
             method: 'POST',
-            body: { statement, ...(refs.length ? { evidenceRefs: refs } : {}) },
+            body: { statement, ...(refsInput.length ? { evidenceRefs: refsInput } : {}) },
           });
           toast('申诉已提交，等待运营人工复核');
           if (seq === state.renderSeq) renderRoute();
         } catch (error) {
-          msg.textContent = error.message || '申诉提交失败，请稍后重试';
-          msg.classList.add('show');
+          feedbackEl.textContent = error.message || '申诉提交失败，请稍后重试';
+          feedbackEl.className = 'enforce-banner enforce-banner-error';
+          feedbackEl.style.display = 'block';
           submitButton.disabled = false;
           submitButton.textContent = '提交申诉（处置继续生效）';
         }
@@ -2343,14 +3105,14 @@ function renderEnforcementDetail(seq, id) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('enforcement-detail-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px 0">${stateCard('!', '处置记录加载失败', error.message || '请稍后重试', '返回列表', 'enf-detail-back')}</div>`;
-      document.getElementById('enf-detail-back')?.addEventListener('click', () => navigate('/enforcement'));
+      box.innerHTML = `<div class="enforce-state"><div class="enforce-state-title">处置记录没有加载成功</div><div class="enforce-state-copy">${escapeHtml(error.message || '请稍后重试')}</div><button class="primary-button" type="button" id="enforce-back">返回列表</button></div>`;
+      document.getElementById('enforce-back')?.addEventListener('click', () => navigate('/enforcement'));
     }
   })();
 }
 
 function renderMyAppeals(seq) {
-  setShell(`${navBar('我的申诉', '#/profile')}<div class="page-body" id="my-appeals-content"><div class="spinner"></div></div>`);
+  setShell(`<div class="orig-ui">${wxNav('我的申诉', { backHref: '#/enforcement' })}<div class="page-shell enforce-shell" id="my-appeals-content"><div class="enforce-state"><div class="enforce-state-title">正在加载申诉记录…</div></div></div></div>`);
   (async () => {
     try {
       const data = await api('/me/appeals?limit=50');
@@ -2359,158 +3121,112 @@ function renderMyAppeals(seq) {
       const box = document.getElementById('my-appeals-content');
       if (!box) return;
       box.innerHTML = `
-        <div class="auth-hero"><h1 class="auth-title">我的申诉</h1><p class="auth-lead">只展示你本人对处置记录提交的申诉及复核结果。</p></div>
+        <div class="enforce-head"><div><div class="enforce-title">我的申诉</div><div class="enforce-subtitle">只展示你本人对处置记录提交的申诉及复核结果。</div></div></div>
         ${
           items.length
-            ? `<div class="record-list">${items
-                .map(
-                  (appeal) => `<div class="record-card fade-in">
-                    <div class="record-head"><span class="tag ${appeal.status === 'ACCEPTED' ? 'tag-green' : appeal.status === 'REJECTED' ? 'tag-red' : 'tag-gold'}">${escapeHtml(APPEAL_STATUS_LABELS[appeal.status] || appeal.status)}</span><span class="muted" style="font-size:11px">${escapeHtml(formatDateTime(appeal.createdAt))}</span></div>
-                    <p class="record-title">${escapeHtml(appeal.listing?.title || appeal.case?.listingId || '关联书目')}</p>
-                    <p class="record-line">处置类型：${escapeHtml(CASE_TYPE_LABELS[appeal.case?.caseType] || appeal.case?.caseType || '—')} · 原因：${escapeHtml(reasonLabel(appeal.case?.reasonCode))}</p>
-                    <p class="record-line">申诉说明：${escapeHtml(appeal.statement)}</p>
-                    ${Array.isArray(appeal.evidenceRefs) && appeal.evidenceRefs.length ? `<p class="record-line">文本证据引用：${appeal.evidenceRefs.map((ref) => escapeHtml(ref)).join('；')}</p>` : ''}
-                    <p class="record-line">复核状态 / 说明：${escapeHtml(appeal.decidedAt ? formatDateTime(appeal.decidedAt) : '尚未复核')} · ${escapeHtml((appeal.decisionNote || '').trim() || '尚未复核')}</p>
-                    ${appeal.resultingStatus ? `<p class="record-line">恢复结果：${escapeHtml(RESTORATION_LABELS[appeal.resultingStatus] || appeal.resultingStatus)}</p>` : ''}
-                    <p class="record-meta">受理编号：${escapeHtml(appeal.id)}</p>
-                  </div>`,
-                )
+            ? `<div class="enforce-list">${items
+                .map((appeal) => {
+                  const a = originalAppealFields(appeal);
+                  return `<div class="enforce-card">
+                    <div class="enforce-card-top"><span class="enforce-case-type">${escapeHtml(a.statusLabel)}</span><span class="enforce-case-status">${escapeHtml(a.createdText)}</span></div>
+                    <div class="enforce-book-title">${escapeHtml(appeal.listing?.title || appeal.case?.listingId || '关联书目')}</div>
+                    <div class="enforce-kv"><span class="enforce-k">处置类型</span><span>${escapeHtml(CASE_TYPE_LABELS[appeal.case?.caseType] || appeal.case?.caseType || '—')} · ${escapeHtml(reasonLabel(appeal.case?.reasonCode))}</span></div>
+                    <div class="enforce-kv"><span class="enforce-k">申诉说明</span><span class="enforce-v">${escapeHtml(appeal.statement)}</span></div>
+                    ${Array.isArray(appeal.evidenceRefs) && appeal.evidenceRefs.length ? `<div class="enforce-kv"><span class="enforce-k">文本证据引用</span><div class="enforce-evidence">${appeal.evidenceRefs.map((ref) => `<div>${escapeHtml(ref)}</div>`).join('')}</div></div>` : ''}
+                    <div class="enforce-kv"><span class="enforce-k">复核状态 / 说明</span><span class="enforce-v">${escapeHtml(a.decidedText)} · ${escapeHtml(a.decisionNote)}</span></div>
+                    ${appeal.resultingStatus ? `<div class="enforce-kv"><span class="enforce-k">恢复结果</span><span>${escapeHtml(a.resultingStatusLabel)}</span></div>` : ''}
+                    <div class="enforce-kv"><span class="enforce-k">受理编号</span><span class="enforce-break">${escapeHtml(appeal.id)}</span></div>
+                  </div>`;
+                })
                 .join('')}</div>`
-            : stateCard('诉', '还没有提交过申诉', '若书目被处置，可在“处置记录与申诉”中查看详情并提交申诉。', '查看处置记录', 'ma-go-enf')
+            : `<div class="enforce-state"><div class="enforce-state-title">还没有提交过申诉</div><div class="enforce-state-copy">若书目被处置，可在“处置记录与申诉”中查看详情并提交申诉。</div><button class="primary-button" type="button" id="appeals-go-enf">查看处置记录</button></div>`
         }
       `;
-      document.getElementById('ma-go-enf')?.addEventListener('click', () => navigate('/enforcement'));
+      document.getElementById('appeals-go-enf')?.addEventListener('click', () => navigate('/enforcement'));
     } catch (error) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('my-appeals-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px 0">${stateCard('!', '申诉记录加载失败', error.message || '请稍后重试', '重新加载', 'ma-retry')}</div>`;
-      document.getElementById('ma-retry')?.addEventListener('click', () => renderRoute());
+      box.innerHTML = `<div class="enforce-state"><div class="enforce-state-title">申诉记录没有加载成功</div><div class="enforce-state-copy">${escapeHtml(error.message || '请稍后重试')}</div><button class="primary-button" type="button" id="appeals-retry">重新加载</button></div>`;
+      document.getElementById('appeals-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
 }
 
 /* ---------- Profile ---------- */
 
-function myListingRow(item) {
-  const below = item.priceCents < item.originalPriceCents;
-  const status = item.status || '';
-  return `<a class="my-listing" href="#/detail/${encodeURIComponent(item.id)}">
-    ${miniCover(item)}
-    <div class="my-listing-main">
-      <p class="my-listing-title">${escapeHtml(item.title)}</p>
-      <div class="my-listing-meta">
-        <span class="my-listing-price">${formatPrice(item.priceCents)}</span>
-        ${below ? `<span style="color: var(--muted); text-decoration: line-through">${formatPrice(item.originalPriceCents)}</span>` : ''}
-        <span class="status-chip ${status !== 'ON_SALE' ? 'off' : ''}">${escapeHtml(statusLabel(status))}</span>
-      </div>
-    </div>
-  </a>`;
-}
-
 function renderProfile(seq) {
   setShell(
-    `${navBar('我的')}<div id="profile-content"><div class="spinner"></div></div>`,
+    `<div class="orig-ui">${wxNav('我的')}<div class="profile-page" id="profile-content"><div class="state-card profile-state"><div class="state-title">正在核对登录信息…</div></div></div></div>`,
     'profile',
   );
   (async () => {
     try {
-      const [me, mine, sellerReservations] = await Promise.all([
+      const [me, sellerReservations] = await Promise.all([
         api('/me'),
-        api('/me/listings?limit=20'),
         apiEnvelope('/me/reservations?role=seller&limit=1').catch(() => null),
       ]);
       if (seq !== state.renderSeq) return;
       state.me = me;
-      const listings = Array.isArray(mine?.items) ? mine.items : [];
-      const pendingCount = Number(sellerReservations?.meta?.pendingCount) || 0;
+      const pendingReservationCount = Number(sellerReservations?.meta?.pendingCount) || 0;
       const box = document.getElementById('profile-content');
       if (!box) return;
-      const verifiedLabel =
-        me.campusVerificationStatus === 'VERIFIED' ? '本校已认证' : '待认证';
+      const onSaleCount = Number(me.onSaleCount) || 0;
+      const completedDeals = Number(me.completedDeals) || 0;
+      const verificationLabel = ORIGINAL_VERIFY_LABELS[me.campusVerificationStatus] || '未认证';
+      const banned = me.status === 'BANNED';
       box.innerHTML = `
-        <section class="profile-hero fade-in">
-          <div class="profile-main">
-            <div class="profile-avatar">${avatarInner(me.avatarKey, me.nickname)}</div>
-            <div>
-              <h1 class="profile-name">${escapeHtml(me.nickname || '同学')}</h1>
-              <div class="profile-sub"><a href="#/verification" style="color:inherit;text-decoration:underline">${escapeHtml(me.studentIdMasked || '演示账号')} · ${escapeHtml(verifiedLabel)}</a></div>
+        <div class="reader-card">
+          <div class="reader-card-top"><span class="reader-card-label">书巷 · 读者证</span><span class="reader-card-status">本校在册</span></div>
+          <div class="reader-main">
+            <img class="reader-avatar" src="${escapeHtml(originalAvatarUrl(me.avatarKey))}" alt="" />
+            <div class="reader-info">
+              <div class="reader-name serif">${escapeHtml(me.nickname || '同学')}</div>
+              <div class="reader-badges">
+                ${verificationLabel === '已认证' ? '<span class="reader-verified">本校已认证</span>' : ''}
+                ${completedDeals > 0 ? `<span class="reader-deals">已成交 ${completedDeals} 本</span>` : ''}
+              </div>
+              ${me.studentIdMasked ? `<div class="reader-id">学号 ${escapeHtml(me.studentIdMasked)}</div>` : ''}
             </div>
           </div>
-          <div class="profile-stats">
-            <div class="stat-box"><strong>${Number(me.onSaleCount) || 0}</strong><span>在售旧书</span></div>
-            <div class="stat-box"><strong>${Number(me.completedDeals) || 0}</strong><span>累计成交</span></div>
-            <div class="stat-box"><strong>${pendingCount}</strong><span>待处理预约</span></div>
-          </div>
-        </section>
-        <div class="profile-body">
-          ${me.status === 'BANNED' ? '<div class="banned-banner">账号当前为只读状态，可查看本人记录与申诉，暂不能发布、留言或预约。是否解封由运营人工决定，申诉不会自动解封或恢复书目。</div>' : ''}
-          <div class="task-grid">
-            <a class="task-block" href="#/my-listings">
-              <strong>我的发布</strong>
-              <span>${Number(me.onSaleCount) > 0 ? `${Number(me.onSaleCount)} 本在售 · 全部 ${listings.length} 本` : `共 ${listings.length} 本 · 查看全部状态`}</span>
-            </a>
-            <a class="task-block" href="#/reservations?role=buyer">
-              <strong>我的预约</strong>
-              <span>我发起的预约申请</span>
-            </a>
-            <a class="task-block" href="#/reservations?role=seller">
-              <strong>收到的预约</strong>
-              <span>${pendingCount > 0 ? `${pendingCount} 个待确认 · 去处理` : '查看收到的预约申请'}</span>
-            </a>
-            <a class="task-block" href="#/publish">
-              <strong>发布旧书</strong>
-              <span>让闲置旧书遇见下一位同学</span>
-            </a>
-          </div>
-
-          <div class="group-title">记录与帮助</div>
-          <div class="group-list">
-            <a class="group-row" href="#/enforcement">
-              <span class="row-icon">处</span><span class="row-main">处置记录与申诉</span><span class="row-arrow">›</span>
-            </a>
-            <a class="group-row" href="#/my-appeals">
-              <span class="row-icon">诉</span><span class="row-main">我的申诉</span><span class="row-arrow">›</span>
-            </a>
-            <a class="group-row" href="#/my-reports">
-              <span class="row-icon">报</span><span class="row-main">我的举报</span><span class="row-arrow">›</span>
-            </a>
-            <a class="group-row" href="#/info?topic=safety">
-              <span class="row-icon">安</span><span class="row-main">交易安全须知<span class="row-sub">当面验书再付款，平台不代收货款或定金</span></span><span class="row-arrow">›</span>
-            </a>
-            <a class="group-row" href="#/info?topic=privacy">
-              <span class="row-icon">隐</span><span class="row-main">隐私政策</span><span class="row-arrow">›</span>
-            </a>
-          </div>
-
-          <div class="group-title">账号</div>
-          <div class="group-list">
-            <a class="group-row" href="#/profile-edit">
-              <span class="row-icon">人</span><span class="row-main">个人资料</span><span class="row-arrow">›</span>
-            </a>
-            <a class="group-row" href="#/change-password">
-              <span class="row-icon">密</span><span class="row-main">修改密码</span><span class="row-arrow">›</span>
-            </a>
-            <a class="group-row" href="#/verification">
-              <span class="row-icon">认</span><span class="row-main">校内认证<span class="row-sub">${escapeHtml(verifiedLabel)}</span></span><span class="row-arrow">›</span>
-            </a>
-            <a class="group-row" href="#/info?topic=about">
-              <span class="row-icon">书</span><span class="row-main">关于书巷</span><span class="row-arrow">›</span>
-            </a>
-          </div>
-
-          <div class="profile-actions">
-            <a class="btn btn-primary" href="#/publish">发布旧书</a>
-            <button class="btn btn-danger-ghost" type="button" id="logout-button">退出登录</button>
-          </div>
         </div>
+        ${banned ? '<div class="banned-notice">账号当前为只读状态，可查看本人记录与申诉，暂不能发布、留言或预约。是否解封由运营人工决定，申诉不会自动解封或恢复书目。</div>' : ''}
+        <div class="task-grid">
+          <a class="task-block" href="#/my-listings">
+            <div class="task-head"><span class="task-title">我的发布</span><span class="icon-arrow"></span></div>
+            <div class="task-summary">${onSaleCount > 0 ? `<span class="task-count">${onSaleCount}</span><span class="task-unit"> 本在售</span>` : '<span>查看全部状态</span>'}</div>
+          </a>
+          <a class="task-block" href="#/reservations?role=buyer">
+            <div class="task-head"><span class="task-title">我的预约</span><span class="icon-arrow"></span></div>
+            <div class="task-summary">${pendingReservationCount > 0 ? `<span class="task-dot"></span><span class="task-count">${pendingReservationCount}</span><span class="task-unit"> 个待确认</span>` : '<span>我发起的 / 收到的</span>'}</div>
+          </a>
+        </div>
+        <div class="group-title">记录与帮助</div>
+        <div class="group-list">
+          <a class="group-row" href="#/enforcement"><span class="row-glyph glyph-record"></span><span class="row-title">处置记录与申诉</span><span class="icon-arrow"></span></a>
+          <a class="group-row" href="#/my-reports"><span class="row-glyph glyph-report"></span><span class="row-title">我的举报</span><span class="icon-arrow"></span></a>
+          <a class="group-row" href="#/info?topic=safety"><span class="row-glyph glyph-safety"></span><span class="row-main"><span class="row-title">交易安全须知</span><span class="row-summary">当面验书再付款，平台不代收货款或定金</span></span><span class="icon-arrow"></span></a>
+          <a class="group-row" href="#/info?topic=privacy"><span class="row-glyph glyph-privacy"></span><span class="row-title">隐私政策</span><span class="icon-arrow"></span></a>
+        </div>
+        <div class="group-title">账号</div>
+        <div class="group-list">
+          <a class="group-row" href="#/profile-edit"><span class="row-glyph glyph-user"></span><span class="row-title">个人资料</span><span class="icon-arrow"></span></a>
+          <a class="group-row" href="#/change-password"><span class="row-glyph glyph-lock"></span><span class="row-title">修改密码</span><span class="icon-arrow"></span></a>
+          <a class="group-row" href="#/info?type=delete"><span class="row-glyph glyph-delete"></span><span class="row-title">账号注销与数据删除</span><span class="icon-arrow"></span></a>
+        </div>
+        <button class="logout-button" id="logout-button" type="button">退出登录</button>
       `;
       document.getElementById('logout-button')?.addEventListener('click', logout);
     } catch (error) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('profile-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px">${stateCard('!', '个人信息加载失败', error.message || '请稍后重试', '重新加载', 'profile-retry')}</div>`;
+      box.innerHTML = `<div class="state-card profile-state">
+        <div class="state-symbol">!</div>
+        <div class="state-title">个人信息没有加载成功</div>
+        <div class="state-copy">${escapeHtml(error.message || '请稍后重试')}</div>
+        <button class="primary-button state-button" type="button" id="profile-retry">重新加载</button>
+      </div>`;
       document.getElementById('profile-retry')?.addEventListener('click', () => renderRoute());
     }
   })();
@@ -2639,136 +3355,167 @@ function openActionModal({ title, message = '', placeholder = '', confirmText = 
 /* ---------- Register / forgot password / verification ---------- */
 
 function renderRegister(seq) {
-  setShell(`${navBar('注册账号', '#/login')}<div class="page-body auth-page" id="register-content"></div>`);
-  const content = document.getElementById('register-content');
+  let step = 1;
   let ticket = '';
   let verifiedId = '';
-  let selectedAvatar = 'avatar_default';
+  let agreeTerms = false;
+  setShell(`<div class="orig-ui auth-screen">${wxNav('书巷', { backHref: '#/login' })}<div id="register-root"></div></div>`);
+  const root = document.getElementById('register-root');
 
-  const renderStepOne = () => {
-    content.innerHTML = `
-      <div class="auth-hero">
-        <h1 class="auth-title">创建账号</h1>
-        <p class="auth-lead">仅限本校在册学生 · 学号只用于身份核验，不会公开展示</p>
-      </div>
-      <div class="field-hint" style="margin:0 0 10px">第 1 步 / 共 2 步 · 核验学号</div>
-      <div class="auth-msg" id="reg-msg"></div>
-      <form class="auth-card" id="reg-step1" novalidate>
-        <label class="field">
-          <span class="field-label">学号</span>
-          <input class="input" id="reg-student-id" inputmode="text" autocomplete="username" maxlength="20" placeholder="请输入学号" />
-        </label>
-        <button class="btn btn-primary" id="reg-next" type="submit">下一步</button>
-      </form>
-      <div class="auth-footer-links"><span>已有账号？</span><a class="link" href="#/login">直接登录</a></div>
-      <div class="auth-footer-links" style="justify-content:center"><a class="link" href="#/forgot-password">忘记密码？</a></div>
-    `;
-    const form = document.getElementById('reg-step1');
-    const input = document.getElementById('reg-student-id');
-    const button = document.getElementById('reg-next');
-    const msg = document.getElementById('reg-msg');
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const studentId = input.value.trim();
-      msg.classList.remove('show', 'is-success');
-      if (!/^[A-Za-z0-9]{4,20}$/.test(studentId)) {
-        msg.textContent = '请输入正确的学号';
-        msg.classList.add('show');
-        return;
-      }
-      button.disabled = true;
-      button.textContent = '正在核验…';
-      try {
-        const result = await api('/auth/student-verify', {
-          method: 'POST',
-          auth: false,
-          body: { studentId },
-        });
-        ticket = result.ticket;
-        verifiedId = studentId;
-        renderStepTwo();
-      } catch (error) {
-        msg.textContent = error.message || '核验服务暂时不可用，请稍后再试';
-        msg.classList.add('show');
-        button.disabled = false;
-        button.textContent = '下一步';
-      }
-    });
-  };
-
-  const renderStepTwo = () => {
-    const presetButtons = Object.entries(AVATAR_PRESETS)
-      .map(
-        ([key, meta]) => `<div class="avatar-choice ${key === selectedAvatar ? 'is-active' : ''}" data-preset="${key}" role="button" tabindex="0">
-          <span class="avatar-sm">${escapeHtml(meta.glyph)}</span><span>${escapeHtml(meta.label)}</span>
-        </div>`,
-      )
-      .join('');
-    content.innerHTML = `
-      <div class="auth-hero">
-        <h1 class="auth-title">设置账号</h1>
-        <p class="auth-lead">已通过本校学号核验 · ${escapeHtml(verifiedId)}</p>
-      </div>
-      <div class="field-hint" style="margin:0 0 10px">第 2 步 / 共 2 步 · 设置登录信息</div>
-      <div class="auth-msg" id="reg-msg"></div>
-      <form class="auth-card" id="reg-step2" novalidate>
-        <label class="field">
-          <span class="field-label">密码</span>
-          <input class="input" id="reg-password" type="password" autocomplete="new-password" maxlength="20" placeholder="8–20 位字母与数字组合" />
-          <p class="field-hint">8–20 位，需同时包含字母与数字，不能与学号相同</p>
-        </label>
-        <label class="field">
-          <span class="field-label">确认密码</span>
-          <input class="input" id="reg-confirm" type="password" autocomplete="new-password" maxlength="20" placeholder="再次输入密码" />
-        </label>
-        <label class="field">
-          <span class="field-label">公开昵称（选填）</span>
-          <input class="input" id="reg-nickname" maxlength="12" placeholder="2–12 个字，不填将自动生成" />
-        </label>
-        <div class="field">
-          <span class="field-label">预设头像</span>
-          <div class="avatar-choices" id="reg-avatar-choices">${presetButtons}</div>
+  const paint = () => {
+    if (step === 1) {
+      root.innerHTML = `
+        <div class="register-page">
+          <div class="register-hero">
+            <div class="register-wordmark serif">书巷</div>
+            <div class="register-hero-line">创建账号 · 仅限本校在册学生</div>
+            <div class="register-hero-note">学号仅用于身份核验，不会公开展示</div>
+          </div>
+          <div class="register-body">
+            <div class="steps">
+              <div class="step step-active"><span class="step-no">1</span><span>核验学号</span></div>
+              <div class="step-line"></div>
+              <div class="step"><span class="step-no">2</span><span>设置账号</span></div>
+            </div>
+            <div class="register-title serif">核验学号</div>
+            <div class="register-subtitle">学号仅用于身份核验，不会公开展示</div>
+            <div class="field">
+              <span class="field-label">学号</span>
+              <div class="input-wrap"><input class="input-inner" id="reg-student-id" maxlength="32" placeholder="请输入学号" autocapitalize="characters" autocomplete="username" /></div>
+              <div class="field-error" id="reg-verify-error" style="display:none"></div>
+            </div>
+            <button class="primary-button" id="reg-next" type="button">下一步</button>
+            <div class="verify-extra" id="reg-extra-login" style="display:none"><span class="btn-text" id="reg-go-login">去登录</span></div>
+            <div class="register-foot"><span class="muted">已有账号？</span><span class="register-link" id="reg-foot-login">直接登录</span></div>
+          </div>
         </div>
-        <label class="checkbox-row">
-          <input type="checkbox" id="reg-agree" />
-          <span>我已阅读并同意 <span class="link" id="reg-terms">《用户协议》</span> 与 <span class="link" id="reg-privacy">《隐私政策》</span></span>
-        </label>
-        <button class="btn btn-primary" id="reg-submit" type="submit" style="margin-top:14px">完成注册并进入书巷</button>
-      </form>
-      <button class="btn btn-ghost" type="button" id="reg-reset" style="margin-top:12px;width:100%">重新填写学号</button>
-      <div class="auth-footer-links"><span>已有账号？</span><a class="link" href="#/login">直接登录</a></div>
-    `;
-    const form = document.getElementById('reg-step2');
-    const msg = document.getElementById('reg-msg');
-    const button = document.getElementById('reg-submit');
-    const showMsg = (text) => {
-      msg.textContent = text;
-      msg.classList.add('show');
-      msg.classList.remove('is-success');
-    };
-    content.querySelectorAll('[data-preset]').forEach((el) => {
-      const choose = () => {
-        selectedAvatar = el.dataset.preset;
-        content.querySelectorAll('.avatar-choice').forEach((node) => {
-          node.classList.toggle('is-active', node === el);
-        });
+      `;
+      const input = document.getElementById('reg-student-id');
+      const button = document.getElementById('reg-next');
+      const errorEl = document.getElementById('reg-verify-error');
+      const extra = document.getElementById('reg-extra-login');
+      const verify = async () => {
+        const studentId = input.value.trim();
+        errorEl.style.display = 'none';
+        extra.style.display = 'none';
+        if (!/^[A-Za-z0-9]{4,20}$/.test(studentId)) {
+          errorEl.textContent = '请输入正确的学号';
+          errorEl.style.display = 'block';
+          return;
+        }
+        button.disabled = true;
+        button.textContent = '正在核验…';
+        try {
+          const result = await api('/auth/student-verify', { method: 'POST', auth: false, body: { studentId } });
+          ticket = result.ticket;
+          verifiedId = studentId;
+          step = 2;
+          paint();
+        } catch (error) {
+          const message = error.message || '核验服务暂时不可用，请稍后再试';
+          errorEl.textContent = message;
+          errorEl.style.display = 'block';
+          if (message.includes('已注册')) {
+            extra.style.display = 'block';
+            document.getElementById('reg-go-login')?.addEventListener('click', () => navigate('/login'));
+          }
+          button.disabled = false;
+          button.textContent = '下一步';
+        }
       };
-      el.addEventListener('click', choose);
-      el.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
+      button.addEventListener('click', verify);
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
           event.preventDefault();
-          choose();
+          verify();
         }
       });
+      document.getElementById('reg-foot-login')?.addEventListener('click', () => navigate('/login'));
+      return;
+    }
+
+    root.innerHTML = `
+      <div class="register-page">
+        <div class="register-hero">
+          <div class="register-wordmark serif">书巷</div>
+          <div class="register-hero-line">创建账号 · 仅限本校在册学生</div>
+          <div class="register-hero-note">学号仅用于身份核验，不会公开展示</div>
+        </div>
+        <div class="register-body">
+          <div class="steps">
+            <div class="step step-done"><span class="step-no">1</span><span>核验学号</span></div>
+            <div class="step-line"></div>
+            <div class="step step-active"><span class="step-no">2</span><span>设置账号</span></div>
+          </div>
+          <div class="verified-banner">已通过本校学号核验 · ${escapeHtml(verifiedId)}</div>
+          <div class="register-title serif">设置账号</div>
+          <div class="field">
+            <span class="field-label">密码</span>
+            <div class="input-wrap"><input class="input-inner" id="reg-password" type="password" maxlength="20" placeholder="8–20 位字母与数字组合" autocomplete="new-password" /><span class="input-accessory" id="reg-toggle">显示</span></div>
+            <div class="field-error" id="reg-password-error" style="display:none"></div>
+            <div class="field-hint" id="reg-password-hint">8–20 位，需同时包含字母与数字，不能与学号相同</div>
+          </div>
+          <div class="field">
+            <span class="field-label">确认密码</span>
+            <div class="input-wrap"><input class="input-inner" id="reg-confirm" type="password" maxlength="20" placeholder="再次输入密码" autocomplete="new-password" /></div>
+            <div class="field-error" id="reg-confirm-error" style="display:none"></div>
+          </div>
+          <div class="field">
+            <span class="field-label">公开昵称（选填）</span>
+            <div class="input-wrap"><input class="input-inner" id="reg-nickname" maxlength="12" placeholder="2–12 个字，不填将自动生成" autocomplete="nickname" /></div>
+            <div class="field-error" id="reg-nickname-error" style="display:none"></div>
+          </div>
+          <div class="terms-row" id="reg-terms-row">
+            <div class="checkbox ${agreeTerms ? 'checkbox-checked' : ''}" id="reg-checkbox"><div class="checkbox-tick" id="reg-tick">${agreeTerms ? '✓' : ''}</div></div>
+            <div class="terms-copy">我已阅读并同意 <span class="register-link" id="reg-terms-link">《用户协议》</span> 与 <span class="register-link" id="reg-privacy-link">《隐私政策》</span></div>
+          </div>
+          <div class="feedback feedback-error" id="reg-feedback" style="display:none"></div>
+          <button class="primary-button" id="reg-submit" type="button">完成注册并进入书巷</button>
+          <div class="register-foot"><span class="register-link" id="reg-reset">重新填写学号</span></div>
+        </div>
+      </div>
+    `;
+    const passwordInput = document.getElementById('reg-password');
+    const confirmInput = document.getElementById('reg-confirm');
+    const nicknameInput = document.getElementById('reg-nickname');
+    const errorEls = {
+      password: document.getElementById('reg-password-error'),
+      confirm: document.getElementById('reg-confirm-error'),
+      nickname: document.getElementById('reg-nickname-error'),
+    };
+    const feedbackEl = document.getElementById('reg-feedback');
+    const submitButton = document.getElementById('reg-submit');
+    const showFieldError = (key, message) => {
+      const el = errorEls[key];
+      if (!el) return;
+      el.textContent = message;
+      el.style.display = message ? 'block' : 'none';
+    };
+    const toggle = document.getElementById('reg-toggle');
+    toggle.addEventListener('click', () => {
+      const show = passwordInput.type === 'password';
+      passwordInput.type = confirmInput.type = show ? 'text' : 'password';
+      toggle.textContent = show ? '隐藏' : '显示';
     });
-    document.getElementById('reg-terms')?.addEventListener('click', () => {
+    const termsRow = document.getElementById('reg-terms-row');
+    const checkbox = document.getElementById('reg-checkbox');
+    const tick = document.getElementById('reg-tick');
+    termsRow.addEventListener('click', (event) => {
+      if (event.target.closest('.register-link')) return;
+      agreeTerms = !agreeTerms;
+      checkbox.classList.toggle('checkbox-checked', agreeTerms);
+      tick.textContent = agreeTerms ? '✓' : '';
+    });
+    document.getElementById('reg-terms-link')?.addEventListener('click', (event) => {
+      event.stopPropagation();
       openTextModal('用户协议', [
-        '欢迎使用书巷。书巷是面向本校学生的二手书流转演示平台。',
+        '欢迎使用书巷。书巷是面向本校学生的二手书流转平台。',
         '请使用真实、合法的身份信息发布与交流，不得发布违禁书刊、虚假信息或实施诈骗、骚扰等行为。',
         '平台不代收货款或定金，建议在校内公共场所当面验书后再交易。',
       ]);
     });
-    document.getElementById('reg-privacy')?.addEventListener('click', () => {
+    document.getElementById('reg-privacy-link')?.addEventListener('click', (event) => {
+      event.stopPropagation();
       openTextModal('隐私政策', [
         '学号仅用于校内身份核验，只保存 HMAC 摘要与脱敏展示形式，不会公开完整学号。',
         '昵称、头像、发布的二手书信息与站内消息会在平台内展示或保存，用于提供交易与沟通功能。',
@@ -2776,36 +3523,40 @@ function renderRegister(seq) {
       ]);
     });
     document.getElementById('reg-reset')?.addEventListener('click', () => {
+      step = 1;
       ticket = '';
       verifiedId = '';
-      renderStepOne();
+      agreeTerms = false;
+      paint();
     });
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const password = document.getElementById('reg-password').value;
-      const confirmPassword = document.getElementById('reg-confirm').value;
-      const nickname = document.getElementById('reg-nickname').value.trim();
-      const agreeTerms = document.getElementById('reg-agree').checked;
-      msg.classList.remove('show', 'is-success');
+    submitButton.addEventListener('click', async () => {
+      feedbackEl.style.display = 'none';
+      showFieldError('password', '');
+      showFieldError('confirm', '');
+      showFieldError('nickname', '');
+      const password = passwordInput.value;
+      const confirmPassword = confirmInput.value;
+      const nickname = nicknameInput.value.trim();
       const passwordError = passwordRuleError(password, verifiedId);
       if (passwordError) {
-        showMsg(passwordError);
+        showFieldError('password', passwordError);
         return;
       }
       if (password !== confirmPassword) {
-        showMsg('两次输入的密码不一致');
+        showFieldError('confirm', '两次输入的密码不一致');
         return;
       }
       if (nickname && (safeLength(nickname) < 2 || safeLength(nickname) > 12)) {
-        showMsg('昵称需为 2–12 个字');
+        showFieldError('nickname', '昵称需为 2–12 个字');
         return;
       }
       if (!agreeTerms) {
-        showMsg('请先阅读并同意《用户协议》与《隐私政策》');
+        feedbackEl.textContent = '请先阅读并同意《用户协议》与《隐私政策》';
+        feedbackEl.style.display = 'block';
         return;
       }
-      button.disabled = true;
-      button.textContent = '正在创建账号…';
+      submitButton.disabled = true;
+      submitButton.textContent = '正在创建账号…';
       try {
         const result = await api('/auth/register', {
           method: 'POST',
@@ -2815,7 +3566,7 @@ function renderRegister(seq) {
             password,
             confirmPassword,
             ...(nickname ? { nickname } : {}),
-            avatarKey: selectedAvatar,
+            avatarKey: 'avatar_default',
             agreeTerms: true,
           },
         });
@@ -2826,178 +3577,109 @@ function renderRegister(seq) {
         toast('注册成功，欢迎来到书巷');
         if (seq === state.renderSeq) navigate('/home');
       } catch (error) {
-        showMsg(error.message || '注册失败，请稍后重试');
-        button.disabled = false;
-        button.textContent = '完成注册并进入书巷';
+        const message = error.message || '注册失败，请稍后重试';
+        if (error.code === 'VERIFICATION_TICKET_EXPIRED' || message.includes('核验已失效')) {
+          feedbackEl.textContent = '学号核验已失效，请重新核验';
+        } else {
+          feedbackEl.textContent = message;
+        }
+        feedbackEl.style.display = 'block';
+        submitButton.disabled = false;
+        submitButton.textContent = '完成注册并进入书巷';
       }
     });
   };
-
-  renderStepOne();
+  paint();
 }
 
 function renderForgotPassword() {
   setShell(`
-    ${navBar('找回密码', '#/login')}
-    <div class="page-body">
-      <div class="auth-hero">
-        <h1 class="auth-title">找回密码</h1>
-        <p class="auth-lead">当前版本需要通过校内运营人工核验后重置密码。</p>
+    <div class="orig-ui">
+      ${wxNav('书巷', { backHref: '#/login' })}
+      <div class="page-shell">
+        <div class="page-heading serif">找回密码</div>
+        <div class="page-subheading">当前版本需要通过校内运营人工核验后重置密码。</div>
+        <div class="card">
+          <div class="section-title">需要准备什么</div>
+          <div class="steps-copy">1. 本人学生证或校园卡（仅用于当面核验，不拍照留存）。</div>
+          <div class="steps-copy">2. 注册时使用的学号；如记得昵称可一并告知，便于快速定位账号。</div>
+          <div class="steps-copy">3. 运营不会向你索要原密码、验证码或要求转账；核验项不使用公开可见的生日、姓名拼音。</div>
+        </div>
+        <div class="card">
+          <div class="section-title">后续方式</div>
+          <div class="card-copy">微信绑定或手机号验证找回将作为账号辅助能力在后续版本开放；开放后仍以学号 + 密码为主，不强制绑定手机号。</div>
+        </div>
+        <a class="primary-button" href="#/login" style="display:flex">返回登录</a>
       </div>
-      <div class="info-card">
-        <h3>需要准备什么</h3>
-        <ol class="info-steps">
-          <li>本人学生证或校园卡（仅用于当面核验，不拍照留存）。</li>
-          <li>注册时使用的学号；如记得昵称可一并告知，便于快速定位账号。</li>
-          <li>运营不会向你索要原密码、验证码或要求转账；核验项不使用公开可见的生日、姓名拼音。</li>
-        </ol>
-      </div>
-      <div class="info-card">
-        <h3>后续方式</h3>
-        <p>微信绑定或手机号验证找回将作为账号辅助能力在后续版本开放；开放后仍以学号 + 密码为主，不强制绑定手机号。</p>
-      </div>
-      <a class="btn btn-primary" href="#/login" style="margin-top:18px">返回登录</a>
     </div>
   `);
 }
 
-const VERIFICATION_LABELS = {
-  UNVERIFIED: '未认证',
-  PENDING: '待核验',
-  VERIFIED: '已认证',
-  REJECTED: '未通过',
-};
-
 function renderVerification(seq) {
-  setShell(`${navBar('校内认证', '#/profile')}<div class="page-body" id="verification-content"><div class="spinner"></div></div>`);
-  const load = async () => {
+  setShell(`<div class="orig-ui">${wxNav('待核验', { backHref: '#/profile' })}<div class="page-shell verification-shell" id="verification-content"><div class="state-card"><div class="state-title">正在核对状态…</div></div></div></div>`);
+  (async () => {
     try {
-      const me = await api('/me');
-      state.me = me;
-      if (me.campusVerificationStatus === 'VERIFIED') {
+      const user = await api('/me');
+      if (seq !== state.renderSeq) return;
+      state.me = user;
+      if (user.campusVerificationStatus === 'VERIFIED') {
         toast('已完成校内认证');
-        if (seq === state.renderSeq) navigate('/home');
+        navigate('/home');
         return;
       }
-      let status = null;
+      let latestReason = '';
+      let latestSubmittedAt = '';
       try {
-        status = await api('/verification/status');
+        const status = await api('/verification/status');
+        latestReason = status.latest?.decisionReason || '';
+        latestSubmittedAt = formatDateTime(status.latest?.submittedAt);
       } catch {
-        status = null;
+        /* supplementary */
       }
-      if (seq !== state.renderSeq) return;
       const box = document.getElementById('verification-content');
       if (!box) return;
-      const label = VERIFICATION_LABELS[me.campusVerificationStatus] || '未认证';
-      const latest = status?.latest;
-      const driver = status?.driver || 'manual';
-      const pending = me.campusVerificationStatus === 'PENDING';
-      const statusClass = label === '未通过' ? 'tag-red' : 'tag-gold';
-      let actionHtml = '';
-      if (driver === 'invite' && !pending) {
-        actionHtml = `<form class="auth-card" id="verify-invite-form">
-          <h2 class="auth-card-title">邀请码认证</h2>
-          <label class="field"><span class="field-label">邀请码</span><input class="input" id="verify-invite-code" maxlength="128" placeholder="请输入运营提供的邀请码" /></label>
-          <button class="btn btn-primary" type="submit" id="verify-invite-submit">提交邀请码</button>
-        </form>`;
-      } else if (!pending) {
-        actionHtml = `<form class="auth-card" id="verify-submit-form">
-          <h2 class="auth-card-title">提交人工复核</h2>
-          <label class="field"><span class="field-label">认证说明</span><textarea class="textarea" id="verify-statement" maxlength="500" placeholder="请填写 5–500 字的认证说明（如院系、班级等）"></textarea></label>
-          <button class="btn btn-primary" type="submit" id="verify-submit-button">提交认证申请</button>
-        </form>`;
-      }
+      const label = ORIGINAL_VERIFY_LABELS[user.campusVerificationStatus] || '未认证';
+      const statusLabelText = user.campusVerificationStatus;
       box.innerHTML = `
-        <div class="auth-hero">
-          <h1 class="auth-title">校内认证</h1>
-          <p class="auth-lead">仅在学号无法实时匹配、转入人工复核时需要等待。</p>
-        </div>
-        <div class="auth-msg" id="verify-msg"></div>
-        <div class="auth-card">
-          <div class="seller-card">
-            <div class="seller-avatar">${avatarInner(me.avatarKey, me.nickname)}</div>
-            <div class="seller-meta"><strong>${escapeHtml(me.nickname)}</strong><span>${escapeHtml(me.studentIdMasked || '演示账号')}</span></div>
-            <span class="tag ${statusClass}">${escapeHtml(label)}</span>
+        <div class="page-heading serif">待核验</div>
+        <div class="page-subheading">仅在学号无法实时匹配、转入人工复核时需要等待。</div>
+        <div class="card">
+          <div class="status-row">
+            <div><div class="card-kicker">当前账号</div><div class="card-title">${escapeHtml(user.nickname)}</div></div>
+            <span class="tag tag-brass">${escapeHtml(label)}</span>
           </div>
-          ${latest?.submittedAt ? `<p class="field-hint" style="margin-top:12px">${escapeHtml(formatDateTime(latest.submittedAt))} 提交人工复核</p>` : ''}
-          ${latest?.decisionReason ? `<p class="field-hint" style="margin-top:4px">复核说明：${escapeHtml(latest.decisionReason)}</p>` : ''}
+          ${latestSubmittedAt !== '' ? `<div class="info-line">${escapeHtml(latestSubmittedAt)} 提交人工复核</div>` : ''}
+          ${latestReason ? `<div class="feedback feedback-warn">复核说明：${escapeHtml(latestReason)}</div>` : ''}
         </div>
-        ${pending ? `<div class="panel-card"><p class="auth-lead" style="margin:0">可查看复核进度或退出登录；核验通过前不能浏览书目、发布或预约。</p></div>` : ''}
-        ${actionHtml}
-        <div class="btn-row" style="margin-top:16px;display:flex;gap:10px">
-          <button class="btn btn-ghost" type="button" id="verify-refresh" style="flex:1">刷新状态</button>
-          <button class="btn btn-danger-ghost" type="button" id="verify-logout" style="flex:1">退出登录</button>
+        ${
+          statusLabelText === 'PENDING'
+            ? `<div class="card"><div class="section-title">待核验期间</div><div class="card-copy">可查看复核进度或退出登录；核验通过前不能浏览书目、发布或预约。</div></div>`
+            : `<div class="card"><div class="section-title">当前无法进入书巷</div><div class="card-copy">请退出后重新登录；尚未注册的同学可返回登录页重新核验学号。</div></div>`
+        }
+        <div class="auth-msg" id="verify-msg"></div>
+        <div class="verification-actions">
+          <button class="secondary-button" type="button" id="verify-refresh">刷新状态</button>
+          <button class="logout-button" type="button" id="verify-logout">退出登录</button>
         </div>
       `;
-      const msg = document.getElementById('verify-msg');
-      const showMsg = (text, success = false) => {
-        msg.textContent = text;
-        msg.classList.toggle('is-success', success);
-        msg.classList.add('show');
-      };
       document.getElementById('verify-refresh')?.addEventListener('click', () => renderRoute());
       document.getElementById('verify-logout')?.addEventListener('click', logout);
-      document.getElementById('verify-invite-form')?.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const input = document.getElementById('verify-invite-code');
-        const button = document.getElementById('verify-invite-submit');
-        const code = input.value.trim();
-        if (!code) {
-          showMsg('请输入邀请码');
-          return;
-        }
-        button.disabled = true;
-        button.textContent = '正在提交…';
-        try {
-          await api('/verification/invite-codes/redeem', { method: 'POST', body: { code } });
-          const updated = await api('/me');
-          state.me = updated;
-          state.me.campusVerificationStatus = updated.campusVerificationStatus;
-          toast('认证成功');
-          if (seq === state.renderSeq) navigate('/home');
-        } catch (error) {
-          showMsg(error.message || '邀请码验证失败');
-          button.disabled = false;
-          button.textContent = '提交邀请码';
-        }
-      });
-      document.getElementById('verify-submit-form')?.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const input = document.getElementById('verify-statement');
-        const button = document.getElementById('verify-submit-button');
-        const statement = input.value.trim();
-        const len = safeLength(statement);
-        if (len < 5 || len > 500) {
-          showMsg('认证说明需为 5–500 个字');
-          return;
-        }
-        button.disabled = true;
-        button.textContent = '正在提交…';
-        try {
-          await api('/verification/submissions', { method: 'POST', body: { statement } });
-          showMsg('认证申请已提交，等待人工复核', true);
-          button.textContent = '已提交';
-        } catch (error) {
-          showMsg(error.message || '提交失败，请稍后重试');
-          button.disabled = false;
-          button.textContent = '提交认证申请';
-        }
-      });
     } catch (error) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('verification-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px">${stateCard('!', '认证状态加载失败', error.message || '请稍后重试', '重新加载', 'verify-retry')}</div>`;
+      box.innerHTML = `<div class="feedback feedback-error">${escapeHtml(error.message || '核验状态加载失败，请稍后重试')}</div>
+        <div class="verification-actions"><button class="secondary-button" type="button" id="verify-retry">重新加载</button><button class="logout-button" type="button" id="verify-logout">退出登录</button></div>`;
       document.getElementById('verify-retry')?.addEventListener('click', () => renderRoute());
+      document.getElementById('verify-logout')?.addEventListener('click', logout);
     }
-  };
-  load();
+  })();
 }
 
 /* ---------- Profile edit / change password / info ---------- */
 
 function renderProfileEdit(seq) {
-  setShell(`${navBar('个人资料', '#/profile')}<div class="page-body" id="profile-edit-content"><div class="spinner"></div></div>`);
+  setShell(`<div class="orig-ui">${wxNav('个人资料', { backHref: '#/profile' })}<div class="page-shell" id="profile-edit-content"><div class="state-card profile-state"><div class="state-title">正在核对登录信息…</div></div></div></div>`);
   (async () => {
     try {
       const me = await api('/me');
@@ -3005,65 +3687,62 @@ function renderProfileEdit(seq) {
       state.me = me;
       const box = document.getElementById('profile-edit-content');
       if (!box) return;
-      let currentAvatar = me.avatarKey || 'avatar_default';
-      let selectedPreset = '';
-      const presetButtons = Object.entries(AVATAR_PRESETS)
+      let presetKey = AVATAR_PRESETS[me.avatarKey] ? me.avatarKey : '';
+      let previewAvatar = me.avatarKey || 'avatar_default';
+      const choices = Object.entries(AVATAR_PRESETS)
         .map(
-          ([key, meta]) => `<div class="avatar-choice ${key === currentAvatar ? 'is-active' : ''}" data-edit-preset="${key}" role="button" tabindex="0">
-            <span class="avatar-sm">${escapeHtml(meta.glyph)}</span><span>${escapeHtml(meta.label)}</span>
+          ([key, meta]) => `<div class="avatar-choice ${key === previewAvatar ? 'avatar-choice-active' : ''}" data-preset="${key}" role="button" tabindex="0">
+            <img class="avatar-choice-img" src="/assets/avatars/${key}.png" alt="" />
+            <span class="avatar-choice-label">${escapeHtml(meta.label)}</span>
           </div>`,
         )
         .join('');
       box.innerHTML = `
-        <div class="auth-hero">
-          <h1 class="auth-title">个人资料</h1>
-          <p class="auth-lead">公开页只展示昵称、头像与认证标识。</p>
-        </div>
-        <div class="auth-msg" id="pe-msg"></div>
-        <form class="auth-card" id="profile-edit-form" novalidate>
-          <div class="field">
-            <span class="field-label">头像</span>
-            <div class="profile-edit-head">
-              <div class="avatar-lg" id="pe-avatar">${avatarInner(currentAvatar, me.nickname)}</div>
-              <div style="flex:1">
-                <button class="btn btn-ghost" type="button" id="pe-upload-btn" style="padding:9px 12px;font-size:12px">上传自定义头像</button>
-                <input id="pe-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden />
-                <p class="field-hint">支持 JPG、PNG、WebP，单张不超过 5MB；也可在下方选择预设头像。</p>
-              </div>
+        <div class="page-heading serif">个人资料</div>
+        <div class="page-subheading">公开页只展示昵称、头像与认证标识。</div>
+        <div class="field">
+          <span class="field-label">头像</span>
+          <div class="avatar-preview-row">
+            <img class="avatar-preview" id="pe-avatar-preview" src="${escapeHtml(originalAvatarUrl(previewAvatar))}" alt="" />
+            <div class="avatar-preview-side">
+              <button class="avatar-upload-button" id="pe-upload-btn" type="button">上传自定义头像</button>
+              <input id="pe-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+              <div class="field-hint">支持 JPG、PNG、WebP，单张不超过 5MB；也可在下方选择预设头像。</div>
             </div>
           </div>
-          <label class="field">
-            <span class="field-label">公开昵称</span>
-            <input class="input" id="pe-nickname" maxlength="12" value="${escapeHtml(me.nickname || '')}" placeholder="2–12 个字" />
-            <p class="field-hint">2–12 个字，请勿使用学号或联系方式</p>
-          </label>
-          <div class="field">
-            <span class="field-label">预设头像</span>
-            <div class="avatar-choices" id="pe-presets">${presetButtons}</div>
-          </div>
-          <button class="btn btn-primary" id="pe-save" type="submit">保存修改</button>
-        </form>
+        </div>
+        <div class="field">
+          <span class="field-label">公开昵称</span>
+          <div class="input-wrap"><input class="input-inner" id="pe-nickname" maxlength="12" value="${escapeHtml(me.nickname || '')}" placeholder="2–12 个字" /></div>
+          <div class="field-error" id="pe-nickname-error" style="display:none"></div>
+          <div class="field-hint">2–12 个字，请勿使用学号或联系方式</div>
+        </div>
+        <div class="field">
+          <span class="field-label">预设头像</span>
+          <div class="avatar-choices" id="pe-presets">${choices}</div>
+          <div class="field-hint" id="pe-custom-hint" style="${previewAvatar.startsWith('/uploads/avatars/') ? '' : 'display:none'}">当前使用自定义头像；选择预设头像并保存后会替换自定义头像。</div>
+        </div>
+        <div class="feedback feedback-success" id="pe-feedback" style="display:none"></div>
+        <button class="primary-button" id="pe-save" type="button">保存修改</button>
       `;
-      const msg = document.getElementById('pe-msg');
-      const showMsg = (text, success = false) => {
-        msg.textContent = text;
-        msg.classList.toggle('is-success', success);
-        msg.classList.add('show');
+      const previewEl = document.getElementById('pe-avatar-preview');
+      const feedbackEl = document.getElementById('pe-feedback');
+      const customHint = document.getElementById('pe-custom-hint');
+      const showFeedback = (message, isError = false) => {
+        feedbackEl.textContent = message;
+        feedbackEl.className = `feedback ${isError ? 'feedback-error' : 'feedback-success'}`;
+        feedbackEl.style.display = message ? 'block' : 'none';
       };
-      const avatarBox = document.getElementById('pe-avatar');
       const updatePreview = () => {
-        avatarBox.innerHTML = avatarInner(currentAvatar, me.nickname);
+        previewEl.src = originalAvatarUrl(previewAvatar);
+        customHint.style.display = previewAvatar.startsWith('/uploads/avatars/') ? 'block' : 'none';
+        box.querySelectorAll('.avatar-choice').forEach((node) => node.classList.toggle('avatar-choice-active', node.dataset.preset === previewAvatar));
       };
-      const markPresets = () => {
-        box.querySelectorAll('[data-edit-preset]').forEach((node) => {
-          node.classList.toggle('is-active', node.dataset.editPreset === selectedPreset);
-        });
-      };
-      box.querySelectorAll('[data-edit-preset]').forEach((node) => {
+      box.querySelectorAll('.avatar-choice').forEach((node) => {
         const choose = () => {
-          selectedPreset = node.dataset.editPreset;
-          currentAvatar = selectedPreset;
-          markPresets();
+          presetKey = node.dataset.preset;
+          previewAvatar = presetKey;
+          showFeedback('');
           updatePreview();
         };
         node.addEventListener('click', choose);
@@ -3082,54 +3761,55 @@ function renderProfileEdit(seq) {
         fileInput.value = '';
         if (!file) return;
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-          showMsg('只支持 JPG / PNG / WebP 图片');
+          showFeedback('只支持 JPG / PNG / WebP 图片', true);
           return;
         }
         if (file.size > 5 * 1024 * 1024) {
-          showMsg('单张图片不能超过 5MB');
+          showFeedback('单张图片不能超过 5MB', true);
           return;
         }
         uploadButton.disabled = true;
         uploadButton.textContent = '头像上传中…';
-        msg.classList.remove('show');
+        showFeedback('');
         try {
           const formData = new FormData();
           formData.append('file', file);
           const updated = await api('/me/avatar', { method: 'POST', body: formData });
           state.me = updated;
-          currentAvatar = updated.avatarKey;
-          selectedPreset = '';
-          markPresets();
+          previewAvatar = updated.avatarKey;
+          presetKey = '';
           updatePreview();
-          showMsg('头像已更新，保存昵称后返回', true);
+          showFeedback('头像上传成功，请保存其他资料');
         } catch (error) {
-          showMsg(error.message || '头像上传失败，请重试');
+          showFeedback(error.message || '头像上传失败，请重试', true);
         } finally {
           uploadButton.disabled = false;
           uploadButton.textContent = '上传自定义头像';
         }
       });
-      const form = document.getElementById('profile-edit-form');
+      const nicknameInput = document.getElementById('pe-nickname');
+      const nicknameError = document.getElementById('pe-nickname-error');
       const saveButton = document.getElementById('pe-save');
-      form.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        msg.classList.remove('show', 'is-success');
-        const nickname = document.getElementById('pe-nickname').value.trim();
+      saveButton.addEventListener('click', async () => {
+        showFeedback('');
+        nicknameError.style.display = 'none';
+        const nickname = nicknameInput.value.trim();
         if (safeLength(nickname) < 2 || safeLength(nickname) > 12) {
-          showMsg('昵称需为 2–12 个字');
+          nicknameError.textContent = '昵称需为 2–12 个字';
+          nicknameError.style.display = 'block';
           return;
         }
         saveButton.disabled = true;
         saveButton.textContent = '正在保存…';
         try {
           const payload = { nickname };
-          if (selectedPreset) payload.avatarKey = selectedPreset;
+          if (presetKey) payload.avatarKey = presetKey;
           const updated = await api('/me', { method: 'PUT', body: payload });
           state.me = updated;
           toast('资料已更新');
           if (seq === state.renderSeq) navigate('/profile');
         } catch (error) {
-          showMsg(error.message || '保存失败，请稍后重试');
+          showFeedback(error.message || '保存失败，请稍后重试', true);
           saveButton.disabled = false;
           saveButton.textContent = '保存修改';
         }
@@ -3138,7 +3818,7 @@ function renderProfileEdit(seq) {
       if (seq !== state.renderSeq) return;
       const box = document.getElementById('profile-edit-content');
       if (!box) return;
-      box.innerHTML = `<div style="padding:24px">${stateCard('!', '资料加载失败', error.message || '请稍后重试', '返回我的', 'pe-back')}</div>`;
+      box.innerHTML = `<div class="state-card profile-state"><div class="state-symbol">!</div><div class="state-title">个人信息没有加载成功</div><div class="state-copy">${escapeHtml(error.message || '请稍后重试')}</div><button class="primary-button state-button" type="button" id="pe-back">返回我的</button></div>`;
       document.getElementById('pe-back')?.addEventListener('click', () => navigate('/profile'));
     }
   })();
@@ -3146,117 +3826,143 @@ function renderProfileEdit(seq) {
 
 function renderChangePassword(seq) {
   setShell(`
-    ${navBar('修改密码', '#/profile')}
-    <div class="page-body">
-      <div class="auth-hero">
-        <h1 class="auth-title">修改密码</h1>
-        <p class="auth-lead">修改成功后，其他设备上的登录会自动退出。</p>
-      </div>
-      <div class="auth-msg" id="cp-msg"></div>
-      <form class="auth-card" id="cp-form" novalidate>
-        <label class="field">
+    <div class="orig-ui">
+      ${wxNav('修改密码', { backHref: '#/profile' })}
+      <div class="page-shell">
+        <div class="page-heading serif">修改密码</div>
+        <div class="page-subheading">修改成功后，其他设备上的登录会自动退出。</div>
+        <div class="field">
           <span class="field-label">当前密码</span>
-          <input class="input" id="cp-current" type="password" autocomplete="current-password" maxlength="20" placeholder="请输入当前密码" />
-        </label>
-        <label class="field">
+          <div class="input-wrap"><input class="input-inner" id="cp-current" type="password" maxlength="20" placeholder="请输入当前密码" autocomplete="current-password" /><span class="input-accessory" id="cp-toggle">显示</span></div>
+          <div class="field-error" id="cp-current-error" style="display:none"></div>
+        </div>
+        <div class="field">
           <span class="field-label">新密码</span>
-          <input class="input" id="cp-new" type="password" autocomplete="new-password" maxlength="20" placeholder="8–20 位字母与数字组合" />
-          <p class="field-hint">8–20 位，需同时包含字母与数字，不能与原密码相同</p>
-        </label>
-        <label class="field">
+          <div class="input-wrap"><input class="input-inner" id="cp-new" type="password" maxlength="20" placeholder="8–20 位字母与数字组合" autocomplete="new-password" /></div>
+          <div class="field-error" id="cp-new-error" style="display:none"></div>
+          <div class="field-hint" id="cp-new-hint">8–20 位，需同时包含字母与数字</div>
+        </div>
+        <div class="field">
           <span class="field-label">确认新密码</span>
-          <input class="input" id="cp-confirm" type="password" autocomplete="new-password" maxlength="20" placeholder="再次输入新密码" />
-        </label>
-        <button class="btn btn-primary" id="cp-submit" type="submit">确认修改</button>
-      </form>
+          <div class="input-wrap"><input class="input-inner" id="cp-confirm" type="password" maxlength="20" placeholder="再次输入新密码" autocomplete="new-password" /></div>
+          <div class="field-error" id="cp-confirm-error" style="display:none"></div>
+        </div>
+        <div class="feedback feedback-error" id="cp-feedback" style="display:none"></div>
+        <button class="primary-button" id="cp-submit" type="button">确认修改</button>
+      </div>
     </div>
   `);
-  const form = document.getElementById('cp-form');
-  const msg = document.getElementById('cp-msg');
-  const button = document.getElementById('cp-submit');
-  const showMsg = (text, success = false) => {
-    msg.textContent = text;
-    msg.classList.toggle('is-success', success);
-    msg.classList.add('show');
+  const currentInput = document.getElementById('cp-current');
+  const newInput = document.getElementById('cp-new');
+  const confirmInput = document.getElementById('cp-confirm');
+  const feedbackEl = document.getElementById('cp-feedback');
+  const errorEls = {
+    current: document.getElementById('cp-current-error'),
+    new: document.getElementById('cp-new-error'),
+    confirm: document.getElementById('cp-confirm-error'),
   };
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    msg.classList.remove('show', 'is-success');
-    const currentPassword = document.getElementById('cp-current').value;
-    const newPassword = document.getElementById('cp-new').value;
-    const confirmPassword = document.getElementById('cp-confirm').value;
+  const showField = (key, message) => {
+    errorEls[key].textContent = message;
+    errorEls[key].style.display = message ? 'block' : 'none';
+  };
+  const toggle = document.getElementById('cp-toggle');
+  toggle.addEventListener('click', () => {
+    const show = currentInput.type === 'password';
+    currentInput.type = newInput.type = confirmInput.type = show ? 'text' : 'password';
+    toggle.textContent = show ? '隐藏' : '显示';
+  });
+  const button = document.getElementById('cp-submit');
+  button.addEventListener('click', async () => {
+    feedbackEl.style.display = 'none';
+    showField('current', '');
+    showField('new', '');
+    showField('confirm', '');
+    const currentPassword = currentInput.value;
+    const newPassword = newInput.value;
+    const confirmPassword = confirmInput.value;
     if (!currentPassword) {
-      showMsg('请输入当前密码');
+      showField('current', '请输入当前密码');
       return;
     }
     const ruleError = passwordRuleError(newPassword);
     if (ruleError) {
-      showMsg(ruleError);
+      showField('new', ruleError);
       return;
     }
     if (newPassword !== confirmPassword) {
-      showMsg('两次输入的密码不一致');
-      return;
-    }
-    if (currentPassword === newPassword) {
-      showMsg('新密码不能与当前密码相同');
+      showField('confirm', '两次输入的密码不一致');
       return;
     }
     button.disabled = true;
     button.textContent = '正在保存…';
     try {
-      await api('/auth/change-password', {
-        method: 'POST',
-        body: { currentPassword, newPassword, confirmPassword },
-      });
+      await api('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword, confirmPassword } });
       toast('密码修改成功');
       if (seq === state.renderSeq) navigate('/profile');
     } catch (error) {
-      showMsg(error.message || '修改失败，请稍后重试');
+      if (error.code === 'CURRENT_PASSWORD_INCORRECT') showField('current', error.message || '当前密码不正确');
+      else if (error.code === 'PASSWORD_MISMATCH') showField('confirm', error.message || '两次输入的密码不一致');
+      else if (error.code === 'PASSWORD_INVALID' || error.code === 'PASSWORD_UNCHANGED') showField('new', error.message || '新密码不符合要求');
+      else {
+        feedbackEl.textContent = error.message || '修改失败，请稍后重试';
+        feedbackEl.style.display = 'block';
+      }
       button.disabled = false;
       button.textContent = '确认修改';
     }
   });
 }
 
+const INFO_CONTENTS = {
+  safety: {
+    title: '交易安全须知',
+    updated: '线下当面交易，平台不代收货款、不收取定金。',
+    sections: [
+      { heading: '当面验书', paragraphs: ['请选择校内公共地点，在约定时段内当面核对书名、版次、成色与附件。', '成色为卖家自述，平台书封为示意图、非实物照片，一切以实物为准。'] },
+      { heading: '当面付款', paragraphs: ['确认无误后再付款，书款由双方线下当面结清；平台不提供担保交易，也不收取任何费用。', '不要提前转账、支付定金或点击陌生链接。'] },
+      { heading: '遇到问题', paragraphs: ['发现虚假信息、违禁书目或骚扰行为，可在书目详情或消息页发起举报。', '对处置结果有异议，可在“处置记录与申诉”中提交本人申诉。'] },
+    ],
+  },
+  privacy: {
+    title: '隐私政策摘要',
+    updated: '适用于书巷校内二手书流转小程序',
+    sections: [
+      { heading: '我们收集什么', paragraphs: ['学号仅用于与学校在册名册比对核验身份，服务端只保存学号哈希与脱敏形式，不向其他用户展示。', '密码仅保存加盐哈希，不记录明文；公开页只展示昵称、预设头像、认证标识与成交数。', '搜索历史仅保存在本机当前账号下，可随时清空。'] },
+      { heading: '我们如何使用', paragraphs: ['用于登录、身份核验、书目展示、留言与预约履约，以及违规内容的处置与申诉。', '不将学号、姓名、院系、手机号用于非必要分析，不向其他用户公开。'] },
+      { heading: '你的权利', paragraphs: ['可在“个人资料”修改昵称与预设头像，在“修改密码”后退出其他设备会话。', '账号注销与数据删除按合规留存规则处理，详见“账号注销与数据删除”。'] },
+    ],
+  },
+  terms: {
+    title: '用户协议摘要',
+    updated: '使用书巷即表示同意以下约定',
+    sections: [
+      { heading: '账号', paragraphs: ['仅限本校在册学生使用，一个学号只能对应一个有效账号；不得借用、转卖账号或代他人发布。', '请妥善保管密码，连续多次登录失败会临时锁定账号。'] },
+      { heading: '发布与交易', paragraphs: ['书目信息须真实、完整，不得发布违禁书目、虚假信息或引流广告。', '平台仅提供信息展示与线下交易撮合，不代收货款、不担保交易。'] },
+      { heading: '违规处理', paragraphs: ['对违规书目可强制下架或永久移除，对违规账号可限制发布、留言、预约直至封禁。', '处置会保留记录并支持本人在规定期限内申诉。'] },
+    ],
+  },
+  delete: {
+    title: '账号注销与数据删除',
+    updated: '账号注销生效后不可恢复，请谨慎操作。',
+    sections: [
+      { heading: '如何申请', paragraphs: ['当前版本请通过校内运营服务点人工核验身份后提交注销申请；在线自助入口将在后续版本开放。', '运营核验后会在合理期限内处理并告知结果。'] },
+      { heading: '处理范围', paragraphs: ['注销生效后无法再登录；本机搜索历史将随退出清除。', '历史书目与交易记录按合规留存规则处理，法律法规要求留存的记录不会立即删除。', '在售书目与待处理预约会在注销生效前按规则下架或结束。'] },
+    ],
+  },
+};
+
 function renderInfo(route) {
-  const topic = route.query.get('topic') || 'about';
-  const docs = {
-    about: {
-      title: '关于书巷',
-      cards: [
-        { h: '书巷是什么', p: ['书巷是面向本校学生的二手书流转平台，帮助学生把闲置的教材、考研资料、课外书流转给需要的同学。', '当前页面是 H5 演示版，用于在浏览器中体验学生端全部主要功能。'] },
-        { h: '我们的约定', p: ['学号认证 · 卖家实拍 · 校内面交', '平台不代收货款或定金，请在校内公共场所当面验书后再付款。'] },
-      ],
-    },
-    safety: {
-      title: '交易安全须知',
-      cards: [
-        { h: '当面验书再付款', p: ['请选择校内公共场所当面交易，先确认书名、版本、书况与实拍一致后再付款。', '平台不收取任何费用，不代收货款或定金，请勿提前转账。'] },
-        { h: '保护个人信息', p: ['不要向对方泄露身份证号、银行卡号、验证码等敏感信息；发布与聊天中请勿填写手机号等隐私内容。', '发现虚假信息、诈骗或骚扰，请及时提交举报。'] },
-      ],
-    },
-    privacy: {
-      title: '隐私政策',
-      cards: [
-        { h: '我们保存什么', p: ['学号仅用于校内身份核验，只保存 HMAC 摘要与脱敏展示形式，不公开完整学号。', '昵称、头像、二手书信息、站内消息与预约记录用于提供交易与沟通功能。'] },
-        { h: '如何使用', p: ['你的公开昵称、头像与在售书目会展示给其他同学；举报原文仅本人与授权运营可见。', '本演示环境仅用于功能验收，请勿填写真实敏感个人信息。'] },
-      ],
-    },
-    terms: {
-      title: '用户协议',
-      cards: [
-        { h: '账号与使用', p: ['书巷仅面向本校在册学生提供二手书流转服务，请使用真实、合法的身份信息注册与使用。', '不得发布违禁书刊、虚假信息，不得实施诈骗、骚扰或其他违法违规行为。'] },
-        { h: '交易规则', p: ['平台提供信息展示与沟通工具，不代收货款或定金；交易请在校内公共场所当面验书完成。', '违规账号与书目可能被限制功能、强制下架或永久移除，处置记录与申诉流程以平台展示为准。'] },
-      ],
-    },
-  };
-  const doc = docs[topic] || docs.about;
+  const type = route.query.get('type') || route.query.get('topic') || '';
+  const doc = INFO_CONTENTS[type] || { title: '说明', updated: '', sections: [] };
+  const back = ['safety', 'privacy', 'delete'].includes(type) ? '#/profile' : '#/login';
   setShell(`
-    ${navBar(doc.title, '#/profile')}
-    <div class="page-body">
-      <div class="auth-hero"><h1 class="auth-title">${escapeHtml(doc.title)}</h1><p class="auth-lead">书巷 · 学生端 H5 演示版</p></div>
-      ${doc.cards.map((card) => `<div class="info-card"><h3>${escapeHtml(card.h)}</h3>${card.p.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}</div>`).join('')}
+    <div class="orig-ui">
+      ${wxNav(doc.title, { backHref: back })}
+      <div class="page-shell">
+        <div class="page-heading serif">${escapeHtml(doc.title)}</div>
+        ${doc.updated ? `<div class="info-updated">${escapeHtml(doc.updated)}</div>` : ''}
+        ${doc.sections.map((section) => `<div class="info-section"><div class="section-title">${escapeHtml(section.heading)}</div>${section.paragraphs.map((p) => `<div class="info-paragraph">${escapeHtml(p)}</div>`).join('')}</div>`).join('')}
+      </div>
     </div>
   `);
 }
@@ -3310,6 +4016,9 @@ async function renderRoute() {
   switch (route.page) {
     case 'home':
       renderHome(seq, route);
+      break;
+    case 'search':
+      renderSearch(seq, route);
       break;
     case 'detail':
       renderDetail(seq, route.params[0] ? decodeURIComponent(route.params[0]) : '');
@@ -3374,6 +4083,16 @@ document.addEventListener(
   'error',
   (event) => {
     if (event.target instanceof HTMLImageElement) {
+      if (event.target.classList.contains('cover-real')) {
+        const fallback = event.target.dataset.fallback;
+        if (fallback && event.target.getAttribute('src') !== fallback) {
+          event.target.src = fallback;
+          return;
+        }
+        event.target.classList.add('is-broken');
+        event.target.closest('.cover')?.classList.remove('has-image');
+        return;
+      }
       event.target.classList.add('is-broken');
     }
   },
