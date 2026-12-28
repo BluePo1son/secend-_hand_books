@@ -221,4 +221,74 @@ describe('AuditPage cursor page restoration and URL pagination', () => {
     ).toBeInTheDocument();
     confirmSpy2.mockRestore();
   });
+
+  it('defaults the export start to six days before an explicit only-to date', async () => {
+    const user = userEvent.setup();
+    let pendingConfirm: ConfirmConfig | undefined;
+    const confirmSpy = vi.spyOn(Modal, 'confirm').mockImplementation((config) => {
+      pendingConfirm = config as unknown as ConfirmConfig;
+      return { destroy: vi.fn(), update: vi.fn() } as unknown as ReturnType<typeof Modal.confirm>;
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(() => 'blob:mock-audit-export-to-only'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    });
+    apiMocks.exportAuditLogs.mockResolvedValue({
+      filename: 'audit-logs-2026-11-25_2026-12-01.csv',
+      blob: new Blob(['id,createdAt\r\n'], { type: 'text/csv' }),
+    });
+    window.history.replaceState(null, '', '#/audit?to=2026-12-01');
+    const view = render(<AuditHarness />);
+    try {
+      expect(await screen.findByText('REPORT_RESOLVED')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+      expect(pendingConfirm?.title).toBe('确认导出审计日志 CSV？');
+      expect(apiMocks.exportAuditLogs).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await pendingConfirm?.onOk?.();
+      });
+      await waitFor(() =>
+        expect(apiMocks.exportAuditLogs).toHaveBeenCalledWith({
+          from: '2026-11-25',
+          to: '2026-12-01',
+        }),
+      );
+      expect(await screen.findByText(/已导出 2026-11-25 至 2026-12-01 的审计日志/)).toBeInTheDocument();
+    } finally {
+      view.unmount();
+      confirmSpy.mockRestore();
+      clickSpy.mockRestore();
+      if (originalCreateObjectURL) {
+        Object.defineProperty(URL, 'createObjectURL', {
+          configurable: true,
+          writable: true,
+          value: originalCreateObjectURL,
+        });
+      } else {
+        delete (URL as unknown as Record<string, unknown>).createObjectURL;
+      }
+      if (originalRevokeObjectURL) {
+        Object.defineProperty(URL, 'revokeObjectURL', {
+          configurable: true,
+          writable: true,
+          value: originalRevokeObjectURL,
+        });
+      } else {
+        delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
+      }
+    }
+  });
 });

@@ -390,7 +390,7 @@ Page<BookingData, BookingMethods>({
   },
 
   async onRetryTap() {
-    await this.loadBookingData();
+    await this.onShow();
   },
 
   onDateTap(event) {

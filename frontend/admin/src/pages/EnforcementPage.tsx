@@ -13,6 +13,7 @@ import type {
 import { useAuth } from '../state/AuthContext';
 import { formatAdminError } from '../utils/errors';
 import { formatAdminTime, verificationStatusLabel } from '../utils/format';
+import { createLatestRequestCoordinator } from '../utils/latest-request';
 import {
   GOV_REASON_OPTIONS, canBanUsers, govCaseTypeLabel, validateEnforcementFields, validateUserUuid,
   type GovernanceUserTarget,
@@ -54,6 +55,7 @@ export function EnforcementPage({ query }: { query: RouteQuery }) {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [searched, setSearched] = useState(false);
+  const [searchRequests] = useState(createLatestRequestCoordinator);
 
   const userResource = useLatestResource<AdminUserDetail>({
     resourceKey: `enforcement-user:${targetId ?? ''}`,
@@ -88,32 +90,41 @@ export function EnforcementPage({ query }: { query: RouteQuery }) {
 
   const handleSearch = async (value: string) => {
     const keyword = value.trim();
+    const token = searchRequests.begin();
     setSearchError('');
     setSearched(false);
     if (!keyword) {
       setSearchResults([]);
-      return;
-    }
-    if (searching) {
+      setSearching(false);
       return;
     }
     setSearching(true);
     try {
       const page = await adminApi.listAdminUsers({ q: keyword, limit: 10 });
+      if (!searchRequests.isCurrent(token)) {
+        return;
+      }
       setSearchResults(page.items);
       setSearched(true);
     } catch (error) {
+      if (!searchRequests.isCurrent(token)) {
+        return;
+      }
       if (handleSessionError(error)) {
         return;
       }
       setSearchResults([]);
       setSearchError(formatAdminError(error, '搜索用户失败，请稍后重试'));
     } finally {
-      setSearching(false);
+      if (searchRequests.isCurrent(token)) {
+        setSearching(false);
+      }
     }
   };
 
   const selectTarget = (row: AdminUserItem) => {
+    searchRequests.invalidate();
+    setSearching(false);
     setFeedback(null);
     setLastResult(null);
     setResultTarget(null);
@@ -308,9 +319,9 @@ export function EnforcementPage({ query }: { query: RouteQuery }) {
               value={searchInput}
               onChange={(e) => { setSearchInput(e.target.value); setSearchError(''); }}
               onSearch={(value) => void handleSearch(value)}
-              loading={searching}
               style={{ width: 380 }}
             />
+            {searching && <Text type="secondary">搜索中…</Text>}
             <Text type="secondary">最多展示前 10 条匹配；点击「设为目标」后再执行封禁/解封。</Text>
           </Space>
           {searchError && <Alert type="error" showIcon message={searchError} />}

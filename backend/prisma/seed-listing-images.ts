@@ -74,11 +74,11 @@ export async function backfillMissingListingImages(prisma: PrismaClient): Promis
   for (const row of rows) {
     const assetFile = resolvePlaceholderListingAsset(row.title, row.category);
     const imageKey = placePlaceholderListingImage(row.sellerId, assetFile, `backfill-${row.id}.jpg`);
-    await prisma.listing.update({
-      where: { id: row.id },
+    const result = await prisma.listing.updateMany({
+      where: { id: row.id, imageKeys: { equals: [] } },
       data: { imageKeys: [imageKey], coverImageKey: imageKey, coverSource: 'SELLER' },
     });
-    updated += 1;
+    updated += result.count;
   }
   return updated;
 }

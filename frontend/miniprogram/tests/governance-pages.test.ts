@@ -113,6 +113,59 @@ describe('M4B enforcement/ban page controller', () => {
     return page;
   }
   const baseCase = (): EnforcementCaseView => ({ id: 'case-1', listingId: 'listing-1', caseType: 'PERMANENT_REMOVE', status: 'ACTIVE', reasonCode: 'PROHIBITED_BOOK', reasonDetail: '具体原因', ruleBasis: '规则依据', evidenceRefs: ['只读文本引用'], previousListingStatus: 'ON_SALE', createdAt: '2026-12-23T06:00:00Z', revokedAt: null, restorationStatus: null, listing: { id: 'listing-1', title: '被处置书', priceCents: 2800, status: 'REMOVED', coverPlaceholder: 'cover_textbook' }, latestAppeal: null });
+  async function loadListingList(pages: Array<{ items: EnforcementCaseView[]; nextCursor: string | null }>) {
+    let definition: any;
+    let listCalls = 0;
+    (globalThis as Record<string, unknown>).Page = (value: unknown) => { definition = value; };
+    reply = (req) => {
+      if (req.url.endsWith('/me')) {
+        req.success({ statusCode: 200, data: { data: active } });
+      } else if (req.method === 'GET' && req.url.includes('/me/enforcement-cases?')) {
+        listCalls += 1;
+        const page = pages[listCalls - 1];
+        if (!page) throw new Error(`Unexpected enforcement list call ${listCalls}: ${req.url}`);
+        if (listCalls > 1) expect(req.url).toContain(`cursor=cursor-${listCalls}`);
+        req.success({ statusCode: 200, data: { data: page } });
+      } else {
+        throw new Error(`Unexpected ${req.method} ${req.url}`);
+      }
+    };
+    setup({
+      getStorageSync: (k: string) => storage.get(k) ?? '', setStorageSync: (k: string, v: unknown) => storage.set(k, v), removeStorageSync: (k: string) => storage.delete(k),
+      request: (o: RequestOptions) => { requests.push(o); reply(o); }, reLaunch: ({ url }: { url: string }) => nav.push(`reLaunch:${url}`), redirectTo: ({ url }: { url: string }) => nav.push(`redirect:${url}`), navigateTo: ({ url }: { url: string }) => nav.push(`navigate:${url}`),
+    });
+    await import('../miniprogram/pages/enforcement/index');
+    const page = Object.create(definition) as any;
+    page.data = { ...definition.data, items: [] };
+    page.setData = (patch: Record<string, unknown>) => Object.assign(page.data, patch);
+    page.onLoad({ listingId: 'listing-target' });
+    return { page, calls: () => listCalls };
+  }
+  it('auto-locates a listing case beyond the first page and stops once found', async () => {
+    const { page, calls } = await loadListingList([
+      { items: [{ ...baseCase(), id: 'case-1', listingId: 'listing-old' }], nextCursor: 'cursor-2' },
+      { items: [{ ...baseCase(), id: 'case-2', listingId: 'listing-other' }], nextCursor: 'cursor-3' },
+      { items: [{ ...baseCase(), id: 'case-target', listingId: 'listing-target' }], nextCursor: 'cursor-4' },
+    ]);
+    await page.onShow();
+
+    expect(calls()).toBe(3);
+    expect(page.data.items.map((item: { id: string }) => item.id)).toEqual(['case-1', 'case-2', 'case-target']);
+    expect(page.data).toMatchObject({ nextCursor: 'cursor-4', hasMore: true, loading: false, loadingMore: false });
+    expect(nav).toEqual(['navigate:/pages/enforcement/index?id=case-target']);
+  });
+  it('stops auto-locating after all pages are exhausted without navigating', async () => {
+    const { page, calls } = await loadListingList([
+      { items: [{ ...baseCase(), id: 'case-1', listingId: 'listing-old' }], nextCursor: 'cursor-2' },
+      { items: [{ ...baseCase(), id: 'case-2', listingId: 'listing-other' }], nextCursor: null },
+    ]);
+    await page.onShow();
+
+    expect(calls()).toBe(2);
+    expect(page.data.items.map((item: { id: string }) => item.id)).toEqual(['case-1', 'case-2']);
+    expect(page.data).toMatchObject({ nextCursor: null, hasMore: false, loading: false, loadingMore: false });
+    expect(nav).toEqual([]);
+  });
   it('lets BANNED verified seller read record and submit appeal; keeps disposition active and blocks duplicate while pending', async () => {
     const page = await loadBanned(baseCase); await page.onShow();
     expect(page.data).toMatchObject({ banned: true, error: '', loading: false });

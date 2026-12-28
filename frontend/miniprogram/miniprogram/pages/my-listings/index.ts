@@ -52,6 +52,7 @@ interface MyListingsMethods {
   loadMore(): Promise<void>;
   onPullDownRefresh(): Promise<void>;
   onCardTap(event: { currentTarget: { dataset: { id?: string } } }): void;
+  onListingCoverError(event: { currentTarget: { dataset: { id?: string } } }): void;
   onEnforcementTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onEditTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onDelistTap(event: { currentTarget: { dataset: { id?: string } } }): Promise<void>;
@@ -253,6 +254,24 @@ Page<MyListingsData, MyListingsMethods>({
     const id = event.currentTarget.dataset.id;
     if (id) {
       wx.navigateTo({ url: `/pages/detail/index?id=${encodeURIComponent(id)}` });
+    }
+  },
+
+  onListingCoverError(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id) {
+      return;
+    }
+    let changed = false;
+    const items = this.data.items.map((item) => {
+      if (item.id !== id || !item.coverImage) {
+        return item;
+      }
+      changed = true;
+      return { ...item, coverImage: '' };
+    });
+    if (changed) {
+      this.setData({ items });
     }
   },
 

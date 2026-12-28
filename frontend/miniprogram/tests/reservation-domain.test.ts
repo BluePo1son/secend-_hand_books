@@ -167,6 +167,21 @@ describe('M4A reservation domain helpers', () => {
     expect(platformCancelled.statusLabel).toBe('已取消（平台处置）');
   });
 
+  it('exposes the platform cover separately from the seller cover for runtime fallback', () => {
+    const sellerCover = toReservationViewItem({
+      ...baseReservation,
+      listing: {
+        ...baseReservation.listing,
+        coverSource: 'SELLER',
+        coverImageKey: '/uploads/listings/seller-1/a.jpg',
+      },
+    });
+    expect(sellerCover).toMatchObject({
+      listingCover: 'http://127.0.0.1:3000/uploads/listings/seller-1/a.jpg',
+      listingFallbackCover: '/assets/covers/real_gaoshu.jpg',
+    });
+  });
+
   it('maps reservation error codes and keeps requestId visible', () => {
     const conflict = new ApiError('conflict', 409, 'RESERVATION_CONFLICT', 'req-res-1');
     expect(formatReservationError(conflict)).toBe('手慢了，该书已被预约（参考编号：req-res-1）');

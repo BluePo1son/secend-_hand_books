@@ -13,7 +13,7 @@
         wx:if="{{conversation}}"
         bindtap="onListingTap"
       >
-        <image class="chat-listing-cover" src="{{conversation.listingCover}}" mode="aspectFill" />
+        <image class="chat-listing-cover" src="{{conversation.listingCover}}" mode="aspectFill" binderror="onListingCoverError" />
         <view class="chat-listing-main">
           <view class="chat-peer-line">
             <image class="chat-peer-avatar" src="{{conversation.counterpartAvatar}}" mode="aspectFill" />

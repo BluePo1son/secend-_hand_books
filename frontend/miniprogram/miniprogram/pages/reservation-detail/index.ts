@@ -52,6 +52,7 @@ interface ReservationDetailMethods {
   closeDialog(): void;
   noop(): void;
   onEnterConversationTap(): void;
+  onListingCoverError(): void;
   onOpenListingTap(): void;
   onViewReservationsTap(): void;
   handleAuthError(error: unknown, guard: SessionGuard): boolean;
@@ -396,6 +397,18 @@ Page<ReservationDetailData, ReservationDetailMethods>({
       return;
     }
     wx.navigateTo({ url: `/pages/chat/index?id=${encodeURIComponent(item.conversationId)}` });
+  },
+
+  onListingCoverError() {
+    const item = this.data.item;
+    if (
+      !item ||
+      !item.listingFallbackCover ||
+      item.listingCover === item.listingFallbackCover
+    ) {
+      return;
+    }
+    this.setData({ item: { ...item, listingCover: item.listingFallbackCover } });
   },
 
   onOpenListingTap() {

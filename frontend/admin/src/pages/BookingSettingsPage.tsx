@@ -112,10 +112,15 @@ export function BookingSettingsPage() {
     if (saving) {
       return;
     }
+    if (!resource.data) {
+      setErrors({});
+      setFeedback({ type: 'error', text: '当前没有已加载的配置，请重新读取后再保存。' });
+      return;
+    }
     const validation = validateBookingSettings(form);
     setErrors(validation.errors);
     setFeedback(null);
-    if (!validation.input || !resource.data) {
+    if (!validation.input) {
       return;
     }
     const changed = changedSettings(resource.data, validation.input);
@@ -146,6 +151,9 @@ export function BookingSettingsPage() {
   };
 
   const handleReload = () => {
+    if (saving) {
+      return;
+    }
     setFeedback(null);
     setErrors({});
     resource.refresh();
@@ -161,7 +169,7 @@ export function BookingSettingsPage() {
               配置预约天数、单时段分钟数、每日可预约时间窗口与待确认时限。保存后仅影响后续新预约，已提交的预约保留原时段快照。
             </p>
           </div>
-          <Button onClick={handleReload} loading={resource.loading}>
+          <Button onClick={handleReload} loading={resource.loading} disabled={saving}>
             重新读取
           </Button>
         </div>
@@ -178,7 +186,7 @@ export function BookingSettingsPage() {
 
       {resource.loading ? (
         <Card className="page-card" loading />
-      ) : form.bookingDays !== null ? (
+      ) : resource.data && form.bookingDays !== null ? (
         <Card className="page-card" title="当前生效配置">
           {feedback && (
             <Alert

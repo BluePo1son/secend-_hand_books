@@ -959,19 +959,19 @@ export class ReservationsService {
       const listings = await tx.$queryRaw<Array<{ status: ListingStatus }>>`
         SELECT status FROM listings WHERE id = ${listingId}::uuid
       `;
-      if (listings[0]?.status !== 'RESERVATION_PENDING') {
-        return false;
-      }
-      const active = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM reservations
-        WHERE listing_id = ${listingId}::uuid
-          AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED')
-      `;
-      if (active.length !== 1 || active[0].id !== id) {
-        return false;
+      let restoreListing = false;
+      if (listings[0]?.status === 'RESERVATION_PENDING') {
+        const active = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM reservations
+          WHERE listing_id = ${listingId}::uuid
+            AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED')
+        `;
+        restoreListing = active.length === 1 && active[0].id === id;
       }
       await tx.reservation.update({ where: { id }, data: { status: 'EXPIRED' } });
-      await tx.listing.update({ where: { id: listingId }, data: { status: 'ON_SALE' } });
+      if (restoreListing) {
+        await tx.listing.update({ where: { id: listingId }, data: { status: 'ON_SALE' } });
+      }
       await this.audit.record(
         {
           actorType: 'SYSTEM',

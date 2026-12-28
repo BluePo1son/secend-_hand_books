@@ -64,6 +64,7 @@ function parseDateParam(query: RouteQuery, key: string): string | undefined {
 }
 
 function listingQuery(query: RouteQuery) {
+  const pages = parsePageCount(query);
   return {
     q: query.q || undefined,
     status: query.status || undefined,
@@ -71,6 +72,7 @@ function listingQuery(query: RouteQuery) {
     sellerId: query.sellerId || undefined,
     from: query.from || undefined,
     to: query.to || undefined,
+    ...(pages > 1 ? { pages: String(pages) } : {}),
   };
 }
 
@@ -381,6 +383,7 @@ function ListingListView({ query }: { query: RouteQuery }) {
     sellerId: sellerId || undefined,
     from: from || undefined,
     to: to || undefined,
+    pages: pages > 1 ? String(pages) : undefined,
     ...overrides,
   });
 

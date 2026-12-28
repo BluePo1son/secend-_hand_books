@@ -163,3 +163,15 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+
+  deploy:
+    name: Deploy · Compose / images / Nginx
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate test deployment Compose
+        run: docker compose --env-file deploy/.env.example -f deploy/docker-compose.test.yml config --quiet
+      - name: Build API and Admin Nginx images
+        run: docker compose --env-file deploy/.env.example -f deploy/docker-compose.test.yml build api web
+      - name: Validate built Nginx configuration
+        run: docker run --rm --add-host api:127.0.0.1 shuxiang-test-web nginx -t

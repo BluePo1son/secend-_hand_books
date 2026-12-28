@@ -66,6 +66,7 @@ function parseDateParam(query: RouteQuery, key: string): string | undefined {
 }
 
 function reservationQuery(query: RouteQuery) {
+  const pages = parsePageCount(query);
   return {
     status: query.status || undefined,
     listingId: query.listingId || undefined,
@@ -74,6 +75,7 @@ function reservationQuery(query: RouteQuery) {
     from: query.from || undefined,
     to: query.to || undefined,
     slotDate: query.slotDate || undefined,
+    ...(pages > 1 ? { pages: String(pages) } : {}),
   };
 }
 
@@ -263,6 +265,7 @@ function ReservationListView({ query }: { query: RouteQuery }) {
     from: from || undefined,
     to: to || undefined,
     slotDate: slotDate || undefined,
+    pages: pages > 1 ? String(pages) : undefined,
     ...overrides,
   });
 

@@ -42,7 +42,13 @@
         bindtap="onCardTap"
       >
         <view class="mine-card-top">
-          <image class="mine-cover" src="{{item.coverImage || item.cover}}" mode="aspectFill" />
+          <image
+            class="mine-cover"
+            src="{{item.coverImage || item.cover}}"
+            mode="aspectFill"
+            data-id="{{item.id}}"
+            binderror="onListingCoverError"
+          />
           <view class="mine-info">
             <view class="mine-status-row">
               <text class="mine-status status-{{item.statusTone}}">{{item.statusLabel}}</text>

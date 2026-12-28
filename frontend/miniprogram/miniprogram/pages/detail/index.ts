@@ -7,7 +7,10 @@ import {
 } from '../../state/auth-return';
 import { rememberConversation } from '../../state/conversation-cache';
 import {
+  clearSessionState,
+  currentSessionGuard,
   guardVerifiedPage,
+  isSessionGuardCurrent,
   LOGIN_ROUTE,
   sessionState,
   VERIFICATION_ROUTE,
@@ -40,6 +43,7 @@ interface DetailMethods {
   onLoad(options: { id?: string }): void;
   onShow(): Promise<void>;
   onUnload(): void;
+  onGalleryImageError(event: { currentTarget: { dataset: { index?: number | string } } }): void;
   loadDetail(): Promise<void>;
   onRetryTap(): Promise<void>;
   onManageEditTap(): void;
@@ -122,7 +126,24 @@ Page<DetailData, DetailMethods>({
     runtime.openToken += 1;
   },
 
+  onGalleryImageError(event) {
+    const listing = this.data.listing;
+    const index = Number(event.currentTarget.dataset.index);
+    if (
+      !listing ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= listing.images.length
+    ) {
+      return;
+    }
+    const images = listing.images.filter((_, currentIndex) => currentIndex !== index);
+    this.setData({ listing: { ...listing, images } });
+  },
+
   async loadDetail() {
+    const runtime = runtimeFor(this);
+    const requestGuard = currentSessionGuard();
     const id = this.data.listingId;
     if (!id) {
       this.setData({ loading: false, error: '缺少书目编号，无法查看详情', listing: null });
@@ -132,7 +153,11 @@ Page<DetailData, DetailMethods>({
     this.setData({ loadToken, loading: true, error: '' });
     try {
       const listing = await api.getListing(id);
-      if (this.data.loadToken !== loadToken) {
+      if (
+        !runtime.alive ||
+        this.data.loadToken !== loadToken ||
+        !isSessionGuardCurrent(requestGuard)
+      ) {
         return;
       }
       const user = sessionState.user;
@@ -169,18 +194,29 @@ Page<DetailData, DetailMethods>({
         statusNotice: listing.status === 'ON_SALE' ? '' : `当前书目状态：${view.statusLabel}`,
       });
     } catch (error) {
-      if (this.data.loadToken !== loadToken) {
+      if (!runtime.alive || this.data.loadToken !== loadToken) {
         return;
       }
       if (error instanceof ApiError) {
         if (error.status === 401) {
+          if (!error.tokenInvalidated && !isSessionGuardCurrent(requestGuard)) {
+            return;
+          }
+          clearSessionState(true);
           wx.reLaunch({ url: LOGIN_ROUTE });
           return;
         }
         if (error.code === 'VERIFICATION_REQUIRED') {
+          if (!isSessionGuardCurrent(requestGuard)) {
+            return;
+          }
+          clearSessionState(true);
           wx.redirectTo({ url: VERIFICATION_ROUTE });
           return;
         }
+      }
+      if (!isSessionGuardCurrent(requestGuard)) {
+        return;
       }
       this.setData({
         loading: false,

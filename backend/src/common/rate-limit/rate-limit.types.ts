@@ -16,7 +16,8 @@ export type RateLimitPolicyName =
   | 'adminRead'
   | 'adminAuditExport'
   | 'listingImageUpload'
-  | 'avatarUpload';
+  | 'avatarUpload'
+  | 'passwordChange';
 
 export interface RateLimitRule {
   limit: number;
@@ -67,6 +68,7 @@ export const DEFAULT_RATE_LIMIT_POLICIES: RateLimitPolicies = {
   adminAuditExport: { limit: 10, windowMs: MINUTE_MS },
   listingImageUpload: { limit: 30, windowMs: MINUTE_MS },
   avatarUpload: { limit: 10, windowMs: MINUTE_MS },
+  passwordChange: { limit: 10, windowMs: MINUTE_MS },
 };
 
 /**
@@ -90,6 +92,7 @@ export const TEST_RATE_LIMIT_POLICIES: RateLimitPolicies = {
   adminAuditExport: { limit: 100_000, windowMs: MINUTE_MS },
   listingImageUpload: { limit: 100_000, windowMs: MINUTE_MS },
   avatarUpload: { limit: 100_000, windowMs: MINUTE_MS },
+  passwordChange: { limit: 100_000, windowMs: MINUTE_MS },
 };
 
 export function rateLimitPoliciesForEnv(env: string | undefined): RateLimitPolicies {

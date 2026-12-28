@@ -27,13 +27,15 @@
         indicator-active-color="#1C4A3E"
         circular="{{listing.images.length > 1}}"
       >
-        <swiper-item wx:for="{{listing.images}}" wx:key="*this">
+        <swiper-item wx:for="{{listing.images}}" wx:key="*this" wx:for-index="imageIndex">
           <image
             class="detail-photo"
             src="{{item}}"
             mode="aspectFill"
             data-src="{{item}}"
+            data-index="{{imageIndex}}"
             bindtap="onPreviewImage"
+            binderror="onGalleryImageError"
           />
         </swiper-item>
       </swiper>

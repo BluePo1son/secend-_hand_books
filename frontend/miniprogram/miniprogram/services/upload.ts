@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '../config';
 import { ApiError, SESSION_TOKEN_KEY, type PublicUser } from './api-client';
 import { runtimeStorage } from './runtime';
+import { clearSessionState, LOGIN_ROUTE } from '../state/session';
 
 export interface UploadListingImageResult {
   imageKey: string;
@@ -52,7 +53,7 @@ export function chooseListingImagePaths(count: number): Promise<string[]> {
 
 interface UploadResponseEnvelope<T> {
   data?: T;
-  error?: { code?: string; message?: string; requestId?: string };
+  error?: { code?: string; message?: string; requestId?: string; details?: unknown };
 }
 
 /** 统一封装 multipart 图片上传（字段名 file），保留 401 清会话与错误透传语义。 */
@@ -91,12 +92,16 @@ function uploadImageFile<T>(url: string, filePath: string): Promise<T> {
           return;
         }
         const code = envelope.error?.code ?? 'UPLOAD_FAILED';
+        let tokenInvalidated = false;
         if (
           response.statusCode === 401 &&
           (code === 'AUTH_INVALID_SESSION' || code === 'AUTH_REQUIRED') &&
           runtimeStorage.get(SESSION_TOKEN_KEY) === token
         ) {
           runtimeStorage.remove(SESSION_TOKEN_KEY);
+          clearSessionState(true);
+          wx.reLaunch({ url: LOGIN_ROUTE });
+          tokenInvalidated = true;
         }
         reject(
           new ApiError(
@@ -104,6 +109,8 @@ function uploadImageFile<T>(url: string, filePath: string): Promise<T> {
             response.statusCode,
             code,
             envelope.error?.requestId,
+            envelope.error?.details,
+            tokenInvalidated,
           ),
         );
       },

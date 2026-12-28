@@ -78,4 +78,50 @@ describe('BookingSettingsPage high-risk config confirmation', () => {
     );
     expect(await screen.findByText(/预约设置已保存/)).toBeInTheDocument();
   });
+
+  it('disables reload while saving and leaves the saved form visible after the update completes', async () => {
+    const user = userEvent.setup();
+    let resolveUpdate!: (value: BookingSettings) => void;
+    apiMocks.updateBookingSettings.mockReturnValueOnce(
+      new Promise<BookingSettings>((resolve) => {
+        resolveUpdate = resolve;
+      }),
+    );
+    render(<BookingSettingsPage />);
+    const dayStart = await screen.findByLabelText(/每日开始时间/);
+    await user.clear(dayStart);
+    await user.type(dayStart, '09:00');
+    await user.click(screen.getByRole('button', { name: '保存预约设置' }));
+
+    let saving: Promise<unknown> | undefined;
+    act(() => {
+      saving = pendingConfirm?.onOk?.() as Promise<unknown>;
+    });
+    await waitFor(() => expect(apiMocks.updateBookingSettings).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByRole('button', { name: /^(?:loading )?重新读取$/ })).toBeDisabled();
+    await act(async () => {
+      resolveUpdate({ ...settings, dayStart: '09:00' });
+      await saving;
+    });
+    expect(await screen.findByText(/预约设置已保存/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/每日开始时间/)).toHaveValue('09:00');
+    expect(screen.getByRole('button', { name: /^(?:loading )?重新读取$/ })).toBeEnabled();
+  });
+
+  it('hides the stale editable form after reload fails and never pretends a stale form can be saved', async () => {
+    const user = userEvent.setup();
+    render(<BookingSettingsPage />);
+    expect(await screen.findByLabelText(/每日开始时间/)).toHaveValue('08:00');
+    apiMocks.getBookingSettings.mockRejectedValueOnce(new Error('network down'));
+
+    await user.click(screen.getByRole('button', { name: /^(?:loading )?重新读取$/ }));
+    expect(await screen.findByText('预约设置加载失败，请稍后重试')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(apiMocks.getBookingSettings).toHaveBeenCalledTimes(2);
+      expect(screen.queryByLabelText(/每日开始时间/)).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: '保存预约设置' })).not.toBeInTheDocument();
+    expect(apiMocks.updateBookingSettings).not.toHaveBeenCalled();
+  });
 });

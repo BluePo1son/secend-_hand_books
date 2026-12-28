@@ -96,7 +96,13 @@
           </view>
           <view class="conversation-preview {{item.hasUnread ? 'conversation-preview-unread' : ''}}">{{item.preview}}</view>
           <view class="conversation-listing">
-            <image class="conversation-cover" src="{{item.listingCover}}" mode="aspectFill" />
+            <image
+              class="conversation-cover"
+              src="{{item.listingCover}}"
+              mode="aspectFill"
+              data-id="{{item.id}}"
+              binderror="onListingCoverError"
+            />
             <view class="conversation-listing-info">
               <view class="conversation-book-title">{{item.listingTitle}}</view>
               <view class="conversation-book-meta">

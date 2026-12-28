@@ -337,6 +337,14 @@ Page<EditData, EditMethods>({
       const { imageKey } = await uploadListingImage(localPath);
       this.applyPhotoSuccess(localPath, imageKey);
     } catch (error) {
+      if (error instanceof ApiError && error.tokenInvalidated) {
+        this.setData({
+          photos: this.data.photos.map((photo) =>
+            photo.localPath === localPath ? { ...photo, status: 'failed' as const } : photo,
+          ),
+        });
+        return;
+      }
       this.applyPhotoFailure(localPath, formatApiError(error, '图片上传失败，请重试'));
     }
   },
@@ -431,6 +439,17 @@ Page<EditData, EditMethods>({
         feedback: '图片正在上传，请稍候再保存',
         feedbackKind: 'error',
       });
+      return;
+    }
+    if (this.data.photos.some((photo) => photo.status === 'failed')) {
+      const message = '有图片上传失败，请点击失败图片重试或删除后再保存';
+      const errors = { ...this.data.errors, imageKeys: message };
+      this.setData({
+        errors,
+        feedback: message,
+        feedbackKind: 'error',
+      });
+      this.scrollFirstError(errors);
       return;
     }
     const form: ListingFormValues = {

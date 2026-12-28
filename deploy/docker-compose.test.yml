@@ -1,0 +1,83 @@
+name: lylx-shuxiang-test
+
+# 测试环境（无域名、IP + 端口）单入口部署，复用宿主机已安装的 PostgreSQL：
+#   web(Nginx，桥接网络，宿主机 6163) -> /admin/ 静态后台、/api /health /uploads 反向代理
+#   api(NestJS，桥接网络，仅内网 3000) -> 挂载的宿主机 PostgreSQL Unix socket
+# 不启动 db / redis / mysql 容器；数据库由宿主机（如宝塔）负责。
+# 该栈沿用开发驱动（fake 微信登录 / fake 内容安全 / 邀请码认证），只用于测试环境，不是生产配置。
+
+services:
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: lylx-shuxiang-test-api:latest
+    restart: unless-stopped
+    environment:
+      # 无域名 HTTP 测试环境必须使用 development：
+      # production 会拒绝 fake 微信登录驱动，且管理后台 Cookie 带 Secure 无法在 HTTP 下发送。
+      NODE_ENV: development
+      PORT: 3000
+      # 通过下面挂载的 Unix socket 访问宿主机宝塔 PostgreSQL，不依赖容器到宿主机 TCP 端口。
+      # 密码只用字母数字，避免 URL 转义问题；host=/tmp 指向容器内挂载的 socket 目录。
+      DATABASE_URL: ${DATABASE_URL:?请在 deploy/.env 中设置 DATABASE_URL}
+      WECHAT_LOGIN_DRIVER: fake
+      CONTENT_SECURITY_DRIVER: fake
+      CAMPUS_VERIFIER_DRIVER: invite
+      ROSTER_HASH_SECRET: ${ROSTER_HASH_SECRET:?请在 deploy/.env 中设置 ROSTER_HASH_SECRET}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+      ADMIN_SESSION_TTL_MINUTES: ${ADMIN_SESSION_TTL_MINUTES:-120}
+      IDEMPOTENCY_TTL_HOURS: ${IDEMPOTENCY_TTL_HOURS:-24}
+      # 请求经一层 Nginx 反向代理到达 API
+      TRUST_PROXY_HOPS: 1
+      APP_TIMEZONE: Asia/Shanghai
+      UPLOAD_DIR: /app/uploads
+      RUN_SEED: ${RUN_SEED:-false}
+      SEED_STUDENT_PASSWORD: ${SEED_STUDENT_PASSWORD:-Shuxiang2026}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?请在 deploy/.env 中设置强管理员密码 SEED_ADMIN_PASSWORD}
+      SEED_OPERATOR_PASSWORD: ${SEED_OPERATOR_PASSWORD:?请在 deploy/.env 中设置强运营密码 SEED_OPERATOR_PASSWORD}
+      SEED_INVITE_CODE: ${SEED_INVITE_CODE:-SHUXIANG-DEMO-2026}
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        case "$$SEED_ADMIN_PASSWORD" in
+          replace-with-*|Shuxiang-Admin-2026!) echo "Refusing to start with placeholder/default SEED_ADMIN_PASSWORD; set a unique strong password in deploy/.env" >&2; exit 1 ;;
+        esac
+        case "$$SEED_OPERATOR_PASSWORD" in
+          replace-with-*|Shuxiang-Admin-2026!) echo "Refusing to start with placeholder/default SEED_OPERATOR_PASSWORD; set a unique strong password in deploy/.env" >&2; exit 1 ;;
+        esac
+        ./node_modules/.bin/prisma migrate deploy
+        if [ "$$RUN_SEED" = "true" ]; then
+          node -r ts-node/register/transpile-only prisma/seed.ts
+        fi
+        node dist/main.js
+    volumes:
+      - book_test_uploads:/app/uploads
+      # 只读挂载宝塔 PostgreSQL 的本地 socket（宿主机 /tmp/.s.PGSQL.5432）；不把 5432 暴露到公网。
+      - /tmp/.s.PGSQL.5432:/tmp/.s.PGSQL.5432:ro
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build:
+      context: ../frontend/admin
+      dockerfile: Dockerfile
+    image: lylx-shuxiang-test-web:latest
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-6163}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  book_test_uploads:

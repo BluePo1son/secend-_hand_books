@@ -9,6 +9,8 @@ interface MyItem {
   canEdit: boolean;
   canDelist: boolean;
   canRelist: boolean;
+  coverImage: string;
+  cover: string;
 }
 
 interface MyListingsData {
@@ -35,6 +37,7 @@ interface MyListingsPageInstance {
   onRetryTap(): Promise<void>;
   onReachBottom(): Promise<void>;
   onCardTap(event: { currentTarget: { dataset: { id?: string } } }): void;
+  onListingCoverError(event: { currentTarget: { dataset: { id?: string } } }): void;
   onEditTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onDelistTap(event: { currentTarget: { dataset: { id?: string } } }): Promise<void>;
   onRelistTap(event: { currentTarget: { dataset: { id?: string } } }): Promise<void>;
@@ -171,6 +174,30 @@ describe('my listings management page', () => {
       { id: 'a3', status: 'SOLD', canEdit: false, canDelist: false, canRelist: false },
       { id: 'a4', status: 'REMOVED', canEdit: false, canDelist: false, canRelist: false },
     ]);
+  });
+
+  it('switches a my-listings cover to the platform fallback when the seller photo fails at runtime', async () => {
+    const sellerListing: Listing = {
+      ...makeListing('a1', '高等数学（第七版）上册'),
+      coverSource: 'SELLER',
+      coverImageKey: '/uploads/listings/buyer-1/a.jpg',
+      imageKeys: ['/uploads/listings/buyer-1/a.jpg'],
+    };
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      request.success(pageOf([sellerListing]));
+    };
+    const page = createPage();
+    await page.onShow();
+    expect(page.data.items[0]).toMatchObject({
+      coverImage: 'http://127.0.0.1:3000/uploads/listings/buyer-1/a.jpg',
+      cover: '/assets/covers/real_gaoshu.jpg',
+    });
+
+    page.onListingCoverError({ currentTarget: { dataset: { id: 'a1' } } });
+
+    expect(page.data.items[0].coverImage).toBe('');
+    expect(page.data.items[0].cover).toBe('/assets/covers/real_gaoshu.jpg');
   });
 
   it('turns off all write actions for a banned seller but still shows the read-only list', async () => {

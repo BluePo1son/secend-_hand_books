@@ -170,4 +170,39 @@ describe('ListingsPage', () => {
       expect(parseHashLocation(window.location.hash).query).toEqual({});
     });
   });
+
+  it('preserves pages when opening a listing detail and returning to the list', async () => {
+    const user = userEvent.setup();
+    const secondListing = {
+      ...listingItem,
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      title: '另一本书目',
+    };
+    apiMocks.listAdminListings.mockImplementation(
+      async ({ cursor }: { cursor?: string }) =>
+        cursor
+          ? { items: [secondListing], nextCursor: null, total: 2 }
+          : { items: [listingItem], nextCursor: 'cursor-1', total: 2 },
+    );
+    window.history.replaceState(null, '', '#/listings?q=%E6%95%B0%E5%AD%A6&pages=2');
+    render(<ListingsHarness />);
+    expect(await screen.findByText('另一本书目')).toBeInTheDocument();
+    expect(await screen.findAllByRole('button', { name: '查看详情' })).toHaveLength(2);
+
+    await user.click(screen.getAllByRole('button', { name: '查看详情' })[0]);
+    await waitFor(() => {
+      const location = parseHashLocation(window.location.hash);
+      expect(location.route).toBe('/listings');
+      expect(location.query).toEqual({ q: '数学', pages: '2', id: LISTING_ID });
+    });
+    expect(await screen.findByText('基本信息')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '返回书目列表' }));
+    await waitFor(() => {
+      const location = parseHashLocation(window.location.hash);
+      expect(location.route).toBe('/listings');
+      expect(location.query).toEqual({ q: '数学', pages: '2' });
+    });
+    expect(await screen.findByText('另一本书目')).toBeInTheDocument();
+  });
 });

@@ -145,16 +145,19 @@ export class AuthService {
     return payload;
   }
 
-  private async issueSession(user: User): Promise<LoginResult> {
+  private async issueSession(user: User, tx?: Prisma.TransactionClient): Promise<LoginResult> {
     const token = this.tokens.issue();
     const ttlHours = this.config.get<number>('SESSION_TTL_HOURS') ?? 168;
-    await this.prisma.userSession.create({
-      data: {
-        userId: user.id,
-        tokenHash: this.tokens.hash(token),
-        expiresAt: new Date(Date.now() + ttlHours * 60 * 60 * 1000),
-      },
-    });
+    const data = {
+      userId: user.id,
+      tokenHash: this.tokens.hash(token),
+      expiresAt: new Date(Date.now() + ttlHours * 60 * 60 * 1000),
+    };
+    if (tx) {
+      await tx.userSession.create({ data });
+    } else {
+      await this.prisma.userSession.create({ data });
+    }
     return {
       token,
       user: toPublicUser(user),
@@ -320,37 +323,50 @@ export class AuthService {
         message: INVALID_CREDENTIALS_MESSAGE,
       });
     }
-    const now = new Date();
-    if (user.lockedUntil && user.lockedUntil.getTime() > now.getTime()) {
-      throw this.lockedException(user.lockedUntil);
-    }
-
-    const valid = await verify(user.passwordHash, password).catch(() => false);
-    if (!valid) {
-      const attempts = user.failedLoginAttempts + 1;
-      if (attempts >= ACCOUNT_LOCK_THRESHOLD) {
-        const lockedUntil = new Date(now.getTime() + ACCOUNT_LOCK_MINUTES * 60 * 1000);
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: { failedLoginAttempts: 0, lockedUntil },
-        });
-      } else {
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: { failedLoginAttempts: attempts, lockedUntil: null },
-        });
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
+      const current = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
+      const now = new Date();
+      if (current.lockedUntil && current.lockedUntil.getTime() > now.getTime()) {
+        return { kind: 'locked' as const, lockedUntil: current.lockedUntil };
       }
+      const valid = current.passwordHash
+        ? await verify(current.passwordHash, password).catch(() => false)
+        : false;
+      if (!valid) {
+        const attempts = current.failedLoginAttempts + 1;
+        if (attempts >= ACCOUNT_LOCK_THRESHOLD) {
+          await tx.user.update({
+            where: { id: current.id },
+            data: {
+              failedLoginAttempts: 0,
+              lockedUntil: new Date(now.getTime() + ACCOUNT_LOCK_MINUTES * 60 * 1000),
+            },
+          });
+        } else {
+          await tx.user.update({
+            where: { id: current.id },
+            data: { failedLoginAttempts: attempts, lockedUntil: null },
+          });
+        }
+        return { kind: 'invalid' as const };
+      }
+      const updated = await tx.user.update({
+        where: { id: current.id },
+        data: { failedLoginAttempts: 0, lockedUntil: null },
+      });
+      return { kind: 'ok' as const, result: await this.issueSession(updated, tx) };
+    });
+    if (outcome.kind === 'locked') {
+      throw this.lockedException(outcome.lockedUntil);
+    }
+    if (outcome.kind === 'invalid') {
       throw new UnauthorizedException({
         code: 'AUTH_INVALID_CREDENTIALS',
         message: INVALID_CREDENTIALS_MESSAGE,
       });
     }
-
-    const updated = await this.prisma.user.update({
-      where: { id: user.id },
-      data: { failedLoginAttempts: 0, lockedUntil: null },
-    });
-    return this.issueSession(updated);
+    return outcome.result;
   }
 
   private lockedException(lockedUntil: Date): HttpException {
@@ -370,42 +386,43 @@ export class AuthService {
     currentToken: string,
     dto: { currentPassword: string; newPassword: string; confirmPassword: string },
   ): Promise<void> {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (!user.passwordHash) {
-      throw new BadRequestException({
-        code: 'PASSWORD_NOT_SET',
-        message: '当前账号尚未设置密码，请联系运营处理',
-      });
-    }
-    const valid = await verify(user.passwordHash, dto.currentPassword).catch(() => false);
-    if (!valid) {
-      throw new UnprocessableEntityException({
-        code: 'CURRENT_PASSWORD_INCORRECT',
-        message: '当前密码不正确',
-      });
-    }
-    if (dto.newPassword !== dto.confirmPassword) {
-      throw new UnprocessableEntityException({
-        code: 'PASSWORD_MISMATCH',
-        message: '两次输入的密码不一致',
-      });
-    }
-    const passwordError = validatePassword(dto.newPassword, user.studentIdMasked ?? '');
-    if (passwordError) {
-      throw new UnprocessableEntityException({
-        code: 'PASSWORD_INVALID',
-        message: passwordError,
-      });
-    }
-    if (await verify(user.passwordHash, dto.newPassword).catch(() => false)) {
-      throw new UnprocessableEntityException({
-        code: 'PASSWORD_UNCHANGED',
-        message: '新密码不能与当前密码相同',
-      });
-    }
-    const passwordHash = await hash(dto.newPassword);
-    const now = new Date();
     await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+      if (!user.passwordHash) {
+        throw new BadRequestException({
+          code: 'PASSWORD_NOT_SET',
+          message: '当前账号尚未设置密码，请联系运营处理',
+        });
+      }
+      const valid = await verify(user.passwordHash, dto.currentPassword).catch(() => false);
+      if (!valid) {
+        throw new UnprocessableEntityException({
+          code: 'CURRENT_PASSWORD_INCORRECT',
+          message: '当前密码不正确',
+        });
+      }
+      if (dto.newPassword !== dto.confirmPassword) {
+        throw new UnprocessableEntityException({
+          code: 'PASSWORD_MISMATCH',
+          message: '两次输入的密码不一致',
+        });
+      }
+      const passwordError = this.passwordRuleError(dto.newPassword, user);
+      if (passwordError) {
+        throw new UnprocessableEntityException({
+          code: 'PASSWORD_INVALID',
+          message: passwordError,
+        });
+      }
+      if (await verify(user.passwordHash, dto.newPassword).catch(() => false)) {
+        throw new UnprocessableEntityException({
+          code: 'PASSWORD_UNCHANGED',
+          message: '新密码不能与当前密码相同',
+        });
+      }
+      const passwordHash = await hash(dto.newPassword);
+      const now = new Date();
       await tx.user.update({
         where: { id: userId },
         data: { passwordHash, passwordChangedAt: now, failedLoginAttempts: 0, lockedUntil: null },
@@ -415,6 +432,24 @@ export class AuthService {
         data: { revokedAt: now },
       });
     });
+  }
+
+  private passwordRuleError(password: string, user: User): string | null {
+    const basicError = validatePassword(password, user.studentIdMasked ?? '');
+    if (basicError) {
+      return basicError;
+    }
+    if (!user.studentIdHash) {
+      return null;
+    }
+    const candidate = normalizeStudentId(password);
+    if (
+      isValidStudentId(candidate) &&
+      hashStudentId(candidate, this.rosterSecret) === user.studentIdHash
+    ) {
+      return '密码不能与学号相同';
+    }
+    return null;
   }
 
   async updateMe(

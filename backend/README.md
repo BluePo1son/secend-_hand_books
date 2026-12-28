@@ -29,6 +29,22 @@ docker compose -f backend/docker-compose.yml logs -f api
 
 > Compose 是当前本地开发联调环境（已含 M1–M4B）：`NODE_ENV=development`、fake 微信登录、fake 内容安全、邀请码校内认证、公开的开发默认管理员密码。不能用于生产。
 
+### 一键开关（本地日常推荐）
+
+[shuxiang.ps1](./scripts/shuxiang.ps1) 封装了 Compose 启停、健康等待与运营后台 dev 拉起，默认动作 `toggle` 即「运行中则关闭、已关闭则启动」：
+
+| 方式 | 操作 |
+|---|---|
+| 双击批处理 | [toggle.cmd](./scripts/toggle.cmd)（一键开关）；另有 [start.cmd](./scripts/start.cmd)、[stop.cmd](./scripts/stop.cmd) |
+| 命令行 | `powershell -ExecutionPolicy Bypass -File backend/scripts/shuxiang.ps1 [toggle\|start\|stop\|restart\|reset\|status]`（可加 `-NoAdmin` 只管后端） |
+
+- `toggle` 会识别「半开」状态：后端容器在运行但 5173 后台掉了时，只补起运营后台，不会把后端一起关掉；`status` 会同时报告后端与 5173 后台的状态。
+- `stop` 执行 Compose `down`，保留数据库与上传数据卷；不提供清卷命令，避免误删演示数据。
+- `start` 等待 `/health/ready` 返回 `data.database=up` 后，以本地 `node_modules/vite/bin/vite.js` 拉起运营后台（`http://localhost:5173/admin/`），**无需安装全局 `pnpm` 或 `corepack`**。若仓库路径下的 `esbuild.exe` 被本机安全策略拦截（报 `The service was stopped: write EPIPE`），脚本会自动把它复制到 `%LOCALAPPDATA%\shuxiang-tools\esbuild.exe` 并通过 `ESBUILD_BINARY_PATH` 交给 Vite，从而正常启动 dev server；若仍失败，再打印错误详情并回退到 [serve-dist.mjs](../frontend/admin/scripts/serve-dist.mjs)，以已构建的 `dist/` 提供同源静态服务（`/api`、`/health`、`/uploads` 代理到 3000）。
+- `reset` 重启 api 容器重跑 seed 恢复演示数据；`status` 查看容器与健康状态。
+- 后台 dev 的 PID 记录在 `%TEMP%\shuxiang-admin-dev.pid`，`stop` 只终止本脚本启动的进程，不影响用户手动启动的服务。
+- 仅改变启动方式，Compose 仍是本地开发联调环境，不能用于生产。
+
 ### 开发演示账号
 
 | 类型 | 值 | 说明 |
@@ -154,7 +170,7 @@ src/
 - 预约创建/动作/查询有效状态/可约时段/到期任务/幂等过期统一使用数据库时钟并截断到毫秒，避免 Node 与 PostgreSQL 主机时钟偏差；操作事务内所有查询复用同一 `tx` 连接，单连接池不会互相等待。
 - 预约写接口使用 `reservationWrite` 限流策略；后台定时器在 `NODE_ENV=test` 关闭，测试通过 `ReservationsService.runExpiryOnce(now?)` 与 `runIdempotencyCleanupOnce(now?)` 注入验证。
 
-> **验收状态：** M4A 预约交易已通过自动化、真实联调与人工验收；M4B 举报/处置/申诉/封禁/审计查询后端与运营后台真实页面已完成，自动化与真实代理联调通过，**产品负责人人工验收未完成**。运营后台 Phase 2 扩展（合同 v1.0 已冻结）已完成只读查询模块 `admin-query` 与旧列表游标分页，自动化检查通过（后端单元 13/73、真实 PostgreSQL e2e 18/95），真实浏览器/代理 live 联调与人工验收未完成。运营后台归 `frontend/admin/`，其现行能力、Phase 2 扩展与权限矩阵见[运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)，接口合同见[运营后台 Phase 2 · API 合同](../docs/design/运营后台-Phase2-API合同.md)。
+> **验收状态：** M4A 预约交易已通过自动化、真实联调与人工验收；M4B 举报/处置/申诉/封禁/审计查询后端与运营后台真实页面已完成，自动化与真实代理联调通过，**产品负责人人工验收未完成**。运营后台 Phase 2 扩展（合同 v1.0 已冻结）已完成只读查询模块 `admin-query` 与旧列表游标分页，自动化检查通过（后端脚本 3 + Jest 16 suites/76 tests、真实 PostgreSQL e2e 19 suites/100 tests），真实浏览器/代理 live 联调与人工验收未完成。运营后台归 `frontend/admin/`，其现行能力、Phase 2 扩展与权限矩阵见[运营后台产品基线与信息架构](../docs/design/运营后台产品基线与信息架构.md)，接口合同见[运营后台 Phase 2 · API 合同](../docs/design/运营后台-Phase2-API合同.md)。
 
 ### 学号账号与平台书封要点（2026-12-24）
 

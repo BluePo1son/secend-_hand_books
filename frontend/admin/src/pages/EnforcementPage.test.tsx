@@ -173,4 +173,55 @@ describe('EnforcementPage URL target and ban confirmation', () => {
     expect(apiMocks.getAdminUser).toHaveBeenCalledWith(SELLER_ID);
     expect(apiMocks.banUser).not.toHaveBeenCalled();
   });
+
+  it('keeps only the latest user search when a newer query is submitted while the first is in flight', async () => {
+    const user = userEvent.setup();
+    const otherUser: AdminUserItem = {
+      ...userListItem,
+      id: '99999999-9999-4999-8999-999999999999',
+      nickname: '李同学',
+      studentIdMasked: '2024****34',
+    };
+    let resolveFirst!: (value: { items: AdminUserItem[]; nextCursor: null; total: number }) => void;
+    let resolveSecond!: (value: { items: AdminUserItem[]; nextCursor: null; total: number }) => void;
+    apiMocks.listAdminUsers
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+    window.history.replaceState(null, '', '#/enforcement');
+    render(<EnforcementHarness />);
+    const searchBox = screen.getByLabelText('搜索用户');
+
+    await user.type(searchBox, '张{enter}');
+    await waitFor(() =>
+      expect(apiMocks.listAdminUsers).toHaveBeenNthCalledWith(1, { q: '张', limit: 10 }),
+    );
+    await user.clear(searchBox);
+    await user.type(searchBox, '李{enter}');
+    await waitFor(() =>
+      expect(apiMocks.listAdminUsers).toHaveBeenNthCalledWith(2, { q: '李', limit: 10 }),
+    );
+
+    await act(async () => {
+      resolveSecond({ items: [otherUser], nextCursor: null, total: 1 });
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('李同学')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveFirst({ items: [userListItem], nextCursor: null, total: 1 });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.queryByText('卖书同学')).not.toBeInTheDocument());
+    expect(screen.getByText('李同学')).toBeInTheDocument();
+  });
 });

@@ -13,6 +13,7 @@ export default defineConfig({
     proxy: {
       '/api': backendTarget,
       '/health': backendTarget,
+      '/uploads': backendTarget,
     },
   },
   preview: {
@@ -20,6 +21,7 @@ export default defineConfig({
     proxy: {
       '/api': backendTarget,
       '/health': backendTarget,
+      '/uploads': backendTarget,
     },
   },
   build: {

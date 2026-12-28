@@ -68,7 +68,13 @@
         <view class="overdue-alert" wx:if="{{item.isOverdue}}">{{item.overdueText}}</view>
 
         <view class="reservation-listing">
-          <image class="reservation-cover" src="{{item.listingCover}}" mode="aspectFill" />
+          <image
+            class="reservation-cover"
+            src="{{item.listingCover}}"
+            mode="aspectFill"
+            data-id="{{item.id}}"
+            binderror="onListingCoverError"
+          />
           <view class="reservation-listing-main">
             <view class="reservation-book-title">{{item.listingTitle}}</view>
             <view class="reservation-book-meta">

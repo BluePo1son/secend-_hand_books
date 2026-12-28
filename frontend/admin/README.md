@@ -23,13 +23,13 @@ pnpm dev
 ```
 
 - 开发地址：`http://localhost:5173/admin/`（也支持 `127.0.0.1`）。
-- `pnpm build` 后 `pnpm preview`：预览地址 `http://localhost:4173/admin/`；`vite.config.ts` 的 `server.proxy` 与 `preview.proxy` 都把 `/api`、`/health` 同源转发到 `http://localhost:3000`。
+- `pnpm build` 后 `pnpm preview`：预览地址 `http://localhost:4173/admin/`；`vite.config.ts` 的 `server.proxy` 与 `preview.proxy` 都把 `/api`、`/health`、`/uploads` 同源转发到 `http://localhost:3000`。
 - 本地管理员/运营账号和密码来自后端 seed 与 [`M2 后端前端对接说明`](../../docs/design/M2-后端前端对接说明.md)，**只用于本地联调**。前端源码、环境样例、构建产物中不包含默认账号口令；登录页也不预填凭据。连续失败 5 次会触发后端 15 分钟锁定。
-- `pnpm preview` 只是本地同源预览；生产需要反向代理同源转发 `/api`、`/health` 到 API，并启用 HTTPS，不在本轮部署范围。
+- `pnpm preview` 只是本地同源预览；生产/测试反向代理必须同源转发 `/api`、`/health`、`/uploads` 到 API（三个路径缺一会导致接口或实拍图/头像 404），生产对外还需 HTTPS。仓库自带测试编排见 [deploy/README.md](../../deploy/README.md)，应优先复用其中的 [nginx.conf](./nginx.conf)。
 
 ## 安全与接口约定
 
-- 所有 fetch 使用相对路径，并始终带 `credentials: 'include'`。管理端不使用 `VITE_API_BASE_URL` 直连跨域后端，避免 Cookie 无法保存/CORS 失败。开发/预览代理目标可用 `ADMIN_PROXY_TARGET` 覆盖（默认 `http://localhost:3000`）；E2E 使用独立 API 端口与 Vite 端口，不复用开发实例。
+- 所有 fetch 使用相对路径，并始终带 `credentials: 'include'`。管理端不使用 `VITE_API_BASE_URL` 直连跨域后端，避免 Cookie 无法保存/CORS 失败。开发/预览代理目标可用 `ADMIN_PROXY_TARGET` 覆盖（默认 `http://localhost:3000`），`/api`、`/health`、`/uploads` 走同一代理；E2E 使用独立 API 端口与 Vite 端口，不复用开发实例。
 - 登录后服务端下发 `shuxiang_admin_session` HttpOnly Cookie；前端无法读取也不保存 Cookie/token 到 localStorage/sessionStorage。页面刷新通过 `GET /api/v1/admin/auth/me` 恢复会话；受保护接口 401 时清空内存态并回登录页。
 - 所有写请求（包括 `POST /admin/auth/login`、`POST /admin/auth/logout`，以及 PATCH/POST 业务写）统一由客户端添加 `x-requested-with: shuxiang-admin`；与 M2 对接说明和真实后端一致，登录也必须带该头。
 - 管理员登录前端校验与后端 DTO 对齐：账号去首尾空白后 1–80 字符、密码原样 1–200 字符；会话过期严格按 `ADMIN_AUTH_INVALID_SESSION` / `ADMIN_AUTH_REQUIRED` 错误码判断，不解析文案。
@@ -78,7 +78,7 @@ pnpm test
 pnpm build
 ```
 
-- Vitest 单元与组件测试（`src/**/*.test.ts|tsx`）覆盖同源 API 客户端/错误码/requestId、契约分页映射（审计无 total、列表 `meta.total` 缺失报错而非伪造）、表单校验、hash/query/history 状态、角色可见性、请求竞态、ErrorBoundary、加载/空/错误态、AuthProvider 会话失效、登录页、举报/申诉/账号治理/预约设置/邀请码/地点/认证审核交互、运营总览/用户管理/书目管理/预约查询、审计扩展筛选与 CSV 导出确认/区间拦截/错误映射，以及高危确认取消/提交。jsdom 测试使用 Testing Library 与受控 API 替身验证 UI 逻辑，不冒充真实联调；普通 `pnpm test` 继续跳过 3 个可选 live 文件。Phase 2 本轮实测：27 个测试文件、**62 项通过 / 3 项 live 跳过**，`pnpm build` 无 chunk 告警（最大 JS 417.32 kB，gzip 140.22 kB）。
+- Vitest 单元与组件测试（`src/**/*.test.ts|tsx`）覆盖同源 API 客户端/错误码/requestId、契约分页映射（审计无 total、列表 `meta.total` 缺失报错而非伪造）、表单校验、hash/query/history 状态、角色可见性、请求竞态、ErrorBoundary、加载/空/错误态、AuthProvider 会话失效、登录页、举报/申诉/账号治理/预约设置/邀请码/地点/认证审核交互、运营总览/用户管理/书目管理/预约查询、审计扩展筛选与 CSV 导出确认/区间拦截/错误映射，以及高危确认取消/提交。jsdom 测试使用 Testing Library 与受控 API 替身验证 UI 逻辑，不冒充真实联调；普通 `pnpm test` 继续跳过 3 个可选 live 文件。2026-12-28 实测：29 个测试文件中共 26 个通过 / 3 个 live 文件跳过、**75 项通过 / 3 项 live 跳过**，`pnpm build` 无 chunk 告警（最大 JS 372.10 kB，gzip 126.55 kB）。
 - **M4B 真实代理全流程（可选）**：保持当前 M4B 后端与 `pnpm dev --host 127.0.0.1 --port 5173` 运行，在当前 PowerShell 设置 `LIVE_M4B=1`、`LIVE_ADMIN_PASSWORD`、`LIVE_OPERATOR_PASSWORD`（仅本地 seed 演示口令，不写入仓库；可用 `LIVE_INVITE_CODE` 覆盖默认邀请码），运行 `pnpm exec vitest run src/services/live-m4b-proxy.test.ts`。实际经 Vite 同源 `/api` 代理与 HttpOnly Cookie 验证：学生真实举报（`Idempotency-Key` 重放/冲突/未决防重/HTML+链接按纯文本）→ 角色权限 → OPERATOR 强制下架但不能永久移除/封禁/解封/接受恢复 → SUPER 永久移除并归档 → 学生只读记录/跨用户404/提交申诉（重复409、申诉期间仍隐藏）→ OPERATOR 驳回且处置维持 → 再次申诉 → SUPER 接受恢复在售 → SUPER 封禁级联下架/幂等/封禁用户可读且可申诉但不能新举报 → 解封不恢复书目/幂等 → 审计 targetType/requestId/非法游标400 → 退出。**残留数据**：每次创建一次性认证学生、两条 `M4B联调 ...` 测试书目、举报/申诉/处置/封禁解封审计；无删除接口，主书目最后被强制下架、第二条运营强制下架，均不在公开列表，留在本地开发库；失败重试可能额外留下一次性用户/测试书。
 - **M2 真实代理回归（可选）**：设置 `LIVE_ADMIN=1` 与两个管理员口令后运行 `pnpm exec vitest run src/services/live-proxy.test.ts`，经同一 Vite 代理验证 Cookie、认证列表、邀请码、地点、预约设置恢复与 OPERATOR RBAC；会留下临时停用邀请码/地点/审计记录，无删除接口。
 - **审核通过/驳回真实成功路径**：默认 Compose 是 `CAMPUS_VERIFIER_DRIVER=invite`，无法创建 `PENDING` 人工申请。验收时按用户授权短暂用同一后端镜像、`CAMPUS_VERIFIER_DRIVER=manual` 环境变量启动临时实例，由 `src/services/live-manual.test.ts` 经真实 Vite 代理提交两条文字认证并验证通过/驳回及学生侧状态；结束后移除临时实例并恢复默认主 API。该可选用例仅设置 `LIVE_MANUAL=1`、`LIVE_ADMIN_PASSWORD` 时运行，不属于普通单测。
@@ -142,7 +142,7 @@ pnpm test:e2e
 - 认证审核/邀请码/预约地点已改为服务端 keyset 分页（默认 20/最大 50，显示 `meta.total` 与「加载更多」，URL `pages` 恢复前 N 页）；预约设置为单对象。错误、空态、加载态分别呈现。
 - 运营总览为全量实时快照 + 按上海自然日趋势，不缓存、不 mock；因书目无成交时间字段，不提供按日成交趋势。用户/书目/预约详情为只读，不提供编辑、删除、主动处置或预约状态修改；书目详情内处置/预约/举报仅返回最近 20 条并标注。列表/详情/总览不写审计，仅审计导出写 `AUDIT_LOG_EXPORTED`。
 - 审计导出为同步 CSV（UTF-8 BOM、CRLF、公式注入中和），`from/to` 必填且 ≤31 自然日、命中 ≤5000 行；超出由后端 422 提示缩小范围，不静默截断；不提供 JSON/XLSX、异步导出或全文搜索。
-- Vite 已按路由懒加载页面并按 React vendor 分包；Phase 2 构建最大 JS 约 417 kB（gzip 140 kB），保持 Vite 默认 500 kB 警告阈值且无告警。后续引入页面/依赖需继续守住该阈值，不通过调高阈值掩盖。
+- Vite 已按路由懒加载页面并按 React vendor 分包；Phase 2 构建最大 JS 约 372 kB（gzip 127 kB），保持 Vite 默认 500 kB 警告阈值且无告警。后续引入页面/依赖需继续守住该阈值，不通过调高阈值掩盖。
 - 详情深链边界：用户/书目/预约详情 `?id=` 直接调用服务端详情接口；举报/申诉仍只从当前筛选与已加载页结果定位（不新增按 ID 查询）；账号治理 `?id=` 读取服务端用户摘要，URL 不保留昵称/状态摘要。
 - 既有页面仍使用 Ant Design 6 已弃用的 `Alert.message`、`Space.direction`、`maskClosable` 等属性，开发/测试控制台会产生弃用提示（不影响本阶段功能与自动化结果），清理列入后续工程加固。
 - 管理员处置单仍无独立列表/详情路由（不在 Phase 2 确认清单），处置单详情通过申诉关联 case、操作响应与书目/用户详情内最近 20 条处置记录展示；不做附件上传/外部链接抓取/大屏报表。

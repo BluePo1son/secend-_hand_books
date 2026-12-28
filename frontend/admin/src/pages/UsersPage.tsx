@@ -36,10 +36,12 @@ type VerificationFilter = (typeof VERIFICATION_VALUES)[number];
 type UserFilters = { q?: string; status?: AdminUserStatus; verification?: VerificationStatus };
 
 function filterQuery(query: RouteQuery) {
+  const pages = parsePageCount(query);
   return {
     q: query.q || undefined,
     status: query.status || undefined,
     verification: query.verification || undefined,
+    ...(pages > 1 ? { pages: String(pages) } : {}),
   };
 }
 
@@ -245,6 +247,7 @@ function UserListView({ query }: { query: RouteQuery }) {
     q: q || undefined,
     status: status === 'ALL' ? undefined : status,
     verification: verification === 'ALL' ? undefined : verification,
+    pages: pages > 1 ? String(pages) : undefined,
     ...overrides,
   });
 

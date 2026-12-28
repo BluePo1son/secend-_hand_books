@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Card, Input, Modal, Radio, Select, Space, Table, Tag, Typography, type TableColumnsType } from 'antd';
 import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState';
 import { useCursorList } from '../hooks/useCursorList';
-import { navigate, type RouteQuery } from '../router';
+import { navigate, parseHashLocation, type RouteQuery } from '../router';
 import { adminApi } from '../services/api';
 import type { AdminAppealItem, GovAppealStatus, GovRestorationStatus, GovScanStatus } from '../services/types';
 import { useAuth } from '../state/AuthContext';
@@ -99,7 +99,12 @@ export function AppealsPage({ query }: { query: RouteQuery }) {
   const loadMore = async () => {
     const loaded = await list.loadMore();
     if (loaded !== null) {
-      navigate('/appeals', currentQuery({ pages: loaded > 1 ? loaded : undefined }), { replace: true });
+      const latestId = parseHashLocation(window.location.hash).query.id;
+      navigate(
+        '/appeals',
+        currentQuery({ id: latestId, pages: loaded > 1 ? loaded : undefined }),
+        { replace: true },
+      );
     }
   };
 

@@ -32,7 +32,7 @@
 
     <view class="rd-card">
       <view class="rd-listing">
-        <image class="rd-cover" src="{{item.listingCover}}" mode="aspectFill" />
+        <image class="rd-cover" src="{{item.listingCover}}" mode="aspectFill" binderror="onListingCoverError" />
         <view class="rd-listing-main">
           <view class="rd-book-title">{{item.listingTitle}}</view>
           <view class="rd-book-meta">

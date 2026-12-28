@@ -448,4 +448,66 @@ describe('edit listing page', () => {
     expect(requests.filter((item) => item.method === 'PUT')).toHaveLength(1);
     expect(backCount).toBe(1);
   });
+
+  it('blocks save instead of silently dropping a failed new photo when existing photos remain', async () => {
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      if (request.method === 'PUT') {
+        request.success({ statusCode: 200, data: { data: ownListing } });
+        return;
+      }
+      request.success({ statusCode: 200, data: { data: ownListing } });
+    };
+    const page = createPage();
+    page.onLoad({ id: ownListing.id });
+    await page.onShow();
+    chooseQueue.push(['/tmp/bad-photo.jpg']);
+    uploadReply = (options) => {
+      options.success({
+        statusCode: 422,
+        data: JSON.stringify({
+          error: { code: 'UNSUPPORTED_LISTING_IMAGE_TYPE', message: '图片格式不支持' },
+        }),
+      });
+    };
+    await page.onAddPhotoTap();
+    expect(page.data.photos.map((photo) => photo.status)).toEqual(['done', 'failed']);
+
+    await page.onSubmitTap();
+
+    expect(requests.filter((item) => item.method === 'PUT')).toHaveLength(0);
+    expect(backCount).toBe(0);
+    expect(page.data.errors.imageKeys).toContain('失败');
+    expect(page.data.errors.imageKeys).toContain('重试或删除');
+    expect(page.data.feedback).toContain('重试或删除');
+    expect(page.data.submitting).toBe(false);
+  });
+
+  it('routes to login instead of showing a generic photo error when the active session expires', async () => {
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      request.success({ statusCode: 200, data: { data: ownListing } });
+    };
+    const page = createPage();
+    page.onLoad({ id: ownListing.id });
+    await page.onShow();
+    let pending: UploadOptions | null = null;
+    uploadReply = (options) => {
+      pending = options;
+    };
+    chooseQueue.push(['/tmp/expired-session.jpg']);
+
+    const adding = page.onAddPhotoTap();
+    await vi.waitFor(() => expect(pending).not.toBeNull());
+    (pending as UploadOptions | null)?.success({
+      statusCode: 401,
+      data: JSON.stringify({ error: { code: 'AUTH_INVALID_SESSION', message: '登录状态已失效' } }),
+    });
+    await adding;
+
+    expect(storage.has('shuxiang.session.token')).toBe(false);
+    expect(navigation).toEqual(['reLaunch:/pages/index/index']);
+    expect(page.data.photos[1].status).toBe('failed');
+    expect(page.data.errors.imageKeys).toBe('');
+  });
 });

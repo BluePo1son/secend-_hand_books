@@ -61,6 +61,7 @@ interface ReservationsMethods {
   loadMore(): Promise<void>;
   onPullDownRefresh(): Promise<void>;
   onItemTap(event: { currentTarget: { dataset: { id?: string } } }): void;
+  onListingCoverError(event: { currentTarget: { dataset: { id?: string } } }): void;
   onOpenListingTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onEnterConversationTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onActionTap(event: { currentTarget: { dataset: { id?: string; action?: string } } }): Promise<void>;
@@ -409,6 +410,25 @@ Page<ReservationsData, ReservationsMethods>({
     if (id) {
       wx.navigateTo({ url: `/pages/reservation-detail/index?id=${encodeURIComponent(id)}` });
     }
+  },
+
+  onListingCoverError(event) {
+    const id = event.currentTarget.dataset.id;
+    const item = this.data.items.find((candidate) => candidate.id === id);
+    if (
+      !item ||
+      !item.listingFallbackCover ||
+      item.listingCover === item.listingFallbackCover
+    ) {
+      return;
+    }
+    this.setData({
+      items: this.data.items.map((candidate) =>
+        candidate.id === id
+          ? { ...candidate, listingCover: candidate.listingFallbackCover }
+          : candidate,
+      ),
+    });
   },
 
   onOpenListingTap(event) {

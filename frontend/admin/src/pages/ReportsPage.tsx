@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Input, Modal, Select, Space, Table, Tag, Typography, type TableColumnsType } from 'antd';
 import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState';
 import { useCursorList } from '../hooks/useCursorList';
-import { navigate, type RouteQuery } from '../router';
+import { navigate, parseHashLocation, type RouteQuery } from '../router';
 import { adminApi } from '../services/api';
 import type { AdminReportItem, GovReasonCode, GovReportStatus, GovScanStatus } from '../services/types';
 import { useAuth } from '../state/AuthContext';
@@ -129,7 +129,12 @@ export function ReportsPage({ query }: { query: RouteQuery }) {
   const loadMore = async () => {
     const loaded = await list.loadMore();
     if (loaded !== null) {
-      navigate('/reports', currentQuery({ pages: loaded > 1 ? loaded : undefined }), { replace: true });
+      const latestId = parseHashLocation(window.location.hash).query.id;
+      navigate(
+        '/reports',
+        currentQuery({ id: latestId, pages: loaded > 1 ? loaded : undefined }),
+        { replace: true },
+      );
     }
   };
 
@@ -193,11 +198,9 @@ export function ReportsPage({ query }: { query: RouteQuery }) {
         return;
       }
       const message = formatAdminError(error, '举报处理失败，请稍后重试');
-      setFormError(completed ? `书目处置已成功，但举报归档失败：${message}` : message);
-      setFeedback({ type: 'error', text: message });
-      if (completed && selectedId) {
-        navigate('/reports', currentQuery({ id: undefined }), { replace: true });
-      }
+      const failureMessage = completed ? `书目处置已成功，但举报归档失败：${message}` : message;
+      setFormError(failureMessage);
+      setFeedback({ type: 'error', text: failureMessage });
       list.refresh();
     } finally {
       setSubmitting(false);
@@ -208,7 +211,7 @@ export function ReportsPage({ query }: { query: RouteQuery }) {
     if (submitting) {
       return;
     }
-    const enforcing = resolutionStatus === 'RESOLVED' && action !== 'NONE' && Boolean(selected?.target?.listing);
+    const enforcing = !enforcementDone && resolutionStatus === 'RESOLVED' && action !== 'NONE' && Boolean(selected?.target?.listing);
     if (enforcing) {
       Modal.confirm({
         title: action === 'permanently-remove' ? '确认永久移除书目？' : '确认强制下架书目？',
@@ -334,7 +337,7 @@ export function ReportsPage({ query }: { query: RouteQuery }) {
                 )}
                 {formError && <Alert className="governance-form-error" type="error" showIcon message={formError} />}
                 <Space style={{ marginTop: 14 }}>
-                  <Button type="primary" danger={action === 'permanently-remove' || action === 'force-delist'} loading={submitting} disabled={submitting} onClick={confirmAndSubmit}>{submitting ? '正在处理…' : action === 'NONE' ? '提交处理结论' : `确认${action === 'permanently-remove' ? '永久移除' : '强制下架'}并归档举报`}</Button>
+                  <Button type="primary" danger={action === 'permanently-remove' || action === 'force-delist'} loading={submitting} disabled={submitting} onClick={confirmAndSubmit}>{submitting ? '正在处理…' : enforcementDone ? '仅重试归档举报' : action === 'NONE' ? '提交处理结论' : `确认${action === 'permanently-remove' ? '永久移除' : '强制下架'}并归档举报`}</Button>
                   <Button onClick={closeModal} disabled={submitting}>取消</Button>
                 </Space>
               </div>

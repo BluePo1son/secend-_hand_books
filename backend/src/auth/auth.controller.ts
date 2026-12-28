@@ -81,7 +81,8 @@ export class AuthController {
 
   @Post('auth/change-password')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, ActiveUserGuard, RateLimitGuard)
+  @RateLimit('passwordChange')
   async changePassword(
     @Req() request: AuthenticatedRequest,
     @Body() dto: ChangePasswordDto,
@@ -90,7 +91,7 @@ export class AuthController {
   }
 
   @Put('me')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, ActiveUserGuard)
   async updateMe(
     @Req() request: AuthenticatedRequest,
     @Body() dto: UpdateMeDto,

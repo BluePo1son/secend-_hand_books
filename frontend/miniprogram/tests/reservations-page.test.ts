@@ -7,6 +7,7 @@ interface Item {
   pendingCount?: number; canEnterConversation: boolean; conversationId: string | null;
   canAccept: boolean; canReject: boolean; canCancel: boolean; canComplete: boolean;
   counterpartName: string; listingTitle: string; slotRangeText: string; noteText: string;
+  listingCover: string; listingFallbackCover: string;
 }
 interface ReservationsPageInstance {
   data: { role: 'buyer' | 'seller'; items: Item[]; loading: boolean; loadingMore: boolean; error: string;
@@ -19,6 +20,7 @@ interface ReservationsPageInstance {
   onPullDownRefresh(): Promise<void>;
   onRoleTap(event: { currentTarget: { dataset: { role?: string } } }): Promise<void>;
   onEnterConversationTap(event: { currentTarget: { dataset: { id?: string } } }): void;
+  onListingCoverError(event: { currentTarget: { dataset: { id?: string } } }): void;
   onActionTap(event: { currentTarget: { dataset: { id?: string; action?: string } } }): Promise<void>;
   onDialogReasonInput(event: { detail: { value: string } }): void;
   onDialogConfirmTap(): Promise<void>;
@@ -87,6 +89,35 @@ describe('M4A my reservations list', () => {
     page.onEnterConversationTap({ currentTarget: { dataset: { id: 'reservation-pending' } } });
     expect(navigation).toEqual(['navigate:/pages/chat/index?id=conversation-1']);
     expect(requests.filter((request) => request.url.includes('/conversations') && request.method === 'POST')).toEqual([]);
+  });
+
+  it('switches a reservation cover to the platform fallback after a runtime image error', async () => {
+    const base = makeReservation('reservation-cover');
+    const sellerCover = makeReservation('reservation-cover', {
+      listing: {
+        ...base.listing,
+        coverSource: 'SELLER',
+        coverImageKey: '/uploads/listings/seller-1/a.jpg',
+      },
+    });
+    reply = (request) => {
+      if (serveMe(request)) return;
+      if (request.url.includes('/me/reservations?role=buyer')) {
+        request.success(listReply([sellerCover], 1, 'buyer'));
+        return;
+      }
+      throw new Error(`Unexpected ${request.url}`);
+    };
+    const page = createPage();
+    await page.onShow();
+    expect(page.data.items[0]).toMatchObject({
+      listingCover: 'http://127.0.0.1:3000/uploads/listings/seller-1/a.jpg',
+      listingFallbackCover: '/assets/covers/real_gaoshu.jpg',
+    });
+
+    page.onListingCoverError({ currentTarget: { dataset: { id: 'reservation-cover' } } });
+
+    expect(page.data.items[0].listingCover).toBe('/assets/covers/real_gaoshu.jpg');
   });
 
   it('confirms permitted seller accept and reloads updated records', async () => {

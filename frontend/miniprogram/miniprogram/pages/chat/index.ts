@@ -143,6 +143,7 @@ interface ChatMethods {
   onDraftInput(event: { detail: { value: string } }): void;
   onSendTap(): Promise<void>;
   onListingTap(): void;
+  onListingCoverError(): void;
   onReportUserTap(): void;
   onReportMessageTap(event: { currentTarget: { dataset: { id?: string } } }): void;
   onMessageScroll(event: {
@@ -813,6 +814,20 @@ Page<ChatData, ChatMethods>({
     }
     wx.navigateTo({
       url: `/pages/detail/index?id=${encodeURIComponent(conversation.listingId)}`,
+    });
+  },
+
+  onListingCoverError() {
+    const conversation = this.data.conversation;
+    if (
+      !conversation ||
+      !conversation.listingFallbackCover ||
+      conversation.listingCover === conversation.listingFallbackCover
+    ) {
+      return;
+    }
+    this.setData({
+      conversation: { ...conversation, listingCover: conversation.listingFallbackCover },
     });
   },
 

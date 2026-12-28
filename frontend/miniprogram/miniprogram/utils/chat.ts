@@ -34,6 +34,7 @@ export interface ConversationItemView {
   counterpartAvatar: string;
   listingTitle: string;
   listingCover: string;
+  listingFallbackCover: string;
   listingPriceText: string;
   listingStatus: ListingStatus;
   listingStatusLabel: string;
@@ -104,6 +105,7 @@ export interface ConversationHeaderView {
   counterpartAvatar: string;
   listingTitle: string;
   listingCover: string;
+  listingFallbackCover: string;
   listingPriceText: string;
   listingStatus: ListingStatus;
   listingStatusLabel: string;
@@ -141,6 +143,10 @@ export function toConversationItemView(
   conversation: ConversationView,
   now: Date = new Date(),
 ): ConversationItemView {
+  const listingFallbackCover = resolveBookCover(
+    conversation.listing.title,
+    conversation.listing.category,
+  );
   return {
     id: conversation.id,
     counterpartName: conversation.counterpart.nickname,
@@ -148,8 +154,9 @@ export function toConversationItemView(
     listingTitle: conversation.listing.title,
     listingCover: resolveListingCoverWithFallback(
       conversation.listing,
-      resolveBookCover(conversation.listing.title, conversation.listing.category),
+      listingFallbackCover,
     ),
+    listingFallbackCover,
     listingPriceText: formatPrice(conversation.listing.priceCents),
     listingStatus: conversation.listing.status,
     listingStatusLabel: getStatusLabel(conversation.listing.status),
@@ -164,6 +171,10 @@ export function toConversationItemView(
 }
 
 export function toConversationHeaderView(conversation: ConversationView): ConversationHeaderView {
+  const listingFallbackCover = resolveBookCover(
+    conversation.listing.title,
+    conversation.listing.category,
+  );
   return {
     id: conversation.id,
     listingId: conversation.listingId,
@@ -173,12 +184,15 @@ export function toConversationHeaderView(conversation: ConversationView): Conver
     listingTitle: conversation.listing.title,
     listingCover: resolveListingCoverWithFallback(
       conversation.listing,
-      resolveBookCover(conversation.listing.title, conversation.listing.category),
+      listingFallbackCover,
     ),
+    listingFallbackCover,
     listingPriceText: formatPrice(conversation.listing.priceCents),
     listingStatus: conversation.listing.status,
     listingStatusLabel: getStatusLabel(conversation.listing.status),
-    canOpenDetail: conversation.listing.status !== 'REMOVED',
+    canOpenDetail:
+      conversation.listing.status !== 'REMOVED' &&
+      conversation.listing.status !== 'FORCE_DELISTED',
   };
 }
 

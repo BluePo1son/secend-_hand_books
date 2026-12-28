@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHashLocation, useHashLocation } from '../router';
@@ -78,5 +78,43 @@ describe('AppealsPage review confirmation and role display', () => {
     await user.click(screen.getByRole('button', { name: '驳回申诉并填写结果说明' }));
     expect(screen.getByText('驳回申诉')).toBeInTheDocument();
     expect(apiMocks.decideAppeal).not.toHaveBeenCalled();
+  });
+
+  it('keeps a newly opened detail and its typed decision note when an in-flight load more returns', async () => {
+    const user = userEvent.setup();
+    let resolveMore!: (value: { items: (typeof submittedAppeal)[]; nextCursor: null; total: number }) => void;
+    apiMocks.listAppeals
+      .mockReset()
+      .mockResolvedValueOnce({ items: [submittedAppeal], nextCursor: 'cursor-1', total: 2 })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveMore = resolve;
+          }),
+      );
+    render(<AppealsHarness />);
+    expect(await screen.findByRole('button', { name: '加载更多' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '加载更多' }));
+    await waitFor(() => expect(apiMocks.listAppeals).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole('button', { name: '查看并复核' }));
+    await user.click(await screen.findByRole('button', { name: '驳回申诉并填写结果说明' }));
+    const decisionNote = await screen.findByLabelText(/驳回结果说明/);
+    await user.type(decisionNote, '正在填写复核意见');
+
+    await act(async () => {
+      resolveMore({
+        items: [{ ...submittedAppeal, id: 'abababab-abab-4bab-8bab-abababababab' }],
+        nextCursor: null,
+        total: 2,
+      });
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      const location = parseHashLocation(window.location.hash);
+      expect(location.query.pages).toBe('2');
+      expect(location.query.id).toBe(APPEAL_ID);
+    });
+    expect(screen.getByLabelText(/驳回结果说明/)).toHaveValue('正在填写复核意见');
   });
 });

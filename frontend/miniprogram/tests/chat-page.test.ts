@@ -11,6 +11,8 @@ interface ChatData {
   conversation: {
     id: string;
     counterpartName: string;
+    listingCover: string;
+    listingFallbackCover: string;
     listingTitle: string;
     listingStatusLabel: string;
     canOpenDetail: boolean;
@@ -57,6 +59,7 @@ interface ChatPageInstance {
   onDraftInput(event: { detail: { value: string } }): void;
   onSendTap(): Promise<void>;
   onListingTap(): void;
+  onListingCoverError(): void;
   onMessageScroll(event: {
     detail: { scrollTop: number; scrollHeight: number; clientHeight: number };
   }): void;
@@ -630,6 +633,26 @@ describe('conversation chat page', () => {
     expect(removedPage.data.conversation?.canOpenDetail).toBe(false);
     removedPage.onListingTap();
     expect(navigation).toHaveLength(1);
+  });
+
+  it('switches the chat listing cover to the platform fallback after a runtime image error', async () => {
+    const base = makeConversation();
+    const sellerCover = makeConversation({
+      listing: {
+        ...base.listing,
+        coverSource: 'SELLER',
+        coverImageKey: '/uploads/listings/seller-1/a.jpg',
+      },
+    });
+    const page = await loadWithSingleEntry(sellerCover);
+    expect(page.data.conversation).toMatchObject({
+      listingCover: 'http://127.0.0.1:3000/uploads/listings/seller-1/a.jpg',
+      listingFallbackCover: '/assets/covers/real_gaoshu.jpg',
+    });
+
+    page.onListingCoverError();
+
+    expect(page.data.conversation?.listingCover).toBe('/assets/covers/real_gaoshu.jpg');
   });
 
   it('lets a banned verified user read history without advancing read or sending', async () => {

@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReservationView } from '../miniprogram/services/api';
 import type { PublicUser } from '../miniprogram/services/api-client';
 
-interface DetailItem { id: string; statusLabel: string; statusHint: string; canAccept: boolean; canReject: boolean; canCancel: boolean; canComplete: boolean; canEnterConversation: boolean; conversationId: string | null; reasonLabel: string; reasonText: string; isOverdue: boolean; overdueText: string; }
+interface DetailItem { id: string; statusLabel: string; statusHint: string; canAccept: boolean; canReject: boolean; canCancel: boolean; canComplete: boolean; canEnterConversation: boolean; conversationId: string | null; reasonLabel: string; reasonText: string; isOverdue: boolean; overdueText: string; listingCover: string; listingFallbackCover: string; }
 interface DetailPageInstance {
   data: { id: string; loading: boolean; error: string; item: DetailItem | null; readOnly: boolean; actingAction: string; feedback: string; feedbackKind: string; dialogVisible: boolean; dialogAction: string; dialogTitle: string; dialogMessage: string; dialogConfirmText: string; dialogReason: string; dialogReasonError: string };
   setData(patch: Record<string, unknown>): void;
   onLoad(options: { id?: string }): void; onShow(): Promise<void>;
   onHide(): void;
+  onListingCoverError(): void;
   onActionTap(event: { currentTarget: { dataset: { action?: string } } }): Promise<void>;
   onDialogReasonInput(event: { detail: { value: string } }): void;
 	onEnterConversationTap(): void;
@@ -51,6 +52,35 @@ beforeEach(async () => {
   await import('../miniprogram/pages/reservation-detail/index');
 });
 describe('M4A reservation detail actions', () => {
+  it('switches the reservation detail cover to the platform fallback on runtime image error', async () => {
+    const base = reservation();
+    const current = reservation({
+      listing: {
+        ...base.listing,
+        coverSource: 'SELLER',
+        coverImageKey: '/uploads/listings/seller-1/a.jpg',
+      },
+    });
+    reply = (request) => {
+      if (serveMe(request)) return;
+      if (request.url.endsWith('/reservations/reservation-1') && request.method === 'GET') {
+        request.success({ statusCode: 200, data: { data: current } });
+        return;
+      }
+      throw new Error(`Unexpected ${request.method} ${request.url}`);
+    };
+    const page = createPage();
+    await page.onShow();
+    expect(page.data.item).toMatchObject({
+      listingCover: 'http://127.0.0.1:3000/uploads/listings/seller-1/a.jpg',
+      listingFallbackCover: '/assets/covers/real_gaoshu.jpg',
+    });
+
+    page.onListingCoverError();
+
+    expect(page.data.item?.listingCover).toBe('/assets/covers/real_gaoshu.jpg');
+  });
+
   it('requires confirmation and optional reason for cancel, displays updated state, and hides completed actions', async () => {
     let current = reservation();
     reply = (request) => {

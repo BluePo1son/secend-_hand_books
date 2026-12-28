@@ -38,6 +38,7 @@ interface BookingPageInstance {
   onLoad(options: { id?: string }): void;
   onShow(): Promise<void>;
   onHide(): void;
+  onRetryTap(): Promise<void>;
   onDateTap(event: { currentTarget: { dataset: { date?: string } } }): void;
   onSlotTap(event: { currentTarget: { dataset: { start?: string } } }): void;
   onLocationTap(event: { currentTarget: { dataset: { id?: string } } }): void;
@@ -235,6 +236,41 @@ describe('M4A booking form page', () => {
     expect(keys).toHaveLength(3);
     expect(new Set(keys).size).toBe(1);
     expect(storage.has(pendingKey)).toBe(false);
+    expect(navigation).toEqual(['navigate:/pages/reservation-detail/index?id=reservation-1']);
+  });
+
+  it('rebuilds the reservation manager on retry after the initial session guard fails', async () => {
+    let meAttempts = 0;
+    reply = (request) => {
+      if (request.url.endsWith('/me')) {
+        meAttempts += 1;
+        if (meAttempts === 1) {
+          request.fail({ errMsg: 'request:fail timeout' });
+        } else {
+          request.success({ statusCode: 200, data: { data: buyer } });
+        }
+        return;
+      }
+      if (replySupply(request)) return;
+      expect(request.method).toBe('POST');
+      request.success({
+        statusCode: 201,
+        data: { data: { reservation: reservationView, conversationId: 'conversation-new', cardEntryId: '1' } },
+      });
+    };
+    const page = createPage();
+    await page.onShow();
+    expect(page.data.loading).toBe(false);
+    expect(page.data.loadError).not.toBe('');
+
+    await page.onRetryTap();
+    expect(meAttempts).toBe(2);
+    expect(page.data.loadError).toBe('');
+    await selectValid(page);
+    await page.onSubmitTap();
+
+    expect(postsOf()).toHaveLength(1);
+    expect(page.data.feedback).not.toContain('重新进入预约页');
     expect(navigation).toEqual(['navigate:/pages/reservation-detail/index?id=reservation-1']);
   });
 

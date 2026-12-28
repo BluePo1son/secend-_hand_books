@@ -12,6 +12,8 @@ interface DetailData {
     priceText: string;
     statusLabel: string;
     completedDeals: number;
+    images?: string[];
+    cover?: string;
   } | null;
   isOwner: boolean;
   canEdit: boolean;
@@ -30,6 +32,7 @@ interface DetailPageInstance {
   onLoad(options: { id?: string }): void;
   onShow(): Promise<void>;
   onUnload(): void;
+  onGalleryImageError(event: { currentTarget: { dataset: { index?: number | string } } }): void;
   loadDetail(): Promise<void>;
   onRetryTap(): Promise<void>;
   onManageEditTap(): void;
@@ -287,6 +290,84 @@ describe('listing detail page', () => {
     });
     await firstLoad;
     expect(page.data.listing).toMatchObject({ title: '最新的服务端书名', priceText: '¥25.00' });
+  });
+
+  it('removes failed gallery photos at runtime and exposes the platform cover when none remain', async () => {
+    const sellerListing: Listing = {
+      ...listing,
+      coverSource: 'SELLER',
+      coverImageKey: '/uploads/listings/seller-1/a.jpg',
+      imageKeys: ['/uploads/listings/seller-1/a.jpg', '/uploads/listings/seller-1/b.jpg'],
+    };
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      request.success({ statusCode: 200, data: { data: sellerListing } });
+    };
+    const page = createPage();
+    page.onLoad({ id: listing.id });
+    await page.onShow();
+    expect(page.data.listing?.images).toEqual([
+      'http://127.0.0.1:3000/uploads/listings/seller-1/a.jpg',
+      'http://127.0.0.1:3000/uploads/listings/seller-1/b.jpg',
+    ]);
+
+    page.onGalleryImageError({ currentTarget: { dataset: { index: 0 } } });
+    expect(page.data.listing?.images).toEqual([
+      'http://127.0.0.1:3000/uploads/listings/seller-1/b.jpg',
+    ]);
+    page.onGalleryImageError({ currentTarget: { dataset: { index: 0 } } });
+    expect(page.data.listing?.images).toEqual([]);
+    expect(page.data.listing?.cover).toBe('/assets/covers/real_gaoshu.jpg');
+  });
+
+  it('ignores a stale 401 after unload and account switch without clearing the new session', async () => {
+    const pendingGets: RequestOptions[] = [];
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      pendingGets.push(request);
+    };
+    const page = createPage();
+    page.onLoad({ id: listing.id });
+    const showing = page.onShow();
+    await vi.waitFor(() => expect(pendingGets).toHaveLength(1));
+
+    page.onUnload();
+    const { sessionState, setSessionUser } = await import('../miniprogram/state/session');
+    const nextUser: PublicUser = { ...buyer, id: 'buyer-2', nickname: '新账号' };
+    storage.set('shuxiang.session.token', 'buyer-two-token');
+    setSessionUser(nextUser);
+    pendingGets[0].success({
+      statusCode: 401,
+      data: { error: { code: 'AUTH_INVALID_SESSION', message: '旧会话已失效', requestId: 'req-old' } },
+    });
+    await showing;
+
+    expect(storage.get('shuxiang.session.token')).toBe('buyer-two-token');
+    expect(sessionState.user).toEqual(nextUser);
+    expect(navigation).toEqual([]);
+  });
+
+  it('still clears the active session and routes to login when the current detail request gets 401', async () => {
+    const pendingGets: RequestOptions[] = [];
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      pendingGets.push(request);
+    };
+    const page = createPage();
+    page.onLoad({ id: listing.id });
+    const showing = page.onShow();
+    await vi.waitFor(() => expect(pendingGets).toHaveLength(1));
+
+    pendingGets[0].success({
+      statusCode: 401,
+      data: { error: { code: 'AUTH_INVALID_SESSION', message: '登录状态已失效' } },
+    });
+    await showing;
+
+    const { sessionState } = await import('../miniprogram/state/session');
+    expect(storage.has('shuxiang.session.token')).toBe(false);
+    expect(sessionState.user).toBeNull();
+    expect(navigation).toEqual(['reLaunch:/pages/index/index']);
   });
 
   it('opens or reuses a real draft conversation for an eligible buyer and caches it for chat', async () => {

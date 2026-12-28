@@ -55,25 +55,22 @@ export class AuditExportService {
     const range = resolveExportRange(query.from, query.to);
     const where = buildAuditWhere(query);
 
-    const countRows = await this.prisma.$queryRaw<Array<{ count: number }>>(
-      Prisma.sql`SELECT COUNT(*)::int AS count FROM audit_logs WHERE ${where}`,
-    );
-    const rowCount = Number(countRows[0]?.count ?? 0);
-    if (rowCount > MAX_EXPORT_ROWS) {
-      throw new UnprocessableEntityException({
-        code: 'EXPORT_ROW_LIMIT_EXCEEDED',
-        message: `导出结果超过 ${MAX_EXPORT_ROWS} 行，请缩小筛选范围`,
-        details: { limit: MAX_EXPORT_ROWS },
-      });
-    }
-
     const rows = await this.prisma.$queryRaw<AuditRow[]>(Prisma.sql`
       SELECT id, actor_type, actor_id, action, target_type, target_id,
              metadata::text AS metadata_text, request_id, created_at
       FROM audit_logs
       WHERE ${where}
       ORDER BY id DESC
+      LIMIT ${MAX_EXPORT_ROWS + 1}
     `);
+    if (rows.length > MAX_EXPORT_ROWS) {
+      throw new UnprocessableEntityException({
+        code: 'EXPORT_ROW_LIMIT_EXCEEDED',
+        message: `导出结果超过 ${MAX_EXPORT_ROWS} 行，请缩小筛选范围`,
+        details: { limit: MAX_EXPORT_ROWS },
+      });
+    }
+    const rowCount = rows.length;
 
     const filters: Record<string, string> = {};
     if (query.targetType) filters.targetType = query.targetType;

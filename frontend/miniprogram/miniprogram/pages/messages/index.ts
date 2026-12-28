@@ -58,6 +58,7 @@ interface MessagesMethods {
   onPullDownRefresh(): Promise<void>;
   onFilterTap(event: { currentTarget: { dataset: { filter?: string } } }): void;
   onCardTap(event: { currentTarget: { dataset: { id?: string } } }): void;
+  onListingCoverError(event: { currentTarget: { dataset: { id?: string } } }): void;
   onGoHomeTap(): void;
 }
 
@@ -423,6 +424,32 @@ Page<MessagesData, MessagesMethods>({
     if (id) {
       wx.navigateTo({ url: `/pages/chat/index?id=${encodeURIComponent(id)}` });
     }
+  },
+
+  onListingCoverError(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id) {
+      return;
+    }
+    let changed = false;
+    const items = this.data.items.map((item) => {
+      if (
+        item.id !== id ||
+        !item.listingFallbackCover ||
+        item.listingCover === item.listingFallbackCover
+      ) {
+        return item;
+      }
+      changed = true;
+      return { ...item, listingCover: item.listingFallbackCover };
+    });
+    if (!changed) {
+      return;
+    }
+    this.setData({
+      items,
+      ...buildListState(items, this.data.filter, this.data.hasMore),
+    });
   },
 
   onGoHomeTap() {

@@ -87,6 +87,23 @@ describe('conversation and chat view models', () => {
       expect(getSendBlockNotice(status, false)).toBe('该书已不在售，无法继续发送消息');
     }
     expect(toConversationHeaderView({ ...conversation, listing: { ...conversation.listing, status: 'REMOVED' } }).canOpenDetail).toBe(false);
+    expect(toConversationHeaderView({ ...conversation, listing: { ...conversation.listing, status: 'FORCE_DELISTED' } }).canOpenDetail).toBe(false);
+    const sellerCover = {
+      ...conversation,
+      listing: {
+        ...conversation.listing,
+        coverSource: 'SELLER' as const,
+        coverImageKey: '/uploads/listings/seller-1/a.jpg',
+      },
+    };
+    expect(toConversationHeaderView(sellerCover)).toMatchObject({
+      listingCover: 'http://127.0.0.1:3000/uploads/listings/seller-1/a.jpg',
+      listingFallbackCover: '/assets/covers/real_gaoshu.jpg',
+    });
+    expect(toConversationItemView(sellerCover, new Date('2026-12-23T02:30:00.000Z'))).toMatchObject({
+      listingCover: 'http://127.0.0.1:3000/uploads/listings/seller-1/a.jpg',
+      listingFallbackCover: '/assets/covers/real_gaoshu.jpg',
+    });
   });
 
   it('maps text entries with mine/other alignment and Beijing timestamps', () => {

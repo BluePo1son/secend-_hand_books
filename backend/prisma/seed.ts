@@ -10,8 +10,10 @@ import {
   resolvePlaceholderListingAsset,
 } from './seed-listing-images';
 
-if (existsSync('.env')) {
-  process.loadEnvFile('.env');
+for (const envFile of ['.env.local', '.env']) {
+  if (existsSync(envFile)) {
+    process.loadEnvFile(envFile);
+  }
 }
 if (process.env.NODE_ENV === 'production') {
   throw new Error('Refusing to seed demo data in production');

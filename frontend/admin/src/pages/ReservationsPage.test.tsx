@@ -135,4 +135,38 @@ describe('ReservationsPage', () => {
       expect(location.query).toEqual({ status: 'CONFIRMED' });
     });
   });
+
+  it('preserves pages when opening a reservation detail and returning to the list', async () => {
+    const user = userEvent.setup();
+    const secondReservation = {
+      ...reservationItem,
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    };
+    apiMocks.listAdminReservations.mockImplementation(
+      async ({ cursor }: { cursor?: string }) =>
+        cursor
+          ? { items: [secondReservation], nextCursor: null, total: 2 }
+          : { items: [reservationItem], nextCursor: 'cursor-1', total: 2 },
+    );
+    window.history.replaceState(null, '', '#/reservations?status=CONFIRMED&pages=2');
+    render(<ReservationsHarness />);
+    expect(await screen.findByText(/共 2 条预约/)).toBeInTheDocument();
+    expect(await screen.findAllByRole('button', { name: '查看详情' })).toHaveLength(2);
+
+    await user.click(screen.getAllByRole('button', { name: '查看详情' })[0]);
+    await waitFor(() => {
+      const location = parseHashLocation(window.location.hash);
+      expect(location.route).toBe('/reservations');
+      expect(location.query).toEqual({ status: 'CONFIRMED', pages: '2', id: RESERVATION_ID });
+    });
+    expect(await screen.findByText('预约详情')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '返回预约列表' }));
+    await waitFor(() => {
+      const location = parseHashLocation(window.location.hash);
+      expect(location.route).toBe('/reservations');
+      expect(location.query).toEqual({ status: 'CONFIRMED', pages: '2' });
+    });
+    expect(await screen.findByText(/共 2 条预约/)).toBeInTheDocument();
+  });
 });

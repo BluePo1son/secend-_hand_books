@@ -106,6 +106,9 @@ export function useCursorList<T, F extends CursorFilters>({
 
   const invalidate = useCallback(() => {
     requests.invalidate();
+    busyRef.current = false;
+    setLoading(false);
+    setLoadingMore(false);
   }, [requests]);
 
   useEffect(() => {

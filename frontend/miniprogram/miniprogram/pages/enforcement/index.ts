@@ -79,14 +79,31 @@ Page<Data, Methods>({
     const requestToken = reset ? this.data.loadToken + 1 : this.data.loadToken;
     if (reset) this.setData({ loadToken: requestToken, items: [], loading: true, loadingMore: false, error: '', loadMoreError: '', nextCursor: null, hasMore: false, initialized: false, empty: false });
     try {
-      const page = await api.listMyEnforcementCases(undefined, PAGE_SIZE);
-      if (runtime.generation !== generation || this.data.loadToken !== requestToken || !isSessionGuardCurrent(guard)) return;
-      const items = page.items.map(toCaseItemView);
-      this.setData({ items, nextCursor: page.nextCursor, hasMore: Boolean(page.nextCursor), loading: false, initialized: true, empty: items.length === 0, error: '', loadMoreError: '' });
-      if (this.data.listingId && runtime.autoOpenedListingId !== this.data.listingId) {
-        const match = page.items.find((c) => c.listingId === this.data.listingId);
+      const isCurrent = () =>
+        runtime.generation === generation &&
+        this.data.loadToken === requestToken &&
+        isSessionGuardCurrent(guard);
+      const targetListingId = this.data.listingId;
+      const autoLocate = Boolean(targetListingId && runtime.autoOpenedListingId !== targetListingId);
+      const firstPage = await api.listMyEnforcementCases(undefined, PAGE_SIZE);
+      if (!isCurrent()) return;
+      let rawItems = [...firstPage.items];
+      let nextCursor = firstPage.nextCursor;
+      const visitedCursors = new Set<string>();
+      while (autoLocate && !rawItems.some((c) => c.listingId === targetListingId) && nextCursor && !visitedCursors.has(nextCursor)) {
+        visitedCursors.add(nextCursor);
+        const page = await api.listMyEnforcementCases(nextCursor, PAGE_SIZE);
+        if (!isCurrent()) return;
+        const seen = new Set(rawItems.map((c) => c.id));
+        rawItems = [...rawItems, ...page.items.filter((c) => !seen.has(c.id))];
+        nextCursor = page.nextCursor;
+      }
+      const items = rawItems.map(toCaseItemView);
+      this.setData({ items, nextCursor, hasMore: Boolean(nextCursor), loading: false, initialized: true, empty: items.length === 0, error: '', loadMoreError: '' });
+      if (autoLocate) {
+        const match = rawItems.find((c) => c.listingId === targetListingId);
         if (match) {
-          runtime.autoOpenedListingId = this.data.listingId;
+          runtime.autoOpenedListingId = targetListingId;
           wx.navigateTo({ url: `/pages/enforcement/index?id=${encodeURIComponent(match.id)}` });
         }
       }

@@ -52,7 +52,12 @@ export function useLatestResource<T>({
   }, [requests]);
 
   const updateData = useCallback((updater: (current: T | null) => T | null) => {
-    setState((current) => ({ ...current, data: updater(current.data) }));
+    setState((current) => ({
+      ...current,
+      data: updater(current.data),
+      loading: false,
+      error: '',
+    }));
   }, []);
 
   useEffect(() => {

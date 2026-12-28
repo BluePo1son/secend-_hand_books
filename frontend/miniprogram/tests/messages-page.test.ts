@@ -8,6 +8,8 @@ interface MessagesData {
     id: string;
     counterpartName: string;
     listingTitle: string;
+    listingCover: string;
+    listingFallbackCover: string;
     preview: string;
     unreadCount: number;
     hasUnread: boolean;
@@ -42,6 +44,7 @@ interface MessagesPageInstance {
   onPullDownRefresh(): Promise<void>;
   onFilterTap(event: { currentTarget: { dataset: { filter?: string } } }): void;
   onCardTap(event: { currentTarget: { dataset: { id?: string } } }): void;
+  onListingCoverError(event: { currentTarget: { dataset: { id?: string } } }): void;
   onGoHomeTap(): void;
 }
 
@@ -303,6 +306,31 @@ describe('messages tab conversation list', () => {
     expect(unreadBadgeText(0)).toBe('0');
     expect(unreadBadgeText(99)).toBe('99');
     expect(unreadBadgeText(100)).toBe('99+');
+  });
+
+  it('falls back a conversation cover to the platform cover after a runtime image error', async () => {
+    const base = makeConversation('c1');
+    const sellerCover = makeConversation('c1', {
+      listing: {
+        ...base.listing,
+        coverSource: 'SELLER',
+        coverImageKey: '/uploads/listings/seller-1/a.jpg',
+      },
+    });
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      request.success(conversationsResponse([sellerCover], 0));
+    };
+    const page = createPage();
+    await page.onShow();
+    expect(page.data.items[0]).toMatchObject({
+      listingCover: 'http://127.0.0.1:3000/uploads/listings/seller-1/a.jpg',
+      listingFallbackCover: '/assets/covers/real_gaoshu.jpg',
+    });
+
+    page.onListingCoverError({ currentTarget: { dataset: { id: 'c1' } } });
+
+    expect(page.data.items[0].listingCover).toBe('/assets/covers/real_gaoshu.jpg');
   });
 
   it('ignores a previous account late conversation success and keeps only the new account list and badge', async () => {

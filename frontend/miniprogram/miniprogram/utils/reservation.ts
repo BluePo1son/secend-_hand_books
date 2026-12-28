@@ -236,6 +236,7 @@ export interface ReservationViewItem {
   listingTitle: string;
   listingPriceText: string;
   listingCover: string;
+  listingFallbackCover: string;
   listingStatusLabel: string;
   canOpenListing: boolean;
   counterpartName: string;
@@ -289,6 +290,10 @@ function statusHintFor(status: ReservationStatus): string {
 
 export function toReservationViewItem(reservation: ReservationView): ReservationViewItem {
   const cancelledByPlatform = reservation.status === 'CANCELLED' && reservation.cancelledBy === 'PLATFORM';
+  const listingFallbackCover = resolveBookCover(
+    reservation.listing.title,
+    categoryFromPlaceholder(reservation.listing.coverPlaceholder),
+  );
   let reasonLabel = '';
   let reasonText = '';
   if (reservation.status === 'REJECTED') {
@@ -311,11 +316,9 @@ export function toReservationViewItem(reservation: ReservationView): Reservation
     listingPriceText: formatPrice(reservation.listing.priceCents),
     listingCover: resolveListingCoverWithFallback(
       reservation.listing,
-      resolveBookCover(
-        reservation.listing.title,
-        categoryFromPlaceholder(reservation.listing.coverPlaceholder),
-      ),
+      listingFallbackCover,
     ),
+    listingFallbackCover,
     listingStatusLabel: getStatusLabel(reservation.listing.status),
     canOpenListing: reservation.listing.status !== 'REMOVED' && reservation.listing.status !== 'FORCE_DELISTED',
     counterpartName: reservation.counterpart.nickname,

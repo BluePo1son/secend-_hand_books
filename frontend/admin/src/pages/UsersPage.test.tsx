@@ -184,4 +184,43 @@ describe('UsersPage', () => {
       expect(location.query).toEqual({ q: '同学', status: 'BANNED' });
     });
   });
+
+  it('preserves pages when opening a user detail and returning to the list', async () => {
+    const user = userEvent.setup();
+    apiMocks.listAdminUsers.mockImplementation(
+      async ({ cursor }: { cursor?: string }) =>
+        cursor
+          ? {
+              items: [{ ...userItem, id: '55555555-5555-4555-8555-555555555555', nickname: '另一位同学' }],
+              nextCursor: null,
+              total: 2,
+            }
+          : { items: [userItem], nextCursor: 'cursor-1', total: 2 },
+    );
+    window.history.replaceState(null, '', '#/users?q=%E5%90%8C%E5%AD%A6&status=BANNED&pages=2');
+    render(<UsersHarness />);
+    expect(await screen.findByText('另一位同学')).toBeInTheDocument();
+    expect(await screen.findAllByRole('button', { name: '查看详情' })).toHaveLength(2);
+
+    await user.click(screen.getAllByRole('button', { name: '查看详情' })[0]);
+    await waitFor(() => {
+      const location = parseHashLocation(window.location.hash);
+      expect(location.route).toBe('/users');
+      expect(location.query).toEqual({
+        q: '同学',
+        status: 'BANNED',
+        pages: '2',
+        id: USER_ID,
+      });
+    });
+    expect(await screen.findByText('基本信息')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '返回用户列表' }));
+    await waitFor(() => {
+      const location = parseHashLocation(window.location.hash);
+      expect(location.route).toBe('/users');
+      expect(location.query).toEqual({ q: '同学', status: 'BANNED', pages: '2' });
+    });
+    expect(await screen.findByText('另一位同学')).toBeInTheDocument();
+  });
 });

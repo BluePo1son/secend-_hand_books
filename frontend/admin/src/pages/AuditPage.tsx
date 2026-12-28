@@ -70,6 +70,14 @@ function spanDays(from: string, to: string): number | null {
   return Math.round((end - start) / 86400000) + 1;
 }
 
+function shiftDate(date: string, days: number): string {
+  const parsed = Date.parse(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed)) {
+    return date;
+  }
+  return new Date(parsed + days * 86400000).toISOString().slice(0, 10);
+}
+
 function triggerBlobDownload(filename: string, blob: Blob): void {
   if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
     return;
@@ -191,8 +199,8 @@ export function AuditPage({ query }: { query: RouteQuery }) {
     }
   };
 
-  const exportFrom = from || shanghaiDate(-6);
   const exportTo = to || shanghaiDate(0);
+  const exportFrom = from || shiftDate(exportTo, -6);
   const exportSpan = spanDays(exportFrom, exportTo);
 
   const performExport = async () => {

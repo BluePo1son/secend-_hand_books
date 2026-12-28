@@ -374,6 +374,71 @@ describe('publish listing page', () => {
     expect(page.data.form.imageKeys).toEqual(['/uploads/listings/buyer-1/retry.jpg']);
   });
 
+  it('blocks publish instead of silently dropping a failed photo when another photo succeeded', async () => {
+    const page = createPage({ ...validForm, imageKeys: [] });
+    reply = (request) => {
+      if (serveMe()(request)) return;
+      if (request.method === 'POST') {
+        request.success({ statusCode: 201, data: { data: createdListing } });
+        return;
+      }
+      throw new Error(`Unexpected ${request.method} ${request.url}`);
+    };
+    chooseQueue.push(['/tmp/good.jpg', '/tmp/bad.jpg']);
+    uploadReply = (options) => {
+      if (options.filePath.includes('bad')) {
+        options.success({
+          statusCode: 422,
+          data: JSON.stringify({
+            error: { code: 'UNSUPPORTED_LISTING_IMAGE_TYPE', message: '图片格式不支持' },
+          }),
+        });
+        return;
+      }
+      options.success({
+        statusCode: 201,
+        data: JSON.stringify({ data: { imageKey: '/uploads/listings/buyer-1/good.jpg' } }),
+      });
+    };
+
+    await page.onShow();
+    await page.onAddPhotoTap();
+    expect(page.data.photos.map((photo) => photo.status)).toEqual(['done', 'failed']);
+
+    await page.onSubmitTap();
+
+    expect(postRequests()).toHaveLength(0);
+    expect(navigation).toEqual([]);
+    expect(page.data.errors.imageKeys).toContain('失败');
+    expect(page.data.errors.imageKeys).toContain('重试或删除');
+    expect(page.data.feedback).toContain('重试或删除');
+    expect(page.data.submitting).toBe(false);
+  });
+
+  it('routes to login instead of leaving a generic upload error when the active session expires', async () => {
+    const page = createPage({ ...validForm, imageKeys: [] });
+    reply = serveMe();
+    let pending: UploadOptions | null = null;
+    uploadReply = (options) => {
+      pending = options;
+    };
+    chooseQueue.push(['/tmp/expired-session.jpg']);
+    await page.onShow();
+
+    const adding = page.onAddPhotoTap();
+    await vi.waitFor(() => expect(pending).not.toBeNull());
+    (pending as UploadOptions | null)?.success({
+      statusCode: 401,
+      data: JSON.stringify({ error: { code: 'AUTH_INVALID_SESSION', message: '登录状态已失效' } }),
+    });
+    await adding;
+
+    expect(storage.has('shuxiang.session.token')).toBe(false);
+    expect(navigation).toEqual(['reLaunch:/pages/index/index']);
+    expect(page.data.photos[0].status).toBe('failed');
+    expect(page.data.errors.imageKeys).toBe('');
+  });
+
   it('removes a photo and updates the cover keys', () => {
     const page = createPage({
       ...validForm,

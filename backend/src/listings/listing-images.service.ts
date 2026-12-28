@@ -71,7 +71,7 @@ export class ListingImagesService {
     }
     const escapedSellerId = sellerId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const keyPattern = new RegExp(
-      `^/uploads/listings/${escapedSellerId}/${UUID_PATTERN}\\.(jpg|png|webp)$`,
+      `^/uploads/listings/${escapedSellerId}/(?:seed-|backfill-)?${UUID_PATTERN}\\.(jpg|png|webp)$`,
     );
     for (const key of imageKeys) {
       if (typeof key !== 'string' || !keyPattern.test(key)) {
