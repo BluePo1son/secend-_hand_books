@@ -5649,7 +5649,7 @@ margin-top: 0;
 }
 
 /* Restored pages use <a> only as a navigation wrapper; mini program views never show link underlines. */
-.orig-ui a {
+.orig-ui a:not(svg):not(svg *) {
   color: inherit;
   text-decoration: none;
 }
