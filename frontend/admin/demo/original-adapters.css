@@ -1,6 +1,6 @@
 /* ---------- H5 adapters for restored pages ---------- */
-.orig-ui input,
-.orig-ui textarea {
+.orig-ui input:not(svg):not(svg *),
+.orig-ui textarea:not(svg):not(svg *) {
   border: 0;
   outline: none;
   background: transparent;
@@ -12,9 +12,10 @@
   -webkit-appearance: none;
   appearance: none;
   box-sizing: border-box;
+  resize: none;
 }
 
-.orig-ui button {
+.orig-ui button:not(svg):not(svg *) {
   border: 0;
   background: transparent;
   padding: 0;
@@ -173,4 +174,28 @@
 .orig-ui a:not(svg):not(svg *) {
   color: inherit;
   text-decoration: none;
+}
+
+/* Keep the home trust chips on one consistent grid: same outer size and visible pill boundary. */
+.orig-ui .trust-chip {
+  box-sizing: border-box;
+  border: calc(1 * var(--rpx)) solid transparent;
+}
+
+.orig-ui .trust-chip-ink {
+  border-color: #DCE8E1;
+}
+
+.orig-ui .trust-chip-brass {
+  background: #F5ECDD;
+  border-color: #E7D8BD;
+}
+
+.orig-ui .trust-chip-paper {
+  border-color: #DDE3DA;
+}
+
+/* Primary and outlined actions must keep the same outer border box in a shared flex row. */
+.orig-ui .bar-primary {
+  border: calc(1 * var(--rpx)) solid transparent;
 }
