@@ -767,7 +767,7 @@ function renderSearch(seq, route) {
 
   setShell(`
     <div class="orig-ui">
-      ${wxNav('搜索', '#/home')}
+      ${wxNav('搜索', { backHref: '#/home' })}
       <div class="search-page">
         <div class="search-top">
           <div class="search-bar">

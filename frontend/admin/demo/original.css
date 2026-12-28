@@ -2,7 +2,7 @@
    Scoped under .orig-ui; rpx converted to calc(N * var(--rpx)) so 750rpx equals the demo screen width. */
 
 /* Isolate restored pages from the earlier H5 theme (old styles.css rules use some identical class names). */
-.orig-ui *,
+.orig-ui *:not(svg):not(svg *),
 .orig-ui *::before,
 .orig-ui *::after {
   all: revert;
